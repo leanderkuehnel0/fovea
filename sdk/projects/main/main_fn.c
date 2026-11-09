@@ -13,6 +13,9 @@ enum main_fn_action {
 #if FENYKL_HAS_SHOT
 	MAIN_FN_SHOT,
 #endif
+#if FENYKL_HAS_IMG_EXEC
+	MAIN_FN_FILM,
+#endif
 	MAIN_FN_ACTIONS,
 };
 
@@ -21,12 +24,18 @@ static const char *const main_fn_names[] = {
 #if FENYKL_HAS_SHOT
 	[MAIN_FN_SHOT] = "screenshot",
 #endif
+#if FENYKL_HAS_IMG_EXEC
+	[MAIN_FN_FILM] = "filmlook",
+#endif
 };
 
 static const struct main_fn_act *const main_fn_acts[] = {
 	[MAIN_FN_NONE] = NULL,
 #if FENYKL_HAS_SHOT
 	[MAIN_FN_SHOT] = &act_shot,
+#endif
+#if FENYKL_HAS_IMG_EXEC
+	[MAIN_FN_FILM] = &act_film,
 #endif
 };
 

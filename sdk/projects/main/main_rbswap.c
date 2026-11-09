@@ -1,14 +1,16 @@
 /*
- * main: option "R/B swap", the plugin task's side. The img_exec hook (main_img_hook.c) is
- * installed at start whatever the option and passes through while it is off; the option only
- * sets the hook's enable word. Each swapped still logs its input matrix, so the camera run can
- * check the coefficient range.
+ * main: option "R/B swap" and the look L the img_exec hook applies, the plugin task's side. The
+ * hook (main_img_hook.c) is installed at start whatever the options and passes through while L is
+ * the identity; the options only set L and the hook's enable word. Each changed still logs its
+ * input and output matrices, so the camera run can check the coefficient range.
  */
 #include "main.h"
+#include "main_film.h"
 #include "main_rbswap.h"
 
 struct main_rbswap_state {
 	bool installed;
+	uint32_t p_seq;		/* hook p_seq at the last logged snapshot */
 	bool cpu1_seen;		/* the hook ran on CPU1 (logged once) */
 	uint32_t m_seq;		/* hook m_seq at the last logged matrix */
 };
@@ -27,8 +29,44 @@ static void main_rbswap_apply(const struct fenykl_cfg_opt *o, int32_t old)
 {
 	(void)o;
 	(void)old;
-	FENYKL_SHARED_PTR(main_rbswap_hk)->enable = main_rbswap_on != 0;
+	main_rbswap_update();
 	fenykl_log_info(&main_rbswap_log, "R/B swap %s", main_rbswap_on ? "on" : "off");
+}
+
+static uint32_t main_rbswap_le32(const uint8_t *b)
+{
+	return b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+}
+
+static void main_rbswap_barrier(void)
+{
+	__asm__ volatile("" ::: "memory");
+}
+
+/*
+ * L = P x F into the look the hook does not read, then flip sel. P x F is F with rows 0 and 2
+ * exchanged, exact. A hook already inside a pass keeps the look it took.
+ */
+void main_rbswap_update(void)
+{
+	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
+	int32_t f[FENYKL_IMG_MAT_N], g[2];
+	unsigned int next = (s->sel & 1) ^ 1;
+	bool film = main_film_look(f);
+	bool tint = main_film_gains(g);
+
+	for (unsigned int r = 0; r < 3; r++) {
+		unsigned int from = main_rbswap_on && r != 1 ? 2 - r : r;
+
+		for (unsigned int c = 0; c < 3; c++)
+			s->look[next][3 * r + c] = f[3 * from + c];
+	}
+	s->gain[next][0] = g[0];
+	s->gain[next][1] = g[1];
+	main_rbswap_barrier();
+	s->sel = next;
+	main_rbswap_barrier();
+	s->enable = main_rbswap_on || film || tint;
 }
 
 /* After the img_exec hook is installed. */
@@ -36,10 +74,11 @@ void main_rbswap_start(void)
 {
 	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
 
-	s->enable = main_rbswap_on != 0;
+	main_rbswap_update();
 	main_rbswap_st.installed = true;
 	main_rbswap_st.m_seq = s->m_seq;
-	fenykl_log_info(&main_rbswap_log, "R/B swap %s", main_rbswap_on ? "on" : "off");
+	fenykl_log_info(&main_rbswap_log, "R/B swap %s, film look %s", main_rbswap_on ? "on" : "off",
+			main_film_name());
 }
 
 /*
@@ -50,11 +89,27 @@ void main_rbswap_tick(void)
 {
 	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
 	struct main_rbswap_state *st = &main_rbswap_st;
-	uint16_t m[FENYKL_IMG_MAT_N];
+	uint16_t m[FENYKL_IMG_MAT_N], out[FENYKL_IMG_MAT_N];
 	uint32_t seq = s->m_seq, mode = s->m_mode;
 
 	if (!st->installed)
 		return;
+	if (s->p_seq != st->p_seq) {
+		uint8_t p[MAIN_RBSWAP_SNAP_BYTES];
+		uint32_t pseq = s->p_seq, pmode = s->p_mode;
+
+		for (unsigned int i = 0; i < MAIN_RBSWAP_SNAP_BYTES; i++)
+			p[i] = s->p[i];
+		if (s->p_seq == pseq) {	/* not torn by a newer pass */
+			fenykl_log_dbg(&main_rbswap_log, "IMG_PARAM ucMode %02x (%u passes)", pmode,
+					pseq - st->p_seq);
+			for (unsigned int o = 0; o < MAIN_RBSWAP_SNAP_BYTES; o += 12)
+				fenykl_log_dbg(&main_rbswap_log, "  P+%02x %08x %08x %08x", o,
+						main_rbswap_le32(p + o), main_rbswap_le32(p + o + 4),
+						main_rbswap_le32(p + o + 8));
+			st->p_seq = pseq;
+		}
+	}
 	if (s->cpu1 && !st->cpu1_seen) {
 		st->cpu1_seen = true;
 		fenykl_log_err(&main_rbswap_log, "img_exec ran on CPU1 (%u passes, not swapped)",
@@ -62,15 +117,22 @@ void main_rbswap_tick(void)
 	}
 	if (seq == st->m_seq)
 		return;
-	for (unsigned int i = 0; i < FENYKL_IMG_MAT_N; i++)
+	for (unsigned int i = 0; i < FENYKL_IMG_MAT_N; i++) {
 		m[i] = (uint16_t)s->m[i];
+		out[i] = (uint16_t)s->out[i];
+	}
 	if (s->m_seq != seq)
 		return;
-	fenykl_log_info(&main_rbswap_log, "still ucMode %02x: %u swapped passes, input M", mode,
+	fenykl_log_info(&main_rbswap_log, "still ucMode %02x: %u changed passes, M -> L x M", mode,
 			seq - st->m_seq);
-	for (unsigned int r = 0; r < 3; r++)
-		fenykl_log_info(&main_rbswap_log, "  M%u %04x %04x %04x", r, m[3 * r], m[3 * r + 1],
+	for (unsigned int r = 0; r < 3; r++) {
+		fenykl_log_info(&main_rbswap_log, "  M%u   %04x %04x %04x", r, m[3 * r], m[3 * r + 1],
 				m[3 * r + 2]);
+		fenykl_log_info(&main_rbswap_log, "  LxM%u %04x %04x %04x", r, out[3 * r],
+				out[3 * r + 1], out[3 * r + 2]);
+	}
+	fenykl_log_info(&main_rbswap_log, "  gains R %03x -> %03x  B %03x -> %03x", s->g_in[0],
+			s->g_out[0], s->g_in[1], s->g_out[1]);
 	st->m_seq = seq;
 }
 

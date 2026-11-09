@@ -64,6 +64,18 @@
 #define MAIN_LAYOUT_BATT_Y 13
 #define MAIN_LAYOUT_BATT_W 64
 
+/*
+ * Film look (feat_film.c): the tag one block below depth of field in the left column (the same
+ * 74-row rhythm as focus -> DoF), the toast one line centred in the live view's middle. Not
+ * checked against a camera OSD dump.
+ */
+#define MAIN_LAYOUT_FILM_X MAIN_LAYOUT_X
+#define MAIN_LAYOUT_FILM_Y (MAIN_LAYOUT_DOF_Y + (MAIN_LAYOUT_DOF_Y - MAIN_LAYOUT_FOCUS_Y))
+#define MAIN_LAYOUT_FILM_W 64
+#define MAIN_LAYOUT_FILM_TOAST_X 160
+#define MAIN_LAYOUT_FILM_TOAST_Y 228
+#define MAIN_LAYOUT_FILM_TOAST_W 400
+
 #elif FENYKL_TARGET_EM10II
 
 /*

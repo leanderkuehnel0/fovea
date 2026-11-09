@@ -34,6 +34,8 @@ struct fenykl_cfg_opt {
 	int32_t *value;			/* the live value, a plain global of the module */
 	int32_t def, min, max, step;	/* BOOL: 0..1; ENUM: 0..count-1 */
 	const char *const *names;	/* ENUM: one name per value, stored by name */
+	const char *const *texts;	/* ENUM, optional: what the settings page shows per value
+					   (spaces allowed, at most 14 characters); else names */
 	fenykl_cfg_change_fn on_change;	/* optional */
 	uint8_t type;			/* enum fenykl_cfg_type */
 };
@@ -71,7 +73,8 @@ struct fenykl_cfg_opt {
 	__FENYKL_CFG_OPT(sym, name, label, group, FENYKL_CFG_BOOL, def, 0, 1, 1, __VA_ARGS__)
 #define FENYKL_CFG_INT(sym, name, label, group, def, min, max, step, ...) \
 	__FENYKL_CFG_OPT(sym, name, label, group, FENYKL_CFG_INT, def, min, max, step, __VA_ARGS__)
-/* names: a `static const char *const x[]` array, one name per value (no spaces, no '='). */
+/* names: a `static const char *const x[]` array, one name per value (no spaces, no '='). Add
+   `.texts = y` (same count) to show other words on the settings page. */
 #define FENYKL_CFG_ENUM(sym, name, label, group, def, nms, ...)				\
 	__FENYKL_CFG_OPT(sym, name, label, group, FENYKL_CFG_ENUM, def, 0,		\
 			 (int32_t)__FENYKL_CFG_COUNT(nms) - 1, 1, .names = (nms) __VA_OPT__(, ) \

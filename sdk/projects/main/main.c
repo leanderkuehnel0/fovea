@@ -35,6 +35,9 @@ static const struct main_feat *const main_feats[] = {
 #if FENYKL_HAS_PRECAP
 	&feat_precap,
 #endif
+#if FENYKL_HAS_IMG_EXEC && FENYKL_TARGET_EPL3
+	&feat_film,
+#endif
 	NULL,
 };
 

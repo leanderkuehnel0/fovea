@@ -191,7 +191,7 @@ void fui_value_text(const struct fenykl_cfg_opt *o, uint16_t out[FUI_VALUE_LEN])
 		p = fui_put(p, end, *o->value ? "On" : "Off");
 		break;
 	case FENYKL_CFG_ENUM:
-		p = fui_put(p, end, o->names[*o->value]);
+		p = fui_put(p, end, (o->texts ? o->texts : o->names)[*o->value]);
 		break;
 	case FENYKL_CFG_INT:
 		fui_dec(num, editing ? fui.edit_val : *o->value);

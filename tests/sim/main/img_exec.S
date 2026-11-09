@@ -1,8 +1,9 @@
 /* img_exec at its real address with its real first six bytes, for the main R/B swap simulator
    test (test_main_rbswap.c). It records the colour matrix the pass sees (IMG_CTRL +0x60 ->
    IMG_PARAM +0x18, 9 x s16) in seen_mat. If store_new is set it then stores 0x40 into ashMat[1],
-   as a firmware task updating the matrix during the pass would. Without IMG_PARAM it only
-   returns. Returns 0x2d00; CALL [d2,d3,a2,a3],0x14. */
+   as a firmware task updating the matrix during the pass would. It records the white-balance
+   gains at IMG_PARAM +0x2A, +0x30 and +0x44 in seen_gains; if store_gain is set it stores 0x111
+   into +0x2A, as a firmware task updating the gains would. Without IMG_PARAM it only returns. Returns 0x2d00; CALL [d2,d3,a2,a3],0x14. */
 	.section .fw.img_exec,"ax"
 	.global	_fw_mock_img_exec
 _fw_mock_img_exec:
@@ -19,7 +20,20 @@ _fw_mock_img_exec:
 	add	2,a1
 	add	-1,d0
 	bne	1b
-	mov	(_store_new),d0
+	mov	(0x60,a3),a0
+	mov	_seen_gains,a1
+	movhu	(0x2a,a0),d1
+	movhu	d1,(a1)
+	movhu	(0x30,a0),d1
+	movhu	d1,(2,a1)
+	movhu	(0x44,a0),d1
+	movhu	d1,(4,a1)
+	mov	(_store_gain),d0
+	cmp	0,d0
+	beq	3f
+	mov	0x111,d1
+	movhu	d1,(0x2a,a0)
+3:	mov	(_store_new),d0
 	cmp	0,d0
 	beq	2f
 	mov	(0x60,a3),a0

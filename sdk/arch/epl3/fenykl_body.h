@@ -438,6 +438,14 @@ static inline void fenykl_recfile_free(uint32_t buf)
 #define FENYKL_IMG_FLAG_ENGINE2 0x10000000u
 #define FENYKL_IMG_PARAM_MAT 0x18u	/* s16 ashMat[9] */
 #define FENYKL_IMG_MAT_N 9
+/*
+ * u16 white-balance gains of a WB pass, 0x80 = 1.0 [camera, 2026-11-09: IMG_PARAM snapshots of
+ * stills: Daylight R 0x106 G 0x80 0x80 B 0xBD, Tungsten R 0x9A B 0x13D, Auto in between; G fixed].
+ * +0x32 / +0x34 hold the Daylight R / B for every WB setting; ucMode 3 passes repeat R at +0x44.
+ */
+#define FENYKL_IMG_PARAM_GAIN_R 0x2Au
+#define FENYKL_IMG_PARAM_GAIN_B 0x30u
+#define FENYKL_IMG_PARAM_GAIN_R2 0x44u
 
 /* img_mode_class 0x6E762F48 for ucMode 0..0x1D; larger values are class 3 */
 static const uint8_t fbody_img_class[0x1E] = {

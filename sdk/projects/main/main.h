@@ -30,6 +30,7 @@ extern const struct main_feat feat_dof;
 extern const struct main_feat feat_fmeter;
 extern const struct main_feat feat_batt;
 extern const struct main_feat feat_precap;
+extern const struct main_feat feat_film;
 
 /* feat_focus.c, for feat_dof.c */
 uint32_t feat_focus_read(void);
@@ -51,6 +52,7 @@ struct main_fn_act {
 };
 
 extern const struct main_fn_act act_shot;
+extern const struct main_fn_act act_film;
 
 /* main_fn.c, plugin task; no Fn override without the key capability */
 #if FENYKL_HAS_KEY

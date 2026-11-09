@@ -12,7 +12,18 @@
      64  on, the matrix changes during the pass: the hook keeps the new matrix (kept counted)
      128 on, no IMG_PARAM: the original runs, no_param counted
      256 off again: passes through
-     512 the per-class and engine-1 counters */
+     512 the per-class and engine-1 counters
+     1024 a film look (TealOrange, Q12) on a still: L x M with exact row sums, input and output
+          recorded; the look in look[1] is taken once sel flips to it
+     2048 a mono look (MonoRed): identical rows, so the pass is grey; restored afterwards
+     4096 a tinted look (Portra 400, row sums != 1.0): the rows' sums follow it (warm white)
+     8192 the IMG_PARAM snapshot: an engine-1 WB pass with the look off is snapshotted (matrix
+          bytes at +0x18, ucMode) and passes unchanged; live view (engine 2) and identity passes
+          are not
+     16384 a white-balance shift: gains R x1.1, B x0.85 during the pass (R's ucMode 3 copy at
+          +0x44 with R, an unrelated +0x44 untouched), restored after; gains stored by the firmware
+          during the pass are kept (g_kept); recorded in g_in / g_out
+   The test sets the look the task (main_rbswap.c) would: L = P for the R/B swap alone. */
 #include <fenykl.h>
 
 #include "../../../sdk/projects/main/main_rbswap.h"
@@ -23,10 +34,20 @@ volatile uint32_t mock_args[12]; /* the irq/cache mocks record here */
 uint32_t sim_exit_code = 99;
 volatile int16_t seen_mat[9]; /* written by the img_exec mock */
 volatile uint32_t store_new;
+volatile uint16_t seen_gains[3]; /* written by the img_exec mock: +0x2A, +0x30, +0x44 */
+volatile uint32_t store_gain;	/* the mock then stores 0x111 into +0x2A */
 
 static const int16_t camera[9] = { 0xB5, -0x1C, -0x19, -0x1C, 0xC0, -0x24, 0x01, -0x44, 0xC3 };
 static const int16_t pxm[9] = { 0x01, -0x44, 0xC3, -0x1C, 0xC0, -0x24, 0xB5, -0x1C, -0x19 };
 static const int16_t identity[9] = { 0x80, 0, 0, 0, 0x80, 0, 0, 0, 0x80 };
+/* Q12 looks and L x camera, rounded independently (sdk/projects/main/tools/film_expect.py) */
+static const int32_t look_p[9] = { 0, 0, 4096, 0, 4096, 0, 4096, 0, 0 };
+static const int32_t look_teal[9] = { 4561, 681, -1146, -25, 3785, 336, -1119, 1069, 4146 };
+static const int16_t teal_cam[9] = { 196, 20, -88, -27, 172, -17, -56, -11, 195 };
+static const int32_t look_monored[9] = { 2457, 1516, 123, 2457, 1516, 123, 2457, 1516, 123 };
+static const int16_t monored_cam[9] = { 98, 52, -22, 98, 52, -22, 98, 52, -22 };
+static const int32_t look_portra[9] = { 4159, 306, -217, 89, 3916, 80, -579, 738, 3599 };
+static const int16_t portra_cam[9] = { 181, -10, -38, -23, 182, -31, -30, -21, 168 };
 
 static uint32_t ctrl_mem[0xC8 / 4], param_mem[0x60 / 4];
 static uint8_t *const ctrl = (uint8_t *)ctrl_mem;
@@ -63,6 +84,19 @@ static int saw(const int16_t *in, const int16_t *out)
 	return same(seen_mat, in) && same(mat(), out);
 }
 
+static void set_look(volatile struct main_rbswap_hook_state *s, unsigned int sel, const int32_t *l)
+{
+	for (int i = 0; i < 9; i++)
+		s->look[sel][i] = l[i];
+	s->gain[sel][0] = 4096;	/* no white-balance shift */
+	s->gain[sel][1] = 4096;
+}
+
+static uint16_t *gain_at(unsigned int off)
+{
+	return (uint16_t *)(param + off);
+}
+
 FENYKL_HOOK(img_exec, main_rbswap_exec);
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
@@ -85,6 +119,8 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	if (!saw(camera, camera) || s->swaps[1] != 0)
 		fail |= 2;
 
+	set_look(s, 0, look_p);
+	s->sel = 0;
 	s->enable = 1;
 	if (pass(7, 1, camera) != 0x2d00)
 		fail |= 1;
@@ -107,7 +143,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 
 	pass(9, 0, camera);
 	if (!saw(pxm, camera) || s->swaps[0] != 1 || s->m_seq != 1 || s->m_mode != 9 ||
-	    !same(s->m, camera))
+	    !same(s->m, camera) || !same(s->out, pxm))
 		fail |= 32;
 
 	store_new = 1;
@@ -131,6 +167,78 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	if (s->cls[0] != 5 || s->cls[1] != 2 || s->cls[2] != 1 || s->cls[3] != 2 || s->eng1 != 5 ||
 	    s->cpu1 != 0 || s->swaps[1] != 2)
 		fail |= 512;
+
+	set_look(s, 1, look_teal);
+	s->enable = 1;
+	pass(9, 0, camera);	/* sel still 0: the swap */
+	if (!saw(pxm, camera))
+		fail |= 1024;
+	s->sel = 1;
+	pass(9, 0, camera);
+	if (!saw(teal_cam, camera) || s->m_seq != 3 || !same(s->out, teal_cam) ||
+	    !same(s->m, camera))
+		fail |= 1024;
+
+	set_look(s, 0, look_monored);
+	s->sel = 0;
+	pass(7, 1, camera);
+	if (!saw(monored_cam, camera))
+		fail |= 2048;
+
+	{
+		uint32_t before = s->p_seq;
+
+		s->enable = 0;
+		pass(7, 1, camera);		/* live view: no snapshot */
+		pass(0, 0, identity);		/* identity: no snapshot */
+		if (s->p_seq != before)
+			fail |= 8192;
+		param[0x10] = 0xA5;
+		pass(9, 0, camera);
+		if (!saw(camera, camera) || s->p_seq != before + 1 || s->p_mode != 9 ||
+		    s->p[0x10] != 0xA5 || memcmp((const void *)(s->p + FENYKL_IMG_PARAM_MAT), camera,
+						 sizeof(camera)))
+			fail |= 8192;
+		s->enable = 1;
+	}
+
+	/* 16384: the white-balance shift on the gains */
+	{
+		volatile uint16_t *seen = (volatile uint16_t *)seen_gains;
+
+		set_look(s, 0, look_p);
+		s->gain[0][0] = 4506;	/* x1.1 */
+		s->gain[0][1] = 3482;	/* x0.85 */
+		s->sel = 0;
+		s->enable = 1;
+		*gain_at(0x2A) = 0x106;
+		*gain_at(0x30) = 0xBD;
+		*gain_at(0x44) = 0x106;	/* ucMode 3's copy of R */
+		pass(3, 0, camera);
+		/* 0x106 * 1.1 = 288.2 -> 0x120; 0xBD * 0.85 = 160.7 -> 0xA1 */
+		if (seen[0] != 0x120 || seen[1] != 0xA1 || seen[2] != 0x120 ||
+		    *gain_at(0x2A) != 0x106 || *gain_at(0x30) != 0xBD || *gain_at(0x44) != 0x106 ||
+		    s->g_in[0] != 0x106 || s->g_out[0] != 0x120 || s->g_in[1] != 0xBD ||
+		    s->g_out[1] != 0xA1)
+			fail |= 16384;
+		*gain_at(0x44) = 0;	/* ucModes 0/1: +0x44 is not R */
+		pass(1, 0, camera);
+		if (seen[2] != 0 || *gain_at(0x44) != 0)
+			fail |= 16384;
+		store_gain = 1;		/* the firmware stores a new R gain during the pass */
+		pass(1, 0, camera);
+		store_gain = 0;
+		if (*gain_at(0x2A) != 0x111 || s->g_kept != 1)
+			fail |= 16384;
+		*gain_at(0x2A) = 0x106;
+	}
+
+	set_look(s, 1, look_portra);
+	s->sel = 1;
+	pass(9, 0, camera);
+	if (!saw(portra_cam, camera) || !same(s->out, portra_cam))
+		fail |= 4096;
+	s->enable = 0;
 
 	fenykl_hook_remove(&fenykl_hook_img_exec);
 	sim_exit_code = fail;
