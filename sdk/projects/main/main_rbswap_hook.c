@@ -4,6 +4,7 @@
  * L x M: the task's look L (main_rbswap.c: the R/B swap and the film look) times the camera's
  * matrix. IMG_CTRL's layout and the pass classes are the target's (body.h, img_exec).
  *
+ * P x M (main_rbswap_pxm) keeps the row sums of 0x80, so the row-sum packer reproduces it exactly.
  * img_exec is synchronous: the pass packs ashMat into the IPU shadow and has finished before it
  * returns [verified], so the restore cannot undo the look. Only ucMode classes 0/1
  * read ashMat; the others use a ROM matrix. Class 0/1 passes with an identity ashMat are skipped:

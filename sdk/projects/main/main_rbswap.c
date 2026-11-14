@@ -1,13 +1,40 @@
 /*
- * main: option "R/B swap" and the look L the img_exec hook applies, the plugin task's side. The
- * hook (main_img_hook.c) is installed at start whatever the options and passes through while L is
- * the identity; the options only set L and the hook's enable word. Each changed still logs its
- * input and output matrices, so the camera run can check the coefficient range.
+ * main: option "R/B swap" and, on the E-PL3, the look L the img_exec hook applies, the plugin task's
+ * side. The hook (main_img_hook.c) is installed at start whatever the options and passes through
+ * while L is the identity; the options only set L and the hook's enable word. Each changed still
+ * logs its input and output matrices, so the camera run can check the coefficient range. The
+ * E-M10 II's task side is main_rbswap_wb.c, which follows the option from its tick.
  */
 #include "main.h"
 #include "main_film.h"
 #include "main_rbswap.h"
 
+#if MAIN_RBSWAP
+FOVEA_LOG_MODULE(main_rbswap_log, "rbswap", FOVEA_LOG_INFO);
+
+static void main_rbswap_apply(const struct fovea_cfg_opt *o, int32_t old);
+
+FOVEA_CFG_GROUP(main_grp_image, "Image", 3);
+FOVEA_CFG_BOOL(main_rbswap_on, "main.rbswap.on", "R/B swap", &main_grp_sys, 0,
+		.on_change = main_rbswap_apply);
+
+/* Any task (the cfg task, the settings page): the E-M10 II's registry work waits for the tick. */
+static void main_rbswap_apply(const struct fovea_cfg_opt *o, int32_t old)
+{
+	(void)o;
+	(void)old;
+	main_rbswap_update();
+	fovea_log_info(&main_rbswap_log, "R/B swap %s", main_rbswap_on ? "on" : "off");
+}
+
+void main_rbswap_set_level(unsigned int level)
+{
+	fovea_log_set_level(&main_rbswap_log, level);
+}
+
+#endif
+
+#if FOVEA_HAS_IMG_EXEC
 struct main_rbswap_state {
 	bool installed;
 	uint32_t p_seq;		/* hook p_seq at the last logged snapshot */
@@ -16,22 +43,6 @@ struct main_rbswap_state {
 };
 
 static struct main_rbswap_state main_rbswap_st;
-
-static FOVEA_LOG_MODULE(main_rbswap_log, "rbswap", FOVEA_LOG_INFO);
-
-static void main_rbswap_apply(const struct fovea_cfg_opt *o, int32_t old);
-
-FOVEA_CFG_GROUP(main_grp_image, "Image", 3);
-FOVEA_CFG_BOOL(main_rbswap_on, "main.rbswap.on", "R/B swap", &main_grp_sys, 0,
-		.on_change = main_rbswap_apply);
-
-static void main_rbswap_apply(const struct fovea_cfg_opt *o, int32_t old)
-{
-	(void)o;
-	(void)old;
-	main_rbswap_update();
-	fovea_log_info(&main_rbswap_log, "R/B swap %s", main_rbswap_on ? "on" : "off");
-}
 
 static uint32_t main_rbswap_le32(const uint8_t *b)
 {
@@ -150,11 +161,6 @@ void main_rbswap_tick(void)
 	st->m_seq = seq;
 }
 
-void main_rbswap_set_level(unsigned int level)
-{
-	fovea_log_set_level(&main_rbswap_log, level);
-}
-
 void main_rbswap_status(void)
 {
 	const volatile struct main_rbswap_hook_state *s = FOVEA_SHARED_PTR(main_rbswap_hk);
@@ -169,3 +175,4 @@ void main_rbswap_status(void)
 			s->no_param, s->kept, s->cpu1);
 	fovea_log_info(&main_rbswap_log, "  toned %u tone kept %u", s->toned, s->t_kept);
 }
+#endif
