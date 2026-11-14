@@ -28,6 +28,11 @@ static inline uint32_t fovea_mem_pool(uint32_t *used, uint32_t *peak)
 	return 40u;
 }
 
+static inline bool fovea_gui_menu(void)
+{
+	return fovea_rd8(FW_GUI_SUPER) == FOVEA_GUI_SS_MENU;
+}
+
 #if FOVEA_HAS_LENS
 #define FBODY_PROP_AV 0xA03Au		/* setting 3001: shooting Av, u16 */
 

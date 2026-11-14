@@ -8,9 +8,7 @@
 
 static bool act_shot_claim(void)
 {
-	uint32_t ss = FOVEA_GUI_SUPER(fovea_gui_state());
-
-	return ss == FOVEA_GUI_SS_REC || ss == FOVEA_GUI_SS_MENU;
+	return fovea_gui_live_view() || fovea_gui_menu();
 }
 
 static int act_shot_start(uint32_t press_us)

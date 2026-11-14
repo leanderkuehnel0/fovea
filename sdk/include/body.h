@@ -24,6 +24,8 @@ static inline uint16_t fovea_gui_state(void);
 static inline bool fovea_gui_live_view(void);
 /* The GUI shows single playback. */
 static inline bool fovea_gui_playback(void);
+/* The GUI shows the main menu (the plugin settings page included). */
+static inline bool fovea_gui_menu(void);
 
 /* The firmware's pool for its largest malloc blocks (E-PL3: 40 of 16 KiB, which HUD bitmaps and
    task stacks over 2 KiB share with the firmware): blocks in use and the peak since boot into
@@ -36,11 +38,13 @@ static inline uint32_t fovea_mem_pool(uint32_t *used, uint32_t *peak);
 static inline bool fovea_lens_attached(void);
 /* Object (focus) distance in mm, 0xFFFFFFFF = infinity; meaningless without a lens. */
 static inline uint32_t fovea_lens_focus_mm(void);
-/* Focal length in integer mm of the live lens state (the firmware's default without a lens). */
+/* Focal length in integer mm of the live lens state; without a lens the firmware's default
+   (E-PL3) or 0 (E-M10 II). */
 static inline uint32_t fovea_lens_focal_mm(void);
 /* Shooting Av, APEX x 256; 0 while unset (also f/1.0). */
 static inline uint32_t fovea_lens_av(void);
-/* Live iris Av, APEX x 256 (for logs: not checked against the shooting Av). */
+/* Live iris word, for logs only: APEX x 256 on the E-PL3 (not checked against the shooting Av),
+   of unknown scale on the E-M10 II. */
 static inline uint32_t fovea_lens_iris_av(void);
 #endif
 
