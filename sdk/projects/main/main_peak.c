@@ -122,7 +122,7 @@ struct main_peak_state {
 	uint32_t stock[FOVEA_PEAK_CTRL_SIZE / 4];	/* the live-view pass of the shown layout */
 	struct fovea_peak_layout lay;
 	struct fovea_ovl ovl;
-	uint32_t alloc, out1, ln, disp, lum, lists, bm;
+	uint32_t alloc, handle, out1, ln, disp, lum, lists, bm;
 	unsigned int back;		/* the overlay buffer drawn next */
 	uint32_t n_lit[2];
 	unsigned int level;		/* shown level */
@@ -333,14 +333,16 @@ static bool main_peak_alloc(struct main_peak_state *st)
 			MAIN_PEAK_ALIGN;
 	uint32_t a;
 
-	if (!fovea_recfile_fits(size)) {
+	st->alloc = fovea_shot_buf_alloc(size, &st->handle);
+	if (!st->alloc) {
 		fovea_log_err(&main_peak_log, "RECFILE has no free run of %u bytes", size);
 		return false;
 	}
-	st->alloc = fovea_recfile_alloc(size);
 	if (!fovea_dram(st->alloc, size)) {
 		fovea_log_err(&main_peak_log, "recfile_alloc(%u) returned %08x", size, st->alloc);
+		fovea_shot_buf_free(st->handle);
 		st->alloc = 0;
+		st->handle = 0;
 		return false;
 	}
 	a = (uint32_t)FOVEA_UNCACHED(main_peak_round(st->alloc));
@@ -355,8 +357,9 @@ static bool main_peak_alloc(struct main_peak_state *st)
 
 static void main_peak_free(struct main_peak_state *st)
 {
-	fovea_recfile_free(st->alloc);
+	fovea_shot_buf_free(st->handle);
 	st->alloc = 0;
+	st->handle = 0;
 }
 
 static void main_peak_show(struct main_peak_state *st)

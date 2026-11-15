@@ -24,13 +24,18 @@ int fovea_hud_output(void)
 	return FOVEA_HUD_OUT_NONE;
 }
 
-int fovea_hud_info_screen(void)
+int fovea_hud_prop(unsigned int prop)
 {
-	uint32_t obj = fbody_prop_obj(HUD_PROP_INFO);
+	uint32_t obj = fbody_prop_obj(prop);
 
 	if (!fovea_dram_ptr(obj, 1))
 		return -1;
 	return (int8_t)fovea_rd8(obj);
+}
+
+int fovea_hud_info_screen(void)
+{
+	return fovea_hud_prop(HUD_PROP_INFO);
 }
 
 bool hud_em10ii_visible(uint32_t states)

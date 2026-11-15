@@ -6,8 +6,8 @@
  * call costs what the firmware read costs).
  * Every group but the GUI is a capability (target.toml): a target without it has no declarations,
  * and plugin.toml [capabilities.<name>] builds the plugin files that use it only where it exists.
- * The shot, img_exec and peak groups mirror the E-PL3's encodings (buffer index ^ 1, hide mask
- * bits, IMG_CTRL offsets, display layers): expect to reshape them with a second implementation.
+ * The img_exec and peak groups mirror the E-PL3's encodings (IMG_CTRL offsets, display layers):
+ * expect to reshape them with a second implementation. The shot group has two (E-PL3, E-M10 II).
  */
 #ifndef _FOVEA_BODY_H
 #define _FOVEA_BODY_H
@@ -117,23 +117,59 @@ static inline bool fovea_cnt_movie(void);
 static inline bool fovea_cnt_drv_dbg(void);
 #endif
 
-/* --- shot: display, OSD layers and the lent RECFILE buffer; CPU0 task --- */
+/* --- shot: display, OSD layers and a buffer lent for the screenshot; CPU0 task --- */
 #if FOVEA_HAS_SHOT
 /*
- * Also from fovea_body.h: FOVEA_DISP_W, FOVEA_DISP_H (the panel: the OSD canvas it shows),
- * FOVEA_DISP_SQUARE_W (its width at square pixels), FOVEA_DISP_LV_PITCH, FOVEA_DISP_LV_BYTES
- * (the live-view buffers), FOVEA_OSD_LAYERS, FOVEA_OSD_PLANE_W, FOVEA_OSD_PLANE_H (an OSD
- * buffer) and, per layer,
+ * Also from fovea_body.h: FOVEA_DISP_W_MAX, FOVEA_DISP_H_MAX (the largest canvas),
+ * FOVEA_OSD_LAYERS, FOVEA_OSD_PLANE_W, FOVEA_OSD_PLANE_H (an OSD buffer) and, per layer,
  * initializers FOVEA_OSD_BPP, FOVEA_OSD_PAL_ENTRIES and FOVEA_OSD_PAL_FIRST (its entries in
- * fovea_osd_palettes(), FOVEA_OSD_PAL_TOTAL in all), FOVEA_OSD_STACK (layers bottom to top),
- * FOVEA_FRAMES_PITCH, FOVEA_FRAMES_H and FOVEA_FRAMES_PAL (the face/AF frame layer).
+ * fovea_osd_palettes(), FOVEA_OSD_PAL_TOTAL in all); FOVEA_OSD_PAL_YCC (1: palette entries are
+ * {Y, Cb, Cr, alpha}, 0: {R, G, B, alpha}), FOVEA_OSD_ALPHA_MAX (the opaque palette alpha),
+ * FOVEA_OSD_SHADOW_LAGS (1: after the GUI's flip the display keeps showing the old buffer until
+ * its commit), FOVEA_OSD_STACK (layers bottom to top), FOVEA_FRAMES_PITCH, FOVEA_FRAMES_H and
+ * FOVEA_FRAMES_PAL (the face/AF frame layer); for the screenshot FOVEA_SHOT_STRIP_ROWS and
+ * FOVEA_SHOT_STRIP_LENT (rows per written strip; 1 = the strip is at the end of the lent buffer,
+ * 0 = in .bss) and FOVEA_SHOT_REGS (struct fovea_shot_reg initializers: the registers each
+ * attempt logs at DEBUG and a raw dump records).
  */
 
-/* a is a word-aligned DRAM address whose next bytes lie below the firmware image. */
+/* What the panel shows. */
+struct fovea_disp_geom {
+	uint16_t w, h;			/* the canvas: panel pixels */
+	uint16_t square_w;		/* canvas width at square pixels: the file's */
+	uint16_t osd_w, osd_h;		/* visible OSD region from the plane origin, scaled to w x h */
+	uint16_t osd_alpha[3];		/* global alpha per OSD layer, 0x100 = opaque */
+	uint32_t lv_pitch, lv_bytes;	/* the live-view buffers */
+};
+
+/* The camera state the screenshot's start and abort rules read (fovea_shot_gate). */
+struct fovea_shot_cond {
+	bool ready;			/* fovea_disp_ready(): needed to start */
+	bool movie;			/* movie mode, or no shooting state */
+	bool playback;			/* the GUI in playback */
+	bool still_shared;		/* stills go to a pool over the lent memory */
+	uint32_t mode;			/* changes with the display output */
+	int buf_free;			/* free blocks of the lent pool, for the log */
+	uint32_t pool_used;		/* blocks of the lent pool in use, a mask: a start needs none */
+	uint32_t other_used;		/* pools over the lent memory in use, a mask of the body's list */
+};
+
+/* A register for the raw dump's sidecar. */
+struct fovea_shot_reg {
+	const char *name;
+	uint32_t addr;
+	uint8_t bytes;			/* 1, 2 or 4 */
+};
+
+/* a is a word-aligned DRAM address whose next bytes lie in the firmware's RAM (any alias). */
 static inline bool fovea_dram(uint32_t a, uint32_t bytes);
 /* Cached alias of a DRAM address. */
 static inline uint32_t fovea_cached(uint32_t a);
-/* The live-view buffer the display shows (any alias). */
+/* The display's registers are live (not switching between output devices). */
+static inline bool fovea_disp_ready(void);
+/* What the panel shows into *g; false on an output the screenshot does not support. */
+static inline bool fovea_disp_geom(struct fovea_disp_geom *g);
+/* The live-view buffer the display shows (any alias), 0 = none. */
 static inline uint32_t fovea_disp_lv(void);
 /* Where buffer lv is placed on the display; false (*x, *y untouched) if it is not a live-view
    display buffer. */
@@ -142,7 +178,7 @@ static inline bool fovea_disp_lv_pos(uint32_t lv, uint32_t *x, uint32_t *y);
 static inline uint32_t fovea_disp_img1_x(void);
 static inline uint32_t fovea_disp_img1_y(void);
 static inline uint32_t fovea_disp_mix(void);
-/* Bits per pixel the GUI set for layer l. */
+/* Bits per pixel of layer l's buffers. */
 static inline unsigned int fovea_osd_bpp(unsigned int l);
 /* Buffer index the GUI draws into; between frames the shown one is this ^ 1. */
 static inline uint32_t fovea_osd_draw_buf(void);
@@ -152,7 +188,7 @@ static inline uint32_t fovea_osd_hide_mask(void);
 static inline uint32_t fovea_osd_buf(unsigned int l, unsigned int b);
 /* The buffer of layer l the display shows (any alias). */
 static inline uint32_t fovea_osd_shown(unsigned int l);
-/* All layer palettes: {Y, Cb, Cr, alpha} per entry. */
+/* All layer palettes, 4 bytes per entry (FOVEA_OSD_PAL_YCC). */
 static inline const uint8_t *fovea_osd_palettes(void);
 /* The firmware's face/AF frame layer (FOVEA_FRAMES_PITCH x FOVEA_FRAMES_H palette indices): the
    buffer the display shows (any alias, 0 = none), its source size w x h scaled to to_w x to_h from
@@ -160,11 +196,13 @@ static inline const uint8_t *fovea_osd_palettes(void);
 static inline uint32_t fovea_frames_shown(void);
 static inline void fovea_frames_geom(uint16_t *w, uint16_t *h, uint16_t *to_w, uint16_t *to_h);
 static inline const uint8_t *fovea_frames_palette(void);
-/* RECFILE has a free run for bytes: fovea_recfile_alloc would not block. */
-static inline bool fovea_recfile_fits(uint32_t bytes);
-/* Lends bytes of RECFILE, uncached; blocks until free. fovea_recfile_free gives it back. */
-static inline uint32_t fovea_recfile_alloc(uint32_t bytes);
-static inline void fovea_recfile_free(uint32_t buf);
+/* The state the screenshot's gate reads, into *c. */
+static inline void fovea_shot_cond(struct fovea_shot_cond *c);
+/* Lends bytes of firmware memory, uncached, without blocking (E-PL3: a RECFILE run, E-M10 II: PRIM
+   block 0); 0 = none. fovea_shot_buf_free(*handle) gives it back: the firmware's
+   status, 0 = freed. */
+static inline uint32_t fovea_shot_buf_alloc(uint32_t bytes, uint32_t *handle);
+static inline uint32_t fovea_shot_buf_free(uint32_t handle);
 #endif
 
 /* --- img_exec: the layout an img_exec hook reads; any core --- */
