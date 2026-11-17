@@ -380,6 +380,8 @@ static inline void fovea_wb_lv_matrix(int16_t *m)
 /* 16-row strips in .bss; the snapshot in PRIM block 0 */
 #define FOVEA_SHOT_STRIP_ROWS 16u
 #define FOVEA_SHOT_STRIP_LENT 0
+/* fovea_shot_raw writes the raw pieces (sdk/docs/shot.md). */
+#define FOVEA_SHOT_RAW 1
 #define FOVEA_SHOT_REGS {						\
 	{ "disp_device", FW_DISP_DEVICE, 4 },				\
 	{ "disp_state", FW_DISP_STATE, 1 },				\

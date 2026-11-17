@@ -57,7 +57,7 @@ struct shot_state {
 	uint32_t lv_src, osd_src[FOVEA_SHOT_LAYERS], hide, lv_flips;
 	uint32_t regs[SHOT_REGS_N];	/* at the attempt, before the lend */
 	struct fovea_shot_frame frame;
-	uint8_t pal_raw[FOVEA_OSD_PAL_TOTAL * 4];
+	uint8_t pal_raw[FOVEA_SHOT_RAW ? FOVEA_OSD_PAL_TOTAL * 4 : 1];	/* the raw dump's PAL */
 	uint8_t pal[FOVEA_OSD_PAL_TOTAL * 4];	/* RGBA */
 	uint8_t frames_pal[FOVEA_FRAMES_PAL * 4];
 	uint8_t canvas[3 * FOVEA_DISP_W_MAX];
@@ -244,7 +244,8 @@ static void shot_osd_layers(struct shot_state *st)
 		fovea_shot_palette(fovea_osd_palettes() + e, shot_entries[l], st->g.osd_alpha[l],
 				    st->pal + e);
 	}
-	shot_bytes(st->pal_raw, fovea_osd_palettes(), sizeof(st->pal_raw));
+	if (FOVEA_SHOT_RAW)
+		shot_bytes(st->pal_raw, fovea_osd_palettes(), sizeof(st->pal_raw));
 	for (unsigned int i = 0; i < FOVEA_SHOT_LAYERS; i++) {
 		unsigned int l = shot_stack[i];
 		struct fovea_shot_layer *o = &st->frame.layer[i];
@@ -788,7 +789,7 @@ bool fovea_shot_start(void)
 	st->strip = 0;
 	st->strips = (st->g.h + FOVEA_SHOT_STRIP_ROWS - 1) / FOVEA_SHOT_STRIP_ROWS;
 	st->piece = SHOT_PIECES;
-	st->raw = st->snapshots <= st->raw_first;
+	st->raw = FOVEA_SHOT_RAW && st->snapshots <= st->raw_first;
 	if (st->raw)
 		fovea_log_info(&fovea_shot_log, "raw pieces too: shot %u of the first %u",
 				st->snapshots, st->raw_first);
@@ -820,7 +821,7 @@ static bool shot_strip(struct shot_state *st)
 	if (!shot_close(st))
 		return shot_fail(st, "close failed");
 	st->ppm_partial = false;
-	if (!st->raw)
+	if (!FOVEA_SHOT_RAW || !st->raw)
 		return shot_done(st);
 	shot_raw_begin(st);
 	return true;
@@ -845,7 +846,7 @@ bool fovea_shot_step(void)
 	}
 	if (st->strip < st->strips)
 		return shot_strip(st);
-	return shot_raw_step(st);
+	return FOVEA_SHOT_RAW ? shot_raw_step(st) : shot_done(st);
 }
 
 void fovea_shot_raw(unsigned int first)

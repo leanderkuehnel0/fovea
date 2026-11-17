@@ -311,6 +311,8 @@ static inline bool fovea_cnt_drv_dbg(void)
 /* 20 strips of 24 rows in the RECFILE run; RECFILE free blocks are logged only */
 #define FOVEA_SHOT_STRIP_ROWS 24u
 #define FOVEA_SHOT_STRIP_LENT 1
+/* No raw dump (fovea_shot_raw does nothing): the E-PL3 build has no room to spare. */
+#define FOVEA_SHOT_RAW 0
 #define FOVEA_SHOT_REGS {						\
 	{ "img1_shadow", FW_MOV_IMG1_SHADOW, 4 },			\
 	{ "img1_x", FW_DISP_IMG1_X, 4 },				\

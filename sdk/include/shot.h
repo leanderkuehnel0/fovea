@@ -30,7 +30,7 @@ bool fovea_shot_step(void) FOVEA_CPU0_ONLY("fovea_shot_step");
    (the live view as copied, 2 * w bytes per row), .L0/.L1/.L2 (each OSD layer's copied rows), .PAL
    (the firmware's palette block) and .REG (geometry, sources, free blocks and display registers as
    text). 0 by default. */
-void fovea_shot_raw(unsigned int first);
+void fovea_shot_raw(unsigned int first);	/* bodies with FOVEA_SHOT_RAW (the E-M10 II) only */
 /* Logs the counters: shots, failed, aborted, overwritten, torn copies, shots without live view. */
 void fovea_shot_status(void);
 

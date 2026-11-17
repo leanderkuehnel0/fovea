@@ -126,8 +126,7 @@ static void feat_precap_status(void)
 	const struct feat_precap_state *st = &feat_precap_st;
 
 	fovea_precap_status();
-	fovea_log_info(&fovea_precap_log, "  tag %u changes %u, HUD hook calls in bursts %u",
-			st->shown, st->changes, main_hooks_precap_calls());
+	fovea_log_info(&fovea_precap_log, "  tag %u changes %u", st->shown, st->changes);
 	if (st->refused)
 		fovea_log_warn(&fovea_precap_log, "  tag refused %u", st->refused);
 }
