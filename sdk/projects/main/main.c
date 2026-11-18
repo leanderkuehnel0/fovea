@@ -22,6 +22,9 @@
 #endif
 #include <body.h>
 #include <ui.h>
+#ifdef FOVEA_HAS_DEVMON
+#include <devmon.h>
+#endif
 
 #define MAIN_GUI_WAIT_TICKS (60000u / MAIN_TICK_MS)	/* for the GUI and its language font */
 #define MAIN_HUD_SEEN 8u			/* E-M10 II: values main_log_hud watches */
@@ -123,6 +126,10 @@ static void main_start_cfg(void)
 	main_log_apply(NULL, 0);
 	fovea_log_info(&main_log, "log level %s, saver task %d", main_log_names[main_log_level],
 			fovea_cfg_task_start());
+#ifdef FOVEA_HAS_DEVMON
+	/* a build with the dev monitor (`fovea plugin build --with devmon`) */
+	fovea_log_info(&main_log, "dev monitor task %d", fovea_devmon_start());
+#endif
 }
 
 #if MAIN_HUD
