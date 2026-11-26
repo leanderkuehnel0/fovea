@@ -1,6 +1,6 @@
 /*
  * The detection the FD hook injects (hook.c), as pure code (also run in the GDB simulator,
- * tests/sim/birddetect6): the fovea-nn head post-processing of the two logit grids (one fire
+ * tests/sim/birddetect6): the fenykl-nn head post-processing of the two logit grids (one fire
  * decision on the sum of the presence grid, a 3x3 centroid around the top cell of the heat map), and
  * the face-detector candidate at that point. The
  * candidate sits on the latest point every live FD cycle; no slew limit.

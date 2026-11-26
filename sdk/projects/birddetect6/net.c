@@ -47,7 +47,7 @@ void BD6_HOT bd6_net_input(struct bd6_net *n, const uint8_t *frame)
 	}
 }
 
-/* fovea-nn make_testvectors: per plane of width w, height h. */
+/* fenykl-nn make_testvectors: per plane of width w, height h. */
 static uint8_t bd6_pat_px(enum bd6_pattern p, unsigned int plane, unsigned int x, unsigned int y,
 			  unsigned int w, unsigned int h)
 {

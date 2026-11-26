@@ -16,7 +16,7 @@ HUD's battery percentage (runs on the camera; no Fn override) and `hello` on the
 
 | what | state |
 |---|---|
-| loader firmware (`epl3/fovea-loader`, FNL2 header with model check, sha256 `ac1db3e8…9c32`) | **works on the camera**: stock behaviour without `FOVEA.BIN`; `hello` and `main` run |
+| loader firmware (`epl3/fovea-loader`, FNL2 header with model check, sha256 `c1f2bd95…ca18`) | **works on the camera**: stock behaviour without `FOVEA.BIN`; `hello` and `main` run |
 | broken images ignored by the loader | simulator only (`tests/test_fovea_loader.py`) |
 | RAM holes the loader and plugins use | clean in two short camera runs; no long run |
 | callbacks (`FOVEA_CALLBACK`) | **works on the camera** through `lib/afc.c` (`projects/main`) |

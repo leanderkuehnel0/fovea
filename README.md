@@ -1,70 +1,90 @@
 # fovea
 
-> [!WARNING]
-> Most of the code and research in this repository was produced by a liberal application of frontier LLMs.
->
-> But don't worry: I know a thing or two about cybersecurity, so the repository also features a dose of "hacker dude in pyjamas eating a hotdog over his keyboard" type of engineering.
->
-> You have been warned. Pick your poison.
+Film looks, grain and shooting aids for early Olympus Micro Four Thirds cameras.
 
+fovea adds a small mod loader to the camera's firmware. At every boot the loader reads a plugin,
+`FOVEA.BIN`, from the SD card and runs it next to the stock firmware. You flash the firmware once;
+after that, updating fovea means copying a file to the card, and removing that file gives you the
+stock camera back.
 
-fovea is a project providing a firmware mod for early era Olympus Micro Four Thirds cameras. It consists of a small firmware patch that provides a mod loader to load a second stage binary from the SD card. 
+![The info screen with the main plugin: battery percentage, focus distance and depth of field, focus meter](pics/main-info-screen.png)
 
-fovea started as a fork of [fenykl](https://github.com/atx/fenykl) by Josef Gajdusek.
+> [!CAUTION]
+> This is experimental software that patches your camera's firmware. A failed flash can brick the
+> camera. Only use it on a camera you can afford to lose.
 
-
-> [!WARNING]
-> This is an early stage experimental project. I do not believe it is ready for care-free users.
+> [!NOTE]
+> Most of the code and the reverse engineering in this repository were written with frontier LLMs.
+> Read and run it with that in mind.
 
 ## Features
 
-At the moment, only relatively elementary modifications have been implemented, enhancing the HUD and adding support for native blue-red channel swap.
+The `main` plugin, mostly on the E-PL3:
 
-![Basic info screen with the main plugin: battery percentage, focus distance and depth of field, focus meter, R/B swap](pics/main-info-screen.png)
+**Film simulation**
+- 21 film looks modelled on stocks such as Portra 400, Gold 200, Ektar 100, Kodachrome, Velvia,
+  Superia, CineStill, Tri-X, HP5 and Acros, with adjustable strength and warmth. Colour runs through
+  the camera's own image pipeline, so live view shows what the JPEG gets.
+- Tone curves and a Color Chrome style effect on stills.
+- Film grain (fine or coarse) and halation on stills, added to the raw image before the camera
+  develops it.
+- The look's name goes into the photo's EXIF description, and a tag on screen shows the active look.
+- A quick panel on the Fn button to change look, strength, warmth and grain without the menu.
+
+**Shooting aids**
+- Focus distance and depth of field on screen
+- Focus meter
+- Focus peaking
+- Battery percentage
+- Manual lens data in the EXIF: focal length, aperture and lens model for lenses without contacts
+- Fn button: screenshot or the film panel
+- Pre-capture on the E-M10 Mark II: while you half press, a silent burst keeps the last 6 frames,
+  and the full press saves them with the shot
+
+Everything is configured on a settings page inside the camera's own menu.
+
+Other plugins in `sdk/projects/`:
+
+| plugin | what it does |
+|---|---|
+| `hello` | the smallest plugin: writes a log file and exits. Try this first after flashing |
+| `birddetect6` | a bird detector on the camera's second CPU that steers face-priority AF to birds |
+| `gbemu` | a Game Boy emulator over the live view (bring your own `GAME.GB`) |
+| `iswatch` | logs the image stabilizer link; also used for pixel-shift experiments with the IBIS stage |
 
 ## Supported cameras
 
-Only the E-PL3 is supported. Support for the the E-M10 Mark II is underway.
+| camera | firmware | status |
+|---|---|---|
+| Olympus PEN E-PL3 | body 1.6 | main target, everything above |
+| Olympus OM-D E-M10 Mark II | body 1.4 | partial: settings page, battery percentage, focus meter, pre-capture. No install guide yet |
 
-## High level overview of function
+## Install on the E-PL3
 
-This repository provides code that can patch an original firmware image (not distributed here, but the binaries are floating on the internets) to 
-include a "mod loader". This mod loader then looks for a `FOVEA.BIN` binary on the SD card and if it finds it, it loads it into memory and executes it. 
-This allows safe recovery and updating without having to reflash the entire firmware image every time.
+You need Linux or macOS with [uv](https://docs.astral.sh/uv/) (Python 3.12+), and an E-PL3 with
+body firmware 1.6 (Setup menu > Firmware).
 
-Internally, the mod then works its magic by hooking internal firmware functions and controlling various camera functions.
+### 1. Get the stock firmware
 
-## How to install on the E-PL3
-
-> [!CAUTION]
-> This can brick your camera. Make sure you do not care about it enough to not be sad if it gets fucked by installing random software from the internets.
-
-You need Linux with [uv](https://docs.astral.sh/uv/) (Python 3.12+), and an E-PL3 with body firmware
-1.6 (Setup menu > Firmware).
-
-Get the stock firmware `OLY_E_086_1600_0000_0000.BIN` somewhere. You can find the binaries floating on the internet in dumps 
-from questionable sources, or they might be somehow extractable from the Olympus updater software. Put it into `firmware/`
-in this repository.
-
-Validate it is the correct one:
+fovea does not distribute Olympus firmware. Find `OLY_E_086_1600_0000_0000.BIN` yourself (dumps of
+it circulate online, or extract it from the Olympus updater) and put it into `firmware/`. Check it:
 
 ```sh
 sha256sum firmware/OLY_E_086_1600_0000_0000.BIN
 # 89b70dd65c6739de1cd762777205953ee15864df73369b84815df7ed8a0eb4b1
 ```
 
-Build the mn10300-elf cross toolchain (GCC 16.2, binutils 2.47) once. The loader does not need it,
-plugins do. It downloads the sources (arguments: download directory, build directory), needs a
-host C/C++ compiler and make, about 3.5 GB in the build directory and about 15 minutes:
+### 2. Build the toolchain
+
+Plugins are built with an mn10300-elf cross toolchain (GCC 16.2, binutils 2.47). The script
+downloads the sources and needs a host C/C++ compiler, make, about 3.5 GB of disk and about 15
+minutes. It installs into `toolchain/install/`:
 
 ```sh
 toolchain/build.sh /tmp/fovea-dl /tmp/fovea-build
 ```
 
-This then installs the toolchain into `toolchain/install/` in the repo. 
-in/README.md)).
-
-Patch the firmware:
+### 3. Patch the firmware
 
 ```sh
 uv sync
@@ -72,10 +92,7 @@ uv run fovea patch apply epl3/fovea-loader --output E0869999.BIN
 # wrote E0869999.BIN (46596160 bytes, sha256 c1f2bd955542b1a3bf52c52ab5ef74f4195122cb1cdf4da27373c077fc04ca18)
 ```
 
-Coming from fenykl: this loader opens `FOVEA.BIN` instead of `FENYKL.BIN`, so flash it once as described
-below. Settings in `FENYKL.CF0`/`FENYKL.CF1` are not carried over; delete the old `FENYKL.*` files.
-
-Flash it from the SD card:
+### 4. Flash it from the SD card
 
 1. Charge the battery fully. Take off the lens and anything on the accessory port.
 2. Format a plain SD/SDHC card in the camera (no Eye-Fi or other Wi-Fi card).
@@ -86,36 +103,71 @@ Flash it from the SD card:
 5. Wait a few minutes until the lamp blinks rapidly. **Do not switch off or open the battery or
    card door while the lamp is lit.** An interrupted flash is the main way to brick the camera.
 6. Switch off, delete `DCOLYMP` from the card (otherwise every power-on with OK held reinstalls it),
-   switch on.
+   and switch on.
 
-The camera now behaves like stock. Setup menu > Firmware still shows body 1.6.
-
-If the camera just boots into live view in step 4, the update did not start. Try once more, holding
-OK firmly before switching on.
+The camera now behaves like stock, and Setup menu > Firmware still shows body 1.6. If the camera
+boots into live view in step 4, the update did not start: try again, holding OK firmly before
+switching on.
 
 > [!CAUTION]
-> **Never run a USB firmware update from a PC with `FOVEA.BIN` on the card**. 
+> Never run a USB firmware update from a PC with `FOVEA.BIN` on the card.
 
-### Building and installing the main plugin
+### 5. Install the main plugin
 
 ```sh
 uv run fovea plugin build sdk/projects/main
 uv run fovea payload info sdk/projects/main/build/epl3/FOVEA.BIN   # must end with "loader accepts"
 ```
 
-Copy `sdk/projects/main/build/epl3/FOVEA.BIN` into the **root** of the card, not into `DCOLYMP/`.
+Copy `sdk/projects/main/build/epl3/FOVEA.BIN` into the **root** of the card, not into `DCOLYMP/`,
+and switch the camera on.
 
-The plugin stores its settings in `FOVEA.CF0`/`FOVEA.CF1` and writes a log to `FOVEA.LOG` in the
-card root. Delete the `.CF*` files to reset the settings.
+To update, build again and replace `FOVEA.BIN`. Nothing needs to be flashed again.
 
-If anything goes wrong, switch off (take the battery out if the camera hangs), delete `FOVEA.BIN`
-from the card on a PC, and the camera boots like stock again.
+### Coming from fenykl
 
-## Settings page
+The fovea loader opens `FOVEA.BIN` instead of `FENYKL.BIN`, so flash the new firmware once. Old
+settings are not carried over; delete the `FENYKL.*` files from the card.
 
-To configure fovea and verify that it got loaded, 
-go into MENU > Custom menu, tab **J** > last row **Fovea**, then OK.
+## Using it
 
-A changed setting takes effect at once and is saved two seconds later.
+Open the settings with MENU > Custom menu, tab **J**, last row **Fovea**, then OK. If the row is
+there, the plugin is running. A changed setting takes effect at once and is saved two seconds later.
+fovea takes over the Eye-Fi row, so Eye-Fi cannot be configured while it runs.
 
-Note that this overwrote the Eye-fi configuration option, meaning Eye-fi can no longer be configured with this mod.
+On the card, the plugin keeps its settings in `FOVEA.CF0`/`FOVEA.CF1` (delete them to reset) and
+writes a log to `FOVEA.LOG`.
+
+**If something goes wrong:** switch off (take the battery out if the camera hangs), delete
+`FOVEA.BIN` from the card on a computer, and the camera boots like stock again.
+
+## Writing plugins
+
+A plugin is a directory of C files with a `plugin.toml`. `uv run fovea plugin build <dir>` turns it
+into a `FOVEA.BIN` for every camera it lists. Start with `sdk/projects/hello` and read:
+
+- [`sdk/README.md`](sdk/README.md): the SDK, the firmware API, hooks, the ABI and the development loop
+- [`sdk/docs/`](sdk/docs): one document per library (logging, config, HUD, settings page, keys, ...)
+  and the reverse-engineering notes (image pipeline, EXIF, image stabilizer)
+
+Run the tests with `uv run pytest -q`. They build plugins and run them in the GDB simulator, so they
+need the toolchain; tests that need a stock firmware image skip without one.
+
+| path | contents |
+|---|---|
+| `py/fovea/` | the `fovea` command: firmware unpacking and patching, payload packing, plugin builds |
+| `sdk/include/`, `sdk/lib/` | the plugin SDK: headers and libraries |
+| `sdk/arch/<camera>/` | per camera: firmware tables, loader, link script |
+| `sdk/projects/` | the plugins |
+| `tests/` | pytest suite and simulator tests |
+| `toolchain/` | the cross-toolchain build script |
+| `firmware/` | put stock firmware images here (never committed) |
+
+## Credits and license
+
+fovea started as a fork of [fenykl](https://github.com/atx/fenykl) by Josef Gajdusek, which created
+the loader, the SDK and the first plugins. MIT licensed, see [LICENSE](LICENSE). The bird
+detector's training data is credited in [`sdk/projects/README.md`](sdk/projects/README.md).
+
+fovea is not affiliated with or endorsed by OM Digital Solutions or Olympus. Camera and film names
+are trademarks of their owners and are used only to describe compatibility and looks.

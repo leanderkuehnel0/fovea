@@ -1,5 +1,5 @@
 /*
- * birddetect6: the fovea-nn bird detector wide-k326-pot (power-of-two weights) on CPU1, on
+ * birddetect6: the fenykl-nn bird detector wide-k326-pot (power-of-two weights) on CPU1, on
  * IPU-resized colour live-view frames, steering the camera's face frame and face-priority AF to the
  * bird.
  *
@@ -29,7 +29,7 @@
  *   about 9 s while detection goes on; a long press is the stock Fn.
  * - FOVEA.LOG, module birddet6: "model wide-k326-pot-r7 ... threshold -157585"; per self-test
  *   pattern N = 0..4 "self-test N: sum ... ok" (the network on CPU1) and "self-test N: post ok, score S
- *   want S" (its post-processing on CPU1), then "self-test PASS": the port matches the fovea-nn
+ *   want S" (its post-processing on CPU1), then "self-test PASS": the port matches the fenykl-nn
  *   test vectors bit-exactly (FAIL leaves the FD alone); "hook fd_hw_shutdown install 0"; then
  *   once per second "t=Ns inf N fire N best S": inf is inferences per second (about 6 expected),
  *   fire the frames over the threshold, best the highest presence sum; every 5 s the stage times
@@ -549,7 +549,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	fovea_log_task_start();
 	fovea_log_info(&bd6_mod, "birddetect6, load %08x size %x, log init %d", load_base,
 			image_size, r);
-	fovea_log_info(&bd6_mod, "model %s (fovea-nn %s) threshold %d", bd6_model_name,
+	fovea_log_info(&bd6_mod, "model %s (fenykl-nn %s) threshold %d", bd6_model_name,
 			bd6_model_commit, bd6_threshold);
 	stack = fw_malloc(BD6_STACK);
 	if (!stack) {

@@ -1,5 +1,5 @@
 """birddetect6 (sdk/projects/birddetect6) in the GDB simulator: the network (generated code)
-bit-exact against the fovea-nn test vectors, every layer (tests/sim/birddetect6/vectors.json,
+bit-exact against the fenykl-nn test vectors, every layer (tests/sim/birddetect6/vectors.json,
 written by the project's gen_model.py from the model's handoff directory: the input, each layer's
 checksum, both head channels and their post-processing), the post-processing of the synthetic
 heads, plus the self-test patterns with their checksums and post-processing, the band sequence and
