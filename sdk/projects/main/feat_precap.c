@@ -36,7 +36,7 @@ static const char *const feat_precap_texts[] = { "PRE", "PRE!" };
 
 static void feat_precap_apply(const struct fenykl_cfg_opt *o, int32_t old);
 
-static FENYKL_CFG_GROUP(feat_precap_grp, "Shooting", 4);
+static FENYKL_CFG_GROUP(feat_precap_grp, "Shooting", 5);
 FENYKL_CFG_BOOL(feat_precap_on, "main.precap.on", "Pre-capture", &feat_precap_grp, 0,
 		.on_change = feat_precap_apply);
 

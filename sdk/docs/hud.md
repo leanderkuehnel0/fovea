@@ -61,7 +61,13 @@ Every placement and style value is a parameter, nothing is hard-coded:
   `FENYKL_HUD_LV_PITCH` (21): there the outline of a line abuts the next one's, as the stock ISO
   item stacks "ISO-A" over its value. n lines need `h = (n - 1) * pitch + line height`. Each line is
   aligned by its own width, a character before `\n` gets the line-end spacing, and
-  `fenykl_hud_text_width` returns the widest line. `\n` counts towards `FENYKL_HUD_TEXT_MAX` (12).
+  `fenykl_hud_text_width` returns the widest line. `\n` counts towards `FENYKL_HUD_TEXT_MAX` (80; the
+  layout buffer is 12 bytes a character on the caller's stack, twice in `fenykl_hud_text`). At most
+  `FENYKL_HUD_ELEMS_MAX` (16) elements; each has two bitmaps of `w * h` from the firmware heap,
+  which takes any over 2044 bytes from its 16 KiB pool of 40 blocks for the whole camera
+  (`fenykl_mem_pool`). A `lazy` element holds them only from a draw until two ticks after
+  `fenykl_hud_hide`: for large elements shown now and then (camera 2026-11-17: the film panel held
+  for good was the suspected cause of a crash on the way back from playback).
   Later lines draw over the earlier ones' outline and shadow where they meet.
 - **Background:** `bg` per element. `FENYKL_HUD_CLEAR` (0xFF) writes only glyph pixels over a
   transparent rectangle: the native look, but the rectangle overwrites whatever the GUI had there, so it

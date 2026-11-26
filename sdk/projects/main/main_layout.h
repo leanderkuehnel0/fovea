@@ -76,6 +76,22 @@
 #define MAIN_LAYOUT_FILM_TOAST_Y 228
 #define MAIN_LAYOUT_FILM_TOAST_W 400
 
+/*
+ * Film quick panel (feat_panel.c): a translucent card of five LV lines centred in the live view,
+ * four elements side by side: labels | left arrow | values | right arrow. The values column is as
+ * wide as one bitmap allows at this height (152 x 107 <= FENYKL_HUD_BITMAP_MAX); the card spans
+ * x 208..511 (centre 360 of 720), y 186..292 (centre 240). Covers the middle of the live view only
+ * while open. Not checked against a camera OSD dump.
+ */
+#define MAIN_LAYOUT_PANEL_X 208
+#define MAIN_LAYOUT_PANEL_Y 186
+#define MAIN_LAYOUT_PANEL_H MAIN_LAYOUT_LINES_H(5)
+#define MAIN_LAYOUT_PANEL_LABEL_W 120
+#define MAIN_LAYOUT_PANEL_ARROW_W 16
+#define MAIN_LAYOUT_PANEL_VALUE_W 152
+_Static_assert(MAIN_LAYOUT_PANEL_VALUE_W * MAIN_LAYOUT_LINES_H(5) <= FENYKL_HUD_BITMAP_MAX,
+	       "panel values column");
+
 #elif FENYKL_TARGET_EM10II
 
 /*

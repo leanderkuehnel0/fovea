@@ -55,9 +55,26 @@ static struct main_fn_state main_fn_st;
 
 static FENYKL_LOG_MODULE(main_fn_log, "fn", FENYKL_LOG_INFO);
 
-static FENYKL_CFG_GROUP(main_grp_keys, "Buttons", 5);
-FENYKL_CFG_ENUM(main_fn_action, "main.fn.action", "Fn override", &main_grp_keys, MAIN_FN_NONE,
-		main_fn_names);
+/* "filmlook" keeps its file name: it now opens the film quick panel (act_film.c). */
+static const char *const main_fn_texts[] = {
+	[MAIN_FN_NONE] = "Off",
+#if FENYKL_HAS_SHOT
+	[MAIN_FN_SHOT] = "Screenshot",
+#endif
+#if FENYKL_HAS_IMG_EXEC
+	[MAIN_FN_FILM] = "Film panel",
+#endif
+};
+
+#if FENYKL_HAS_IMG_EXEC
+#define MAIN_FN_DEFAULT MAIN_FN_FILM
+#else
+#define MAIN_FN_DEFAULT MAIN_FN_NONE
+#endif
+
+static FENYKL_CFG_GROUP(main_grp_keys, "Buttons", 2);
+FENYKL_CFG_ENUM(main_fn_action, "main.fn.action", "Fn button", &main_grp_keys, MAIN_FN_DEFAULT,
+		main_fn_names, .texts = main_fn_texts);
 
 static const struct main_fn_act *main_fn_cur(void)
 {

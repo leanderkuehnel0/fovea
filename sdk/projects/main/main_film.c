@@ -11,10 +11,24 @@
  *  - tint: a white-balance shift in recipe steps (Fuji "WB R+2 B-4"), done on the pass's R and B
  *    white-balance gains, MAIN_FILM_STEP per step (1 %), also scaled by s. "Film warmth" adds w steps to
  *    R and takes w from B, with or without a look.
- * Tone (contrast, faded blacks) is not a matrix and stays the picture mode's.
+ *  - tone: the picture mode's sharpness, contrast, saturation and noise filter as the recipe sets
+ *    them, written into each pass by the hook in place of the camera's (main_rbswap_hook.c), while
+ *    option "Film tone" is "Look"; "Camera" keeps the picture mode's. Not scaled by the strength:
+ *    the camera has whole steps only. Fields a look leaves out stay the camera's. A look's
+ *    Highlight and Shadow reshape the camera's brightness curve on stills (main_curve.c), scaled
+ *    by the strength; so does its Color Chrome Effect, with the R, G and B curves (main_rgb.c,
+ *    main_rgb_px.h: saturated colours darker, greys kept), and its toning, a tint of the shadows
+ *    or highlights through the same curves. Its FX Blue is in the matrix.
+ * A look also names its recipe grain, used while option "Film grain" is "Look" (main_grain.c), and
+ * its halation, used while option "Halation" is "Look" (main_halation.c).
+ * Highlight roll-off and faded blacks are not reachable.
  */
 #include "main.h"
 #include "main_film.h"
+#include "main_curve.h"
+#include "main_exif.h"
+#include "main_grain.h"
+#include "main_halation.h"
 #include "main_rbswap.h"
 #include "main_film_looks.h"
 
@@ -26,6 +40,9 @@
  */
 #define MAIN_FILM_STEP 41
 #define MAIN_FILM_WARM_MAX 5
+/* Color Chrome lift per level, Q12 (main_rgb_px.h): Off, Weak, Strong. First estimates (saturated
+   red -10 % at Strong), to be tuned on the camera. */
+static const int32_t main_film_cce_k[3] = { 0, 1024, 2048 };
 
 static FENYKL_LOG_MODULE(main_film_log, "film", FENYKL_LOG_INFO);
 
@@ -33,17 +50,24 @@ static uint32_t main_film_changes;
 
 static void main_film_apply(const struct fenykl_cfg_opt *o, int32_t old);
 
-/* Order 2: the Film rows come right after the HUD rows, before Image. */
-static FENYKL_CFG_GROUP(main_grp_film, "Film", 2);
+/* Order 1: the Film rows come first on the settings page (look, strength, warmth, then the grain
+   of main_grain.c). The film tag is a HUD row. */
+FENYKL_CFG_GROUP(main_grp_film, "Film", 1);
 FENYKL_CFG_ENUM(main_film_id, "main.film.look", "Film look", &main_grp_film, 0, main_film_ids,
 		.texts = main_film_labels, .on_change = main_film_apply);
 FENYKL_CFG_INT(main_film_pct, "main.film.pct", "Film strength", &main_grp_film, 100, 10, 100, 10,
 	       .on_change = main_film_apply);
 FENYKL_CFG_INT(main_film_warm, "main.film.warm", "Film warmth", &main_grp_film, 0,
 	       -MAIN_FILM_WARM_MAX, MAIN_FILM_WARM_MAX, 1, .on_change = main_film_apply);
-FENYKL_CFG_BOOL(main_film_tag_on, "main.film.tag", "Film tag", &main_grp_film, 1);
+
+static const char *const main_film_tone_names[] = { "Camera", "Look" };
+
+FENYKL_CFG_ENUM(main_film_tone_src, "main.film.tone", "Film tone", &main_grp_film, 1,
+		main_film_tone_names, .on_change = main_film_apply);
+FENYKL_CFG_BOOL(main_film_tag_on, "main.film.tag", "Film tag", &main_grp_hud, 1);
 
 _Static_assert(sizeof(main_film_ids) / sizeof(main_film_ids[0]) == MAIN_FILM_N, "ids");
+_Static_assert(sizeof(main_film_tones[0]) == MAIN_RBSWAP_TONE_N, "tone fields");
 
 static void main_film_apply(const struct fenykl_cfg_opt *o, int32_t old)
 {
@@ -51,8 +75,13 @@ static void main_film_apply(const struct fenykl_cfg_opt *o, int32_t old)
 	(void)old;
 	main_film_changes++;
 	main_rbswap_update();
-	fenykl_log_info(&main_film_log, "film look %s at %d%%, warmth %d",
-			main_film_ids[main_film_cur()], main_film_pct, main_film_warm);
+	main_grain_update();	/* Film grain "Look" follows the look */
+	main_halation_update();	/* so does Halation "Look" */
+	main_curve_update();
+	main_exif_update();	/* the look's name in the EXIF */
+	fenykl_log_info(&main_film_log, "film look %s at %d%%, warmth %d, tone %s",
+			main_film_ids[main_film_cur()], main_film_pct, main_film_warm,
+			main_film_tone_names[main_film_tone_src == 1]);
 }
 
 unsigned int main_film_cur(void)
@@ -80,6 +109,35 @@ const char *main_film_name(void)
 	return main_film_ids[main_film_cur()];
 }
 
+bool main_film_tone(int8_t *t)
+{
+	const int8_t *l = main_film_tones[main_film_cur()];
+	bool any = false;
+
+	for (unsigned int i = 0; i < MAIN_RBSWAP_TONE_N; i++) {
+		t[i] = main_film_tone_src == 1 ? l[i] : MAIN_RBSWAP_TONE_KEEP;
+		any |= t[i] != MAIN_RBSWAP_TONE_KEEP;
+	}
+	return any;
+}
+
+unsigned int main_film_grain_level(void)
+{
+	return main_film_grain[main_film_cur()];
+}
+
+int main_film_grain_size(void)
+{
+	uint8_t z = main_film_grain_size_of[main_film_cur()];
+
+	return z == 0xFF ? -1 : z;
+}
+
+unsigned int main_film_halation_level(void)
+{
+	return main_film_halation[main_film_cur()];
+}
+
 int32_t main_film_warmth(void)
 {
 	return main_film_warm < -MAIN_FILM_WARM_MAX ? -MAIN_FILM_WARM_MAX
@@ -104,6 +162,11 @@ int main_film_select(unsigned int id)
 static int32_t main_film_strength(void)
 {
 	return main_film_pct < 0 ? 0 : main_film_pct > 100 ? 100 : main_film_pct;
+}
+
+uint32_t main_film_percent(void)
+{
+	return (uint32_t)main_film_strength();
 }
 
 static int32_t main_film_abs(int32_t v)
@@ -152,4 +215,45 @@ bool main_film_gains(int32_t *g)
 	g[0] = MAIN_FILM_ONE + (MAIN_FILM_STEP * r10 + (r10 >= 0 ? 5 : -5)) / 10;
 	g[1] = MAIN_FILM_ONE + (MAIN_FILM_STEP * b10 + (b10 >= 0 ? 5 : -5)) / 10;
 	return g[0] != MAIN_FILM_ONE || g[1] != MAIN_FILM_ONE;
+}
+
+bool main_film_chrome(int32_t *k_q12)
+{
+	unsigned int level = main_film_cce[main_film_cur()];
+
+	*k_q12 = 0;
+	if (main_film_tone_src != 1 || level >= sizeof(main_film_cce_k) / sizeof(main_film_cce_k[0]))
+		return false;
+	*k_q12 = main_film_pct_of(main_film_cce_k[level], main_film_strength());
+	return *k_q12 != 0;
+}
+
+bool main_film_toning(int32_t *sh, int32_t *hi)
+{
+	const int8_t *t = main_film_toning_pm[main_film_cur()];
+	int32_t pct = main_film_strength();
+	bool any = false;
+
+	for (unsigned int c = 0; c < 3; c++) {
+		bool on = main_film_tone_src == 1;
+
+		sh[c] = on ? main_film_pct_of(t[c], pct) : 0;
+		hi[c] = on ? main_film_pct_of(t[3 + c], pct) : 0;
+		any |= sh[c] || hi[c];
+	}
+	return any;
+}
+
+bool main_film_curve(int32_t *h10, int32_t *s10)
+{
+	const int8_t *c = main_film_curves[main_film_cur()];
+	int32_t pct = main_film_strength();
+
+	*h10 = 0;
+	*s10 = 0;
+	if (main_film_tone_src != 1 || c[0] == 0x7F || !pct)
+		return false;
+	*h10 = main_film_pct_of(c[0], pct);
+	*s10 = main_film_pct_of(c[1], pct);
+	return *h10 || *s10;
 }

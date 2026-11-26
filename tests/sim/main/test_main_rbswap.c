@@ -23,12 +23,19 @@
      16384 a white-balance shift: gains R x1.1, B x0.85 during the pass (R's ucMode 3 copy at
           +0x44 with R, an unrelated +0x44 untouched), restored after; gains stored by the firmware
           during the pass are kept (g_kept); recorded in g_in / g_out
-   The test sets the look the task (main_rbswap.c) would: L = P for the R/B swap alone. */
+     32768 the look's tone: sharpness, contrast and noise filter set during a still and a live-view
+          pass and restored after, a KEEP field and an out-of-range field untouched, a value the
+          firmware stores during the pass kept (t_kept); identity passes and the look off not
+          toned; recorded in t_in / t_out
+   The test sets the look the task (main_rbswap.c) would: L = P for the R/B swap alone.
+   The exit status keeps 8 bits: it is the mask's low 7 bits, plus 128 when a check of 128 or
+   above failed; the whole mask goes to stdout ("fail mask ..."). */
 #include <fenykl.h>
 
 #include "../../../sdk/projects/main/main_rbswap.h"
 
 unsigned call_fw_exec_caller(void *ctrl);
+void sim_write(const void *buf, unsigned int len);
 
 volatile uint32_t mock_args[12]; /* the irq/cache mocks record here */
 uint32_t sim_exit_code = 99;
@@ -36,6 +43,8 @@ volatile int16_t seen_mat[9]; /* written by the img_exec mock */
 volatile uint32_t store_new;
 volatile uint16_t seen_gains[3]; /* written by the img_exec mock: +0x2A, +0x30, +0x44 */
 volatile uint32_t store_gain;	/* the mock then stores 0x111 into +0x2A */
+volatile int8_t seen_tone[4];	/* written by the img_exec mock: +0x4C, +0x4D, +0x50, +0x51 */
+volatile uint32_t store_tone;	/* the mock then stores 1 into +0x4D */
 
 static const int16_t camera[9] = { 0xB5, -0x1C, -0x19, -0x1C, 0xC0, -0x24, 0x01, -0x44, 0xC3 };
 static const int16_t pxm[9] = { 0x01, -0x44, 0xC3, -0x1C, 0xC0, -0x24, 0xB5, -0x1C, -0x19 };
@@ -90,6 +99,27 @@ static void set_look(volatile struct main_rbswap_hook_state *s, unsigned int sel
 		s->look[sel][i] = l[i];
 	s->gain[sel][0] = 4096;	/* no white-balance shift */
 	s->gain[sel][1] = 4096;
+	for (int i = 0; i < MAIN_RBSWAP_TONE_N; i++)
+		s->tone[sel][i] = MAIN_RBSWAP_TONE_KEEP;
+}
+
+/* The pass saw tone a, and IMG_PARAM holds b afterwards (sharp, contrast, saturation, nf). */
+static int tone_is(const int8_t *a, const int8_t *b)
+{
+	static const uint8_t at[4] = { 0x4C, 0x4D, 0x50, 0x51 };
+
+	for (int i = 0; i < 4; i++)
+		if (seen_tone[i] != a[i] || (int8_t)param[at[i]] != b[i])
+			return 0;
+	return 1;
+}
+
+static void set_tone(int8_t sharp, int8_t contrast, int8_t sat, int8_t nf)
+{
+	param[0x4C] = (uint8_t)sharp;
+	param[0x4D] = (uint8_t)contrast;
+	param[0x50] = (uint8_t)sat;
+	param[0x51] = (uint8_t)nf;
 }
 
 static uint16_t *gain_at(unsigned int off)
@@ -233,6 +263,46 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 		*gain_at(0x2A) = 0x106;
 	}
 
+	/* 32768: the look's tone */
+	{
+		static const int8_t cam[4] = { 0, 2, 1, 5 };	/* nf 5: outside -2..2 */
+		static const int8_t look[4] = { -2, -1, 1, 5 };	/* saturation KEEP, nf left */
+		static const int8_t kept[4] = { 0, 1, 1, 5 };	/* contrast stored by the firmware */
+		uint32_t toned;
+
+		set_look(s, 0, look_p);
+		s->tone[0][MAIN_RBSWAP_SHARP] = -2;
+		s->tone[0][MAIN_RBSWAP_CONTRAST] = -1;
+		s->tone[0][MAIN_RBSWAP_NF] = -2;
+		s->sel = 0;
+		s->enable = 1;
+		toned = s->toned;
+		set_tone(0, 2, 1, 5);
+		pass(1, 0, camera);
+		if (!tone_is(look, cam) || s->toned != toned + 1 || s->t_in[0] != 0 ||
+		    s->t_in[1] != 2 || s->t_out[0] != -2 || s->t_out[1] != -1 || s->t_out[2] != 1 ||
+		    s->t_out[3] != 5)
+			fail |= 32768;
+		store_tone = 1;
+		pass(1, 0, camera);
+		store_tone = 0;
+		if (!tone_is(look, kept) || s->t_kept != 1)
+			fail |= 32768;
+		set_tone(0, 2, 1, 5);
+		pass(7, 1, camera);	/* live view */
+		if (!tone_is(look, cam) || s->toned != toned + 3)
+			fail |= 32768;
+		pass(0, 0, identity);
+		if (!tone_is(cam, cam) || s->toned != toned + 3)
+			fail |= 32768;
+		s->enable = 0;
+		pass(1, 0, camera);
+		if (!tone_is(cam, cam) || s->toned != toned + 3)
+			fail |= 32768;
+		s->enable = 1;
+		set_tone(0, 0, 0, 0);
+	}
+
 	set_look(s, 1, look_portra);
 	s->sel = 1;
 	pass(9, 0, camera);
@@ -241,5 +311,12 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	s->enable = 0;
 
 	fenykl_hook_remove(&fenykl_hook_img_exec);
-	sim_exit_code = fail;
+	{
+		char line[] = "fail mask 00000000\n";
+
+		for (int i = 0; i < 8; i++)
+			line[10 + i] = "0123456789abcdef"[(unsigned int)fail >> (28 - 4 * i) & 15u];
+		sim_write(line, sizeof(line) - 1);
+	}
+	sim_exit_code = (fail & 0x7F) | (fail & ~0x7F ? 0x80 : 0);
 }

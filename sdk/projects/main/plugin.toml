@@ -1,5 +1,9 @@
 targets = ["epl3", "em10ii"]
 
+# The grain's CPU1 worker (main_grain_cpu1.h), built with FENYKL_CPU1: CPU0-only firmware calls do
+# not compile in it. Part of the img_exec capability below, so E-PL3 only.
+cpu1_sources = ["main_grain_cpu1.c"]
+
 # HUD elements are drawn from a cw_updateDisplay hook (sdk/docs/hud.md). Its CPU1 scope rests on
 # static analysis only; the library counts CPU1 calls and main stops drawing at the first one.
 [capabilities.hud]
@@ -31,9 +35,19 @@ sources = ["act_shot.c"]
 # which has no client in v1.6; the hook passes CPU1 passes through unchanged and counts them.
 [capabilities.img_exec]
 sources = ["main_img_hook.c", "main_rbswap.c", "main_rbswap_hook.c", "main_film.c", "act_film.c",
-	   "feat_film.c"]
-hooks = ["img_exec"]
-cpu1_unproven = ["img_exec"]
+	   "feat_film.c", "main_grain.c", "main_grain_px.c", "main_grain_raw.c",
+	   "main_halation.c", "main_halation_raw.c",
+	   "main_trace.c", "feat_panel.c", "main_grain_cpu1.c", "main_fdump.c", "main_curve.c",
+	   "main_curve_px.c", "main_rgb.c", "main_rgb_px.c"]
+hooks = ["img_exec", "img_finish_build"]
+cpu1_unproven = ["img_exec", "img_finish_build"]
+
+# A manual lens's focal length and aperture and the film look in the EXIF (main_exif.c): the hook on
+# exif_serialize fills the record before the original and puts it back after; CPU1 calls pass.
+[capabilities.exif]
+sources = ["main_exif.c", "main_exif_px.c"]
+hooks = ["exif_serialize"]
+cpu1_unproven = ["exif_serialize"]
 
 # Peaking (main_peak.c) follows a live-view pass in the img_exec hook with a line pass, whose shadow
 # the img_hw_start hook patches; both pass CPU1 calls through untouched.

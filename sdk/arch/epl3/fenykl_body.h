@@ -21,6 +21,13 @@ static inline bool fenykl_gui_playback(void)
 	return fenykl_rd8(FW_GUI_SUPER) == FENYKL_GUI_SS_PLAY;
 }
 
+static inline uint32_t fenykl_mem_pool(uint32_t *used, uint32_t *peak)
+{
+	*used = fenykl_rd32(FW_MEM16K_USED);
+	*peak = fenykl_rd32(FW_MEM16K_PEAK);
+	return 40u;
+}
+
 #if FENYKL_HAS_LENS
 #define FBODY_PROP_AV 0xA03Au		/* setting 3001: shooting Av, u16 */
 
@@ -446,6 +453,22 @@ static inline void fenykl_recfile_free(uint32_t buf)
 #define FENYKL_IMG_PARAM_GAIN_R 0x2Au
 #define FENYKL_IMG_PARAM_GAIN_B 0x30u
 #define FENYKL_IMG_PARAM_GAIN_R2 0x44u
+/*
+ * s8 picture-mode tone of a pass, the menu's value as is [camera 2026-11-17, IMG_PARAM snapshots
+ * against the JPEGs' EXIF: Natural 0/0/0 -> 00 00 / 00, Contrast -2 Sharpness +2 -> FE 02,
+ * Portrait +2/+2/+2 -> 02 02 / 02 (2026-11-09 logs); noise filter Off -> FE in all of them].
+ * Names from the firmware's IMG_PARAM dump 0x6E8AE79C (chSharp, chContrast, chTone +0x4E,
+ * ucExpose +0x4F, chSaturation, chNf). Read during the pass: img_ctx_build 0x6E749BCD calls the
+ * per-ucMode handler of table 0x6E96AAAC (0x6E75AF37), whose 0x6E762D3D copies them into the
+ * pass's setup (contrast and saturation forced 0 with IMG_PARAM ulFlag bit 0x20000).
+ */
+#define FENYKL_IMG_PARAM_SHARP 0x4Cu
+#define FENYKL_IMG_PARAM_CONTRAST 0x4Du
+#define FENYKL_IMG_PARAM_SATURATION 0x50u
+#define FENYKL_IMG_PARAM_NF 0x51u
+#define FENYKL_IMG_TONE_MIN (-2)
+#define FENYKL_IMG_TONE_MAX 2
+#define FENYKL_IMG_NF_OFF (-2)
 
 /* img_mode_class 0x6E762F48 for ucMode 0..0x1D; larger values are class 3 */
 static const uint8_t fbody_img_class[0x1E] = {
@@ -456,6 +479,156 @@ static const uint8_t fbody_img_class[0x1E] = {
 static inline unsigned int fenykl_img_mode_class(unsigned int mode)
 {
 	return mode < sizeof(fbody_img_class) ? fbody_img_class[mode] : 3;
+}
+
+/*
+ * IMG_CTRL outputs (as the live-view pass uses them, verified there: output 1 = display YUYV at
+ * +0x10, whole size at +0x8E; flag bit 0x10000 = two-plane output). For still passes the same
+ * fields are read as a working assumption, logged by the grain diagnostic.
+ */
+#define FBODY_IMG_W1 0x10u
+#define FBODY_IMG_W1B 0x14u
+#define FBODY_IMG_W2 0x20u
+#define FBODY_IMG_OUT_HW 0x8Eu
+#define FBODY_IMG_F_2PLANE 0x10000u
+
+static inline void fenykl_img_out1(const void *ctrl, struct fenykl_img_out *o)
+{
+	uint32_t c = (uint32_t)ctrl;
+
+	o->addr = fenykl_rd32(c + FBODY_IMG_W1);
+	o->w = (uint16_t)fenykl_rd16(c + FBODY_IMG_OUT_HW);
+	o->h = (uint16_t)fenykl_rd16(c + FBODY_IMG_OUT_HW + 2);
+	o->y_step = fenykl_rd32(c + FENYKL_IMG_CTRL_FLAG) & FBODY_IMG_F_2PLANE ? 1 : 2;
+}
+
+static inline uint32_t fenykl_img_out2_addr(const void *ctrl)
+{
+	return fenykl_rd32((uint32_t)ctrl + FBODY_IMG_W1B);
+}
+
+static inline uint32_t fenykl_img_work_addr(const void *ctrl)
+{
+	return fenykl_rd32((uint32_t)ctrl + FBODY_IMG_W2);
+}
+
+/*
+ * A still's tone tables, as an img_finish_build hook finds them after the original
+ * (sdk/docs/imgparam.md, "Table upload" and "The RGB gamma"). blk is the 1948-byte block the
+ * still handlers (ucMode 0..5) build at 0x60569438 and copy into the pass; state is the gamma
+ * state (0x6056C7F0). img_hw_start loads the block's curves into the image processor (path A)
+ * only while this core's dirty byte is set. Live view builds other blocks and does not use path A
+ * [camera 2026-11-18].
+ */
+#define FENYKL_IMG_CURVE_N 256u
+#define FENYKL_IMG_CURVE_MAX 0x3FFu
+#define FBODY_IMG_STILL_MODE_MAX 5u
+#define FBODY_BLK_BYTES 1948u
+#define FBODY_BLK_FLAGS 0x38u
+#define FBODY_BLK_RGB_ON 0x1000u	/* set by the RGB setup 0x6E7659A2, cleared by 0x6E76598E */
+#define FBODY_BLK_YCURVE 0x370u		/* u16 *: the brightness curve [camera 2026-11-17] */
+#define FBODY_BLK_RGB 0x39Cu		/* u32[256]: B << 20 | G << 10 | R [camera 2026-11-18] */
+#define FBODY_GAMMA_RGB 0x14u		/* u16 *[3]: the R, G and B curves the setup packs */
+#define FBODY_GAMMA_BUF 0x20u		/* three u16[256] for computed curves */
+#define FBODY_GAMMA_BUF_END 0x620u
+
+static inline bool fenykl_img_still_build(const void *ctrl, const void *blk)
+{
+	return ctrl && fenykl_rd8((uint32_t)ctrl + FENYKL_IMG_CTRL_MODE) <= FBODY_IMG_STILL_MODE_MAX &&
+	       fenykl_dram((uint32_t)blk, FBODY_BLK_BYTES);
+}
+
+static inline uint32_t fenykl_img_ycurve(const void *blk)
+{
+	return fenykl_rd32((uint32_t)blk + FBODY_BLK_YCURVE);
+}
+
+static inline bool fenykl_img_ycurve_stock(uint32_t p)
+{
+	return p >= FW_IMG_YCURVES && p < FW_IMG_YCURVES_END && !(p & 1u);
+}
+
+static inline void fenykl_img_set_ycurve(void *blk, const uint16_t *curve)
+{
+	fenykl_wr32((uint32_t)blk + FBODY_BLK_YCURVE, (uint32_t)curve);
+	fenykl_wr8(FW_IMG_LUT_DIRTY + FENYKL_CORE_ID(), 1);
+}
+
+/* A curve the RGB setup may pack: one of the camera's, or one computed into the state. */
+static inline bool fbody_rgb_curve_ok(uint32_t p, uint32_t state)
+{
+	if (p & 1u)
+		return false;
+	if (p >= FW_IMG_RGB_CURVES && p < FW_IMG_RGB_CURVES_END)
+		return true;
+	return p >= state + FBODY_GAMMA_BUF &&
+	       p + 2u * FENYKL_IMG_CURVE_N <= state + FBODY_GAMMA_BUF_END;
+}
+
+static inline bool fenykl_img_rgb_curves(uint32_t state, const uint16_t **t)
+{
+	if (!fenykl_dram(state, FBODY_GAMMA_BUF_END))
+		return false;
+	for (unsigned int k = 0; k < 3; k++) {
+		uint32_t p = fenykl_rd32(state + FBODY_GAMMA_RGB + 4u * k);
+
+		if (!fbody_rgb_curve_ok(p, state))
+			return false;
+		t[k] = (const uint16_t *)p;
+	}
+	return true;
+}
+
+static inline bool fenykl_img_rgb_on(const void *blk)
+{
+	return (fenykl_rd32((uint32_t)blk + FBODY_BLK_FLAGS) & FBODY_BLK_RGB_ON) != 0;
+}
+
+static inline uint32_t *fenykl_img_rgb_table(void *blk)
+{
+	return (uint32_t *)((uint8_t *)blk + FBODY_BLK_RGB);
+}
+
+static inline void fenykl_img_rgb_reload(void)
+{
+	fenykl_wr8(FW_IMG_RGB_DIRTY + FENYKL_CORE_ID(), 1);
+}
+
+static inline void fenykl_img_reload(void)
+{
+	fenykl_wr8(FW_IMG_LUT_DIRTY + FENYKL_CORE_ID(), 1);
+	fenykl_img_rgb_reload();
+}
+#endif
+
+#if FENYKL_HAS_EXIF
+/*
+ * A still's EXIF record as exif_serialize gets it (sdk/docs/exif.md): the values of the file's
+ * tags at the offsets of the tag table 0x6E9FBF8C, little-endian, copied into the TIFF data at
+ * the end of the call. Rationals are u32 numerator, u32 denominator; APEX values 256 x Av.
+ * [static; the tags' file bytes checked against P1016296.JPG]
+ */
+#define FENYKL_EXIF_REC_BYTES 0x3F28u	/* EXIFPARAM (debug print 0x6E7B9C02) */
+#define FENYKL_EXIF_DESC 0x5A8u		/* 0x010E ImageDescription, char[32]: "OLYMPUS DIGITAL CAMERA",
+					   space padded, NUL last */
+#define FENYKL_EXIF_TEXT_N 32u
+#define FENYKL_EXIF_MAXAP 0x940u	/* 0x9205 MaxApertureValue, rational (0/256 without a lens) */
+#define FENYKL_EXIF_FOCAL 0x950u	/* 0x920A FocalLength, rational mm (0/10) */
+#define FENYKL_EXIF_FNUMBER 0x958u	/* 0x829D FNumber, rational (0/10) */
+#define FENYKL_EXIF_LENS_MODEL 0xA84u	/* Olympus Equipment 0x0203 LensModel, char[32], NUL padded */
+#define FENYKL_EXIF_MAXAP_MIN 0xAA8u	/* 0x0205 MaxApertureAtMinFocal, u16 256 x Av */
+#define FENYKL_EXIF_MAXAP_MAX 0xAAAu	/* 0x0206 MaxApertureAtMaxFocal, u16 256 x Av */
+#define FENYKL_EXIF_FOCAL_MIN 0xAACu	/* 0x0207 MinFocalLength, u16 mm */
+#define FENYKL_EXIF_FOCAL_MAX 0xAAEu	/* 0x0208 MaxFocalLength, u16 mm */
+#define FENYKL_EXIF_MAXAP_LENS 0xAB2u	/* 0x020A MaxAperture, u16 256 x Av */
+
+/* firmware RAM below the code image, either alias (fenykl_dram without the shot group) */
+static inline bool fenykl_exif_rec(const void *rec)
+{
+	uint32_t a = (uint32_t)rec;
+
+	return fenykl_dram_ptr(a, 4) &&
+	       ((a & 0x3FFFFFFFu) | 0x40000000u) + FENYKL_EXIF_REC_BYTES <= FW_IMAGE_START;
 }
 #endif
 

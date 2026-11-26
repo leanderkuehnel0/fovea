@@ -103,6 +103,18 @@ _mock_\name:
 	mov	a0,(ARGS+8)
 	.endm
 
+/* (A0, A1, D0, D1, stack 0..1): img_finish_build */
+	.macro	ARGS_aadddd frame
+	mov	a0,(ARGS)
+	mov	a1,(ARGS+4)
+	mov	d0,(ARGS+8)
+	mov	d1,(ARGS+12)
+	mov	(\frame+4,sp),d0
+	mov	d0,(ARGS+16)
+	mov	(\frame+8,sp),d0
+	mov	d0,(ARGS+20)
+	.endm
+
 /* (A0, A1, D0, D1, stack 0..2): OlyTaskCreate */
 	.macro	ARGS_aadddda frame
 	mov	a0,(ARGS)

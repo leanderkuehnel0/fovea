@@ -13,9 +13,42 @@ Their opposites follow (teal with skin, magenta with foliage). A luminance term 
 hue and brighten its opposite: blue_dark > 0 makes blue skies deeper (slide films, a red filter's
 effect in colour). Mono looks use channel weights instead.
 
+A look can also be fitted (fit): each palette colour gets a target (hue turn toward a reference
+colour, saturation and luminance factors, weight), and each row of L is the weighted least-squares
+answer with its sum held at exactly 1.0. For looks whose skies and skin move independently
+(Classic Chrome recipes), which the two-hue form cannot express. A matrix cannot reach every
+target at once: the generator prints what it got.
+
+GRAIN is each look's recipe grain, used while option "Film grain" is "Look" (main_grain.c).
+
+HALATION is each look's halation, the red glow film without an anti-halation layer puts around
+lights and bright edges, used while option "Halation" is "Look" (main_halation.c, on the raw image
+of stills).
+
+CHROME is a recipe's Color Chrome Effect and Color Chrome FX Blue (0 Off, 1 Weak, 2 Strong):
+- Color Chrome Effect darkens saturated colours, which a matrix cannot do (it is not linear). The
+  plugin lifts the camera's R, G and B curves alike and lowers its brightness curve to match, so
+  greys stay put and saturated colours come out darker (main_rgb_px.h, main_curve.c), on stills
+  while option "Film tone" is "Look".
+- FX Blue darkens blues only. Separate channel curves cannot do that without tinting greys, so it
+  goes into the matrix: the fitted sky's luminance factor is FX_BLUE_SKY_Y[level]. None: a look()
+  look whose blue_dark does it.
+
+TONING is a look's tint of the shadows and/or highlights, which only the R, G and B curves can put
+(main_rgb_px.h: per channel offsets peaking at 1/3 and 2/3 of the full scale, black and white
+kept), on stills while option "Film tone" is "Look", scaled by "Film strength". Each direction's
+luminance (BT.601) is 0, so greys change hue, not brightness.
+
 The intent of each look follows popular film-simulation recipes (Fuji X Weekly and others) and
-the stocks they imitate. A matrix cannot do tone (contrast, highlight roll-off, faded blacks) or
-grain; the tone hint is the camera picture-mode setting to pair a look with.
+the stocks they imitate. A matrix cannot do tone or grain. A look's tone (sharpness, contrast,
+saturation: the picture mode's -2..+2; nf "off": noise filter Off, the only value known) replaces
+the picture mode's in each pass while option "Film tone" is "Look" (main_rbswap_hook.c); fields
+left out stay the camera's. highlight and shadow (Fuji steps, tenths allowed) reshape the camera's
+brightness curve on stills (main_curve.c, main_curve_px.h: 3 % of the full scale per step at
+2/3 and 1/3), not in live view. A recipe's H/S are combined with its Fuji film simulation's own
+curve relative to the camera's Natural, an estimate: Classic Chrome H 0 S +1, Classic Negative
+H +1 S +1.5, Nostalgic Neg. H -0.5 S +0.5, Eterna H -1.5 S -1.5; a DR200 setting counts as H -1,
+DR400 as H -2. Clarity has no counterpart.
 
 Run from the repository root:
     uv run --no-project --with numpy python -I sdk/projects/main/tools/film_looks.py \
@@ -66,52 +99,186 @@ def look(skin=(0, 1.0), foliage=(0, 1.0), blue_dark=0.0):
     return Ai @ D @ A
 
 
+PALETTE = {  # linear RGB test colours: what each look does to them
+    "skin": [0.80, 0.50, 0.38], "foliage": [0.22, 0.42, 0.10], "sky": [0.30, 0.50, 0.90],
+    "red": [0.70, 0.10, 0.08], "yellow": [0.85, 0.75, 0.10], "teal": [0.10, 0.45, 0.45],
+}
+
+CYAN, ORANGE, YELLOW_RGB, MAGENTA = [0.0, 1.0, 1.0], [1.0, 0.5, 0.0], [1.0, 1.0, 0.0], [1.0, 0.0, 1.0]
+
+
+def fit(targets):
+    """targets: palette name -> (degrees, toward rgb, saturation factor, Y factor, weight)."""
+    X, T, W = [], [], []
+    for name, (deg, ref, sat, yf, wt) in targets.items():
+        p = np.array(PALETTE[name], float)
+        c, r = chroma_of(p), unit(chroma_of(ref))
+        sign = 1.0 if c[0] * r[1] - c[1] * r[0] > 0 else -1.0
+        t = Ai @ np.concatenate([[(w @ p) * yf], sat * rot(sign * deg) @ c])
+        n = np.linalg.norm(p)
+        X.append(p / n)
+        T.append(t / n)
+        W.append(np.sqrt(wt))
+    Xw, Tw = np.array(X) * np.array(W)[:, None], np.array(T) * np.array(W)[:, None]
+    # minimise |Xw l - Tw[:, r]|^2 subject to sum(l) = 1 (Lagrange)
+    K = np.block([[2 * Xw.T @ Xw, np.ones((3, 1))], [np.ones((1, 3)), np.zeros((1, 1))]])
+    return np.array([np.linalg.solve(K, np.concatenate([2 * Xw.T @ Tw[:, r], [1.0]]))[:3]
+                     for r in range(3)])
+
+
+# Color Chrome Effect and FX Blue levels per recipe look (0 Off, 1 Weak, 2 Strong); others 0, 0
+CHROME = {"ReggiePortra": (2, 1), "ReggieSuperia": (2, 2), "Vision250D": (2, 0),
+          "Cinestill": (2, 1), "Kodachrome": (2, None), "Velvia": (2, None),
+          "Ektachrome": (1, None), "Ektar100": (2, None)}
+FX_BLUE_SKY_Y = (1.00, 0.94, 0.84)
+
+# Toning per look: part -> (direction, percent of the full scale at the bump's peak)
+TONE_DIRECTIONS = {"warm": (1.0, 0.25, -1.0), "cool": (-1.0, 0.0, 1.0), "magenta": (1.0, -1.0, 1.0)}
+TONING = {
+    "Kodachrome": {"highlight": ("warm", 1.5)},	# golden highlights
+    "Velvia": {"shadow": ("magenta", 1.5)},	# its magenta-leaning shadows
+    "Ektachrome": {"shadow": ("cool", 1.2)},	# clean, cool shadows
+}
+Y601 = np.array([0.299, 0.587, 0.114])
+
+
+def tone_offsets(direction, pct):
+    """Per mille offsets of R, G, B: the direction with its luminance taken out, the largest
+    channel at pct %."""
+    d = np.array(TONE_DIRECTIONS[direction], float)
+    d -= Y601 @ d	# the weights sum to 1: luminance 0
+    d *= pct * 10 / np.abs(d).max()
+    return [int(round(v)) for v in d]
+
+
+def toning_row(ident):
+    t = TONING.get(ident, {})
+    row = []
+    for part in ("shadow", "highlight"):
+        row += tone_offsets(*t[part]) if part in t else [0, 0, 0]
+    assert set(t) <= {"shadow", "highlight"} and all(-100 <= v <= 100 for v in row), ident
+    return row
+
+
+def chrome_of(ident):
+    return CHROME.get(ident, (0, 0))
+
+
+def fx_blue_sky_y(ident):
+    return FX_BLUE_SKY_Y[chrome_of(ident)[1]]
+
+
 def mono(r, g, b):
     v = np.array([r, g, b], float); v /= v.sum()
     return np.tile(v, (3, 1))
 
 
-# id (no spaces, the settings file), label (<= 14, the menu), tag (<= 4, the HUD), L, tone hint
+# id (no spaces, the settings file), label (<= 14, the menu), tag (<= 4, the HUD), L, tone
 LOOKS = [
-    ("Off", "Off", "", np.eye(3), ""),
+    ("Off", "Off", "", np.eye(3), {}),
     # warm golden skin, muted olive greens, soft
     ("Portra400", "Portra 400", "P400",
-     look(skin=(6, 1.05), foliage=(18, 0.70)), "contrast -1, sharpness -1"),
+     look(skin=(6, 1.05), foliage=(18, 0.70)), dict(contrast=-1, sharpness=-1)),
+    # Reggie Ballesteros' Portra recipe (Fuji X Weekly 2022: Classic Chrome, Color +2, Color
+    # Chrome Effect Strong, CC FX Blue Weak, WB Auto R+2 B-4, Highlight -1, Shadow -1, Sharpness
+    # -2, NR -4, Grain Weak Small): Classic Chrome's cyan, muted skies and olive greens at near
+    # normal saturation; skin's hue is left to the recipe's WB shift (TINT). Color Chrome Effect
+    # and FX Blue as CHROME. Tone: Classic Chrome (H 0 S +1) with H -1 S -1
+    ("ReggiePortra", "Reggie Portra", "RPOR",
+     fit({"skin": (0, ORANGE, 1.02, 1.04, 4), "foliage": (14, YELLOW_RGB, 0.72, 0.97, 3),
+          "sky": (10, CYAN, 0.80, fx_blue_sky_y("ReggiePortra"), 3),
+          "red": (0, YELLOW_RGB, 0.98, 0.97, 2),
+          "yellow": (4, ORANGE, 0.92, 1.00, 1), "teal": (0, CYAN, 0.85, 0.98, 1)}),
+     dict(contrast=0, sharpness=-2, saturation=0, nf="off", highlight=-1.0, shadow=0.0)),
     # saturated warm yellows, yellow-green foliage
     ("Gold200", "Kodak Gold", "GOLD",
-     look(skin=(12, 1.14), foliage=(26, 0.95), blue_dark=-0.05), "contrast 0"),
+     look(skin=(12, 1.14), foliage=(26, 0.95), blue_dark=-0.05), dict(contrast=0)),
     # punchy consumer film: everything up, slightly warm
     ("Ultramax", "Ultramax 400", "UMAX",
-     look(skin=(6, 1.18), foliage=(10, 1.10), blue_dark=0.0), "contrast +1"),
-    # deep reds, cool greens, dark blue skies
+     look(skin=(6, 1.18), foliage=(10, 1.10), blue_dark=0.0), dict(contrast=1)),
+    # deep reds, cool greens, dark blue skies; Color Chrome Strong (dense reds), golden highlights
+    # (TONING)
     ("Kodachrome", "Kodachrome 64", "K64",
-     look(skin=(-4, 1.16), foliage=(-10, 0.92), blue_dark=0.20), "contrast +1"),
-    # clean neutral skin, cyan-leaning greens, saturated deep blues
+     look(skin=(-4, 1.16), foliage=(-10, 0.92), blue_dark=0.20), dict(contrast=1)),
+    # clean neutral skin, cyan-leaning greens, saturated deep blues; Color Chrome Weak, cool shadows
     ("Ektachrome", "Ektachrome", "E100",
-     look(skin=(0, 1.00), foliage=(-14, 1.20), blue_dark=0.12), "contrast +1"),
-    # very saturated, magenta-red, deep blues
+     look(skin=(0, 1.00), foliage=(-14, 1.20), blue_dark=0.12), dict(contrast=1)),
+    # Kodak Ektar 100: the finest-grain colour negative and the most vivid: punchy reds and oranges
+    # (skin turns ruddy), saturated greens, deep blue skies, a little contrast; Color Chrome Strong
+    ("Ektar100", "Ektar 100", "EKTR",
+     look(skin=(-2, 1.22), foliage=(4, 1.18), blue_dark=0.15), dict(contrast=1)),
+    # very saturated, magenta-red, deep blues; Color Chrome Strong (slide film's density),
+    # magenta-leaning shadows
     ("Velvia", "Velvia 50", "V50",
-     look(skin=(-6, 1.22), foliage=(-6, 1.30), blue_dark=0.15), "contrast +2"),
+     look(skin=(-6, 1.22), foliage=(-6, 1.30), blue_dark=0.15), dict(contrast=2)),
     # magenta-leaning skin, teal-green foliage (Fuji consumer negative)
     ("Superia", "Superia 400", "SUP",
-     look(skin=(-12, 1.00), foliage=(-24, 1.15)), "contrast 0"),
+     look(skin=(-12, 1.00), foliage=(-24, 1.15)), dict(contrast=0)),
+    # Reggie Ballesteros' Superia recipe (Fuji X Weekly 2026: Classic Negative, Color +1, Color
+    # Chrome Effect Strong, CC FX Blue Strong, WB Auto R+1 B-3, Highlight -2, Shadow -1, Sharpness
+    # -2, NR -4, Grain Strong Large): "more Fujicolor-like", moodier and more contrasty than his
+    # Portra, rich skin. Deep blue skies (FX Blue), richer skin and reds, muted greens without
+    # Classic Negative's olive turn. Color Chrome Effect and FX Blue as CHROME. Tone: Classic
+    # Negative (H +1 S +1.5) with H -2 S -1
+    ("ReggieSuperia", "Reggie Superia", "RSUP",
+     fit({"skin": (4, MAGENTA, 1.06, 1.03, 4), "foliage": (2, CYAN, 0.88, 1.00, 3),
+          "sky": (8, CYAN, 1.02, fx_blue_sky_y("ReggieSuperia"), 5),
+          "red": (2, MAGENTA, 1.04, 1.00, 1),
+          "yellow": (8, ORANGE, 0.94, 1.00, 1), "teal": (0, CYAN, 1.02, 0.95, 1)}),
+     dict(contrast=0, sharpness=-2, saturation=0, nf="off", highlight=-1.0, shadow=0.5)),
     # pastel: soft skin, minty cyan greens, light blues
     ("Pro400H", "Pro 400H", "400H",
-     look(skin=(-2, 0.80), foliage=(-30, 0.80), blue_dark=-0.08), "contrast -2"),
+     look(skin=(-2, 0.80), foliage=(-30, 0.80), blue_dark=-0.08), dict(contrast=-2)),
     # Fuji Classic Negative: red-magenta skin, yellow-olive greens, desaturated, darker blues
     ("ClassicNeg", "Classic Neg", "CNEG",
-     look(skin=(-4, 1.05), foliage=(20, 0.70), blue_dark=0.12), "contrast +1"),
-    # tungsten film by day: red-magenta skin, strong teal-cyan greens, cool and moody
+     look(skin=(-4, 1.05), foliage=(20, 0.70), blue_dark=0.12), dict(contrast=1)),
+    # Fuji X Weekly's CineStill 800T (X-Trans V, 2024: Eterna, Color +4, Color Chrome Effect
+    # Strong, CC FX Blue Weak, WB Fluorescent 3 R-6 B-4, DR400, Highlight 0, Shadow +2, Sharpness
+    # -3, NR -4, Clarity -5, Grain Strong Large; the author's pick after dark over his 2026 v2):
+    # Vision3 500T without its remjet. Eterna's palette at Color +4: near normal saturation, greens
+    # turned teal and muted, skies toward cyan, slightly pink skin, deep reds, sodium-lamp yellows
+    # toward orange, rich teal shadows. The fixed Fluorescent 3 (cool white) WB with R-6 B-4 is a
+    # cool cyan-blue cast by day, warm lamps staying orange at night: R-4 B+3 on the camera's own
+    # WB (an estimate). Tone: Eterna (H -1.5 S -1.5) and DR400 (H -2) with H 0 S +2; Color Chrome
+    # Effect and FX Blue as CHROME, halation Weak (HALATION)
     ("Cinestill", "CineStill 800T", "800T",
-     look(skin=(-5, 1.10), foliage=(-28, 0.85), blue_dark=-0.10), "contrast 0"),
+     fit({"skin": (4, MAGENTA, 1.02, 1.02, 4), "foliage": (24, CYAN, 0.80, 0.97, 3),
+          "sky": (10, CYAN, 0.92, fx_blue_sky_y("Cinestill"), 4),
+          "red": (2, MAGENTA, 1.06, 0.97, 2),
+          "yellow": (6, ORANGE, 1.00, 1.00, 3), "teal": (0, CYAN, 1.05, 0.97, 1)}),
+     dict(contrast=0, sharpness=-2, saturation=0, nf="off", highlight=-3.5, shadow=0.5)),
+    # Fuji X Weekly's Kodak Vision3 250D v2 (2023: Nostalgic Neg., Color -1, Color Chrome Effect
+    # Strong, CC FX Blue Off, WB Fluorescent 1 R-5 B0, DR200, Highlight +4, Shadow +3, Sharpness
+    # -2, NR -4, Clarity -2, Grain Strong Small): the motion-picture daylight stock, amber-leaning
+    # skin and reds, olive greens, muted cyan skies, a little desaturated. The fixed Fluorescent 1
+    # white balance with R-5 is a cool cyan cast on daylight: R-3 B-1 on the camera's own WB
+    # (an estimate: Fluorescent 1 warms and adds magenta, R-5 takes much red). Tone: Nostalgic
+    # Neg. (H -0.5 S +0.5) with H +4 S +3, DR200 (H -1); Color Chrome Effect as CHROME
+    ("Vision250D", "Vision3 250D", "250D",
+     fit({"skin": (6, YELLOW_RGB, 0.96, 1.03, 4), "foliage": (10, YELLOW_RGB, 0.80, 1.00, 3),
+          "sky": (8, CYAN, 0.82, fx_blue_sky_y("Vision250D"), 3),
+          "red": (6, YELLOW_RGB, 0.92, 1.00, 2),
+          "yellow": (8, ORANGE, 0.98, 1.00, 1), "teal": (0, CYAN, 0.86, 1.00, 1)}),
+     dict(contrast=0, sharpness=-2, saturation=0, nf="off", highlight=2.5, shadow=3.0)),
     ("TealOrange", "Teal Orange", "TEAL",
-     look(skin=(4, 1.40), foliage=(-35, 0.60)), "contrast +1"),
+     look(skin=(4, 1.40), foliage=(-35, 0.60)), dict(contrast=1)),
     ("Bleach", "Bleach Bypass", "BLCH",
-     look(skin=(0, 0.50), foliage=(0, 0.45), blue_dark=0.10), "contrast +2"),
-    ("TriX", "Tri-X 400", "TRIX", mono(0.36, 0.54, 0.10), "contrast +2"),
-    ("HP5", "HP5 Plus", "HP5", mono(0.30, 0.59, 0.11), "contrast 0"),
-    ("AcrosR", "Acros Red", "ACRR", mono(0.60, 0.37, 0.03), "contrast +1"),
-    ("Ortho", "Ortho", "ORTH", mono(0.00, 0.62, 0.38), "contrast +1"),
+     look(skin=(0, 0.50), foliage=(0, 0.45), blue_dark=0.10), dict(contrast=2)),
+    # Kodak Aerochrome III 1443, the false-colour infrared film, through the usual yellow filter:
+    # its layers see infrared, red and green and print them red, green and blue. The camera sees
+    # no infrared; it stands in what foliage (which reflects infrared strongly) has more of than
+    # sky has, weighted to red as red dyes, brick and wood reflect infrared too: IR = 1.0 R +
+    # 0.7 G - 0.7 B (1.0 on white). Green out takes a little G with the R (0.85 R + 0.15 G), so
+    # orange things come out orange-yellow, not lime. So foliage goes crimson to purple, skies deep
+    # blue, red and orange things yellow, skin pale peach, greys stay grey. A contrasty, saturated
+    # reversal film with an anti-halation layer: no halation
+    ("Aerochrome", "Aerochrome", "AERO",
+     np.array([[1.0, 0.7, -0.7], [0.85, 0.15, 0.0], [0.0, 0.7, 0.3]]),
+     dict(contrast=1, saturation=1)),
+    ("TriX", "Tri-X 400", "TRIX", mono(0.36, 0.54, 0.10), dict(contrast=2)),
+    ("HP5", "HP5 Plus", "HP5", mono(0.30, 0.59, 0.11), dict(contrast=0)),
+    ("AcrosR", "Acros Red", "ACRR", mono(0.60, 0.37, 0.03), dict(contrast=1)),
+    ("Ortho", "Ortho", "ORTH", mono(0.00, 0.62, 0.38), dict(contrast=1)),
 ]
 
 # White-balance shift per look in recipe steps (R, B), done on the camera's WB gains (1 % a
@@ -119,14 +286,79 @@ LOOKS = [
 TINT = {
     "Portra400": (2, -4), "Gold200": (3, -5), "Ultramax": (1, -2), "Kodachrome": (2, -4),
     "Ektachrome": (-1, 1), "Superia": (-1, 1), "Pro400H": (-1, 2), "ClassicNeg": (1, -1),
-    "Cinestill": (-3, 5),
+    "Cinestill": (-4, 3), "ReggiePortra": (2, -4), "ReggieSuperia": (1, -3),
+    "Vision250D": (-3, -1),
 }
 
-CAM = np.array([0xB5, -0x1C, -0x19, -0x1C, 0xC0, -0x24, 0x01, -0x44, 0xC3]).reshape(3, 3)
-PALETTE = {  # linear RGB test colours: what each look does to them
-    "skin": [0.80, 0.50, 0.38], "foliage": [0.22, 0.42, 0.10], "sky": [0.30, 0.50, 0.90],
-    "red": [0.70, 0.10, 0.08], "yellow": [0.85, 0.75, 0.10], "teal": [0.10, 0.45, 0.45],
+# Recipe grain per look (main_grain.c levels: 0 Off, 1 Weak, 2 Medium, 3 Strong), used while
+# option "Film grain" is "Look"; (level, size) also sets the size ("fine": the recipes' Small,
+# "coarse": Large), else the "Grain size" option's stays.
+GRAIN = {
+    "Off": 0, "Portra400": 1, "ReggiePortra": (1, "fine"), "ReggieSuperia": (3, "coarse"),
+    "Vision250D": (3, "fine"),
+    "Gold200": 1, "Ultramax": 2, "Kodachrome": 1,
+    "Ektachrome": 1, "Ektar100": (1, "fine"), "Velvia": 0, "Superia": 2, "Pro400H": 1, "ClassicNeg": 1, "Cinestill": (3, "coarse"),
+    "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
 }
+
+# Halation per look (main_halation.c levels: 0 Off, 1 Weak, 2 Medium, 3 Strong), used while option
+# "Halation" is "Look". CineStill 800T is Vision3 500T without its remjet backing: the stock known
+# for it. Looks not listed have none (modern stocks have an anti-halation layer).
+HALATION = {"Cinestill": 1}
+
+CAM = np.array([0xB5, -0x1C, -0x19, -0x1C, 0xC0, -0x24, 0x01, -0x44, 0xC3]).reshape(3, 3)
+
+
+TONE_FIELDS = ("sharpness", "contrast", "saturation", "nf")  # main_rbswap.h order
+CURVE_FIELDS = ("highlight", "shadow")
+CURVE_NONE = 0x7F
+TONE_KEEP = 0x7F
+NF = {"off": -2}  # fenykl_body.h FENYKL_IMG_NF_OFF; the other noise filter values are unmeasured
+
+
+def curve_row(tone):
+    """Highlight and shadow in tenths of a step, CURVE_NONE for a look without a curve."""
+    if not any(f in tone for f in CURVE_FIELDS):
+        return [CURVE_NONE, CURVE_NONE]
+    row = [int(round(10 * tone.get(f, 0.0))) for f in CURVE_FIELDS]
+    assert all(-40 <= v <= 40 for v in row), tone
+    return row
+
+
+def tone_row(tone):
+    assert set(tone) <= set(TONE_FIELDS) | set(CURVE_FIELDS), tone
+    row = []
+    for f in TONE_FIELDS:
+        v = tone.get(f)
+        if v is None:
+            row.append(TONE_KEEP)
+        elif f == "nf":
+            row.append(NF[v])
+        else:
+            assert v in range(-2, 3), (f, v)
+            row.append(v)
+    return row
+
+
+def tone_text(tone):
+    return ", ".join(f"{f} {v:+d}" if isinstance(v, int) and v
+                     else f"{f} {v:+.1f}" if isinstance(v, float) else f"{f} {v}"
+                     for f, v in tone.items())
+
+
+def chrome_text(ident):
+    cce, blue = chrome_of(ident)
+    names = ("Off", "Weak", "Strong")
+    if blue is None:
+        return f": CCE {names[cce]}, FX Blue in blue_dark"
+    return f": CCE {names[cce]}, FX Blue {names[blue]}" if cce or blue else ""
+
+
+def grain_of(ident):
+    """(level, size code) of a look's recipe grain: size 0 fine, 1 coarse, 0xFF the option's."""
+    g = GRAIN[ident]
+    level, size = g if isinstance(g, tuple) else (g, None)
+    return level, {"fine": 0, "coarse": 1, None: 0xFF}[size]
 
 
 def q12(L):
@@ -161,7 +393,10 @@ def main():
     rows, worst = [], 0
     for ident, label, tag, L, tone in LOOKS:
         assert len(label) <= 14 and len(tag) <= 4 and " " not in ident and len(ident) <= 14
-        assert np.allclose(L.sum(1), 1.0)
+        assert np.allclose(L.sum(1), 1.0) and grain_of(ident)[0] in range(4)
+        cce, blue = chrome_of(ident)
+        assert cce in range(3) and (blue is None or blue in range(3))
+        assert HALATION.get(ident, 0) in range(4)
         q = q12(L)
         m = np.abs(q @ CAM / ONE).max()
         worst = max(worst, m)
@@ -185,11 +420,39 @@ def main():
         "static const int8_t main_film_tint[MAIN_FILM_N][2] = {",
         *[f"\t{{ {TINT.get(r[0], (0, 0))[0]}, {TINT.get(r[0], (0, 0))[1]} }},\t/* {r[1]} */"
           for r in rows], "};",
+        "/* recipe grain level (option \"Film grain\" on \"Look\"): 0 Off .. 3 Strong */",
+        "static const uint8_t main_film_grain[MAIN_FILM_N] = {",
+        *[f"\t{grain_of(r[0])[0]},\t/* {r[1]} */" for r in rows], "};",
+        "/* its size: 0 Fine, 1 Coarse, 0xFF the \"Grain size\" option's */",
+        "static const uint8_t main_film_grain_size_of[MAIN_FILM_N] = {",
+        *[f"\t{grain_of(r[0])[1]},\t/* {r[1]} */" for r in rows], "};",
+        "/* halation (option \"Halation\" on \"Look\"): 0 Off .. 3 Strong */",
+        "static const uint8_t main_film_halation[MAIN_FILM_N] = {",
+        *[f"\t{HALATION.get(r[0], 0)},\t/* {r[1]} */" for r in rows], "};",
+        "/* picture-mode tone (option \"Film tone\" on \"Look\"): sharpness, contrast, saturation,",
+        "   noise filter, s8; 0x7F leaves the camera's */",
+        "static const int8_t main_film_tones[MAIN_FILM_N][4] = {",
+        *[f"\t{{ {', '.join(str(v) for v in tone_row(r[4]))} }},\t/* {r[1]} */" for r in rows],
+        "};",
+        "/* stills' brightness curve (option \"Film tone\" on \"Look\"): highlight, shadow in",
+        "   tenths of a Fuji step; 0x7F: none */",
+        "static const int8_t main_film_curves[MAIN_FILM_N][2] = {",
+        *[f"\t{{ {', '.join(str(v) for v in curve_row(r[4]))} }},\t/* {r[1]} */" for r in rows],
+        "};",
+        "/* Color Chrome Effect on stills (option \"Film tone\" on \"Look\"): 0 Off, 1 Weak, 2 Strong;",
+        "   FX Blue is in the matrix */",
+        "static const uint8_t main_film_cce[MAIN_FILM_N] = {",
+        *[f"\t{chrome_of(r[0])[0]},\t/* {r[1]}{chrome_text(r[0])} */" for r in rows], "};",
+        "/* toning on stills (option \"Film tone\" on \"Look\"): per mille offsets of R, G, B in the",
+        "   shadows, then in the highlights (main_rgb_px.h) */",
+        "static const int8_t main_film_toning_pm[MAIN_FILM_N][6] = {",
+        *[f"\t{{ {', '.join(str(v) for v in toning_row(r[0]))} }},\t/* {r[1]} */" for r in rows],
+        "};",
         "static const int16_t main_film_mat[MAIN_FILM_N][9] = {",
     ]
     for ident, label, tag, q, tone, m in rows:
         lines.append(f"\t{{ {', '.join(str(v) for v in q.ravel())} }},"
-                     f"\t/* {label}: x cam max 0x{int(m):X}{'; ' + tone if tone else ''} */")
+                     f"\t/* {label}: x cam max 0x{int(m):X}{'; ' + tone_text(tone) if tone else ''} */")
     lines.append("};")
     if out:
         open(out, "w").write("\n".join(lines) + "\n")

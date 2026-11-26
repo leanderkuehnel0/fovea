@@ -1,14 +1,42 @@
+# Python
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
 .pytest_cache/
-dist/
-build/
-*.egg-info/
-*.BIN
-*.bin
 .ruff_cache/
+.mypy_cache/
+dist/
+
+# Build output (plugin builds, simulator and loader scratch)
+build/
 out/
 # toolchain/build.sh installs here by default
 toolchain/install/*
 !toolchain/install/.gitkeep
+
+# Firmware images and plugin binaries. Stock firmware is copyrighted and must never be committed
+# (firmware/.gitignore); patched images and plugin builds are reproducible.
+*.BIN
+*.bin
+
+# Files the camera writes to the SD card (logs, settings, dumps), when copied here for a look
+*.LOG
+*.ERR
+*.CF[0-9]
+*.L[0-9][0-9]
+*.S[0-9][0-9]
+*.RAW
+*.ORF
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Claude Code: personal settings and agent working files (plans, logs, experiment runs) live
+# outside the repository, in the workspace's lab/ folder
+.claude/settings.local.json
+CLAUDE.local.md

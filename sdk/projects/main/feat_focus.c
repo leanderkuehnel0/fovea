@@ -30,6 +30,7 @@ static struct feat_focus_state feat_focus_st = {
 		.align = MAIN_LAYOUT_ALIGN,
 		.style = MAIN_LAYOUT_STYLE,
 		.ink = FENYKL_HUD_WHITE,
+		.lazy = true,	/* two 16 KiB pool blocks: none while hidden (manual lens, option off) */
 	},
 	.text = FEAT_FOCUS_LABEL,
 };

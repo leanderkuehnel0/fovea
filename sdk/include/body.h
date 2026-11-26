@@ -25,6 +25,11 @@ static inline bool fenykl_gui_live_view(void);
 /* The GUI shows single playback. */
 static inline bool fenykl_gui_playback(void);
 
+/* The firmware's pool for its largest malloc blocks (E-PL3: 40 of 16 KiB, which HUD bitmaps and
+   task stacks over 2 KiB share with the firmware): blocks in use and the peak since boot into
+   *used and *peak, and the pool's size as the result; 0 (nothing written) where not known. */
+static inline uint32_t fenykl_mem_pool(uint32_t *used, uint32_t *peak);
+
 /* --- lens: lens and exposure readings; CPU0 --- */
 #if FENYKL_HAS_LENS
 /* An electronic lens is attached. */
@@ -164,11 +169,69 @@ static inline void fenykl_recfile_free(uint32_t buf);
  * Also from fenykl_body.h, offsets into IMG_CTRL (img_exec's argument) and IMG_PARAM:
  * FENYKL_IMG_CTRL_FLAG (u32), FENYKL_IMG_CTRL_PARAM (IMG_PARAM *), FENYKL_IMG_CTRL_MODE (u8 mode),
  * FENYKL_IMG_FLAG_ENGINE2 (flag bit: engine 2), FENYKL_IMG_PARAM_MAT (s16 colour matrix, row major,
- * 0x80 = 1.0) and FENYKL_IMG_MAT_N (its entries).
+ * 0x80 = 1.0) and FENYKL_IMG_MAT_N (its entries); the picture-mode tone the pass applies, s8 each:
+ * FENYKL_IMG_PARAM_SHARP, _CONTRAST, _SATURATION (FENYKL_IMG_TONE_MIN..MAX, as the menu's -2..+2)
+ * and _NF (noise filter; FENYKL_IMG_NF_OFF is the only value known).
  */
 
 /* The pass class of mode: 0 and 1 apply the colour matrix, 2 and 3 do not. */
 static inline unsigned int fenykl_img_mode_class(unsigned int mode);
+
+/* Output 1 of pass ctrl as IMG_CTRL describes it (read after the pass ran): its buffer (any
+   alias, 0 = none), whole size, and the step between Y samples (1: a Y plane, 2: YUYV). */
+struct fenykl_img_out {
+	uint32_t addr;
+	uint16_t w, h;
+	uint8_t y_step;
+};
+static inline void fenykl_img_out1(const void *ctrl, struct fenykl_img_out *o);
+/* Other IMG_CTRL words for a diagnostic log: output 2 and the work buffer (0 = none). */
+static inline uint32_t fenykl_img_out2_addr(const void *ctrl);
+static inline uint32_t fenykl_img_work_addr(const void *ctrl);
+
+/*
+ * A still's tone curves, from an img_finish_build hook after the original: blk, ctrl and state are
+ * its A0, A1 and D1. A curve is FENYKL_IMG_CURVE_N x u16, 8-bit index to 10-bit value
+ * (FENYKL_IMG_CURVE_MAX). The pass applies the R, G and B curves to linear RGB (after white balance
+ * and the colour matrix), then the brightness curve to Y. A written curve is loaded by this pass
+ * and stays in the image processor for later still passes that do not rebuild theirs; live view is
+ * not affected.
+ */
+/* blk is the block a still pass loads its curves from (ctrl is a still build). */
+static inline bool fenykl_img_still_build(const void *ctrl, const void *blk);
+/* The block's brightness curve pointer; whether p is one of the camera's curves. */
+static inline uint32_t fenykl_img_ycurve(const void *blk);
+static inline bool fenykl_img_ycurve_stock(uint32_t p);
+/* Points the block's brightness curve at curve (in DRAM by the time the pass runs: write it
+   back) and has the pass load it. */
+static inline void fenykl_img_set_ycurve(void *blk, const uint16_t *curve);
+/* The camera's R, G and B curves this build packed (from state) into t[3]; false if they are not
+   the camera's or not readable. */
+static inline bool fenykl_img_rgb_curves(uint32_t state, const uint16_t **t);
+/* The block's RGB curve unit is on. */
+static inline bool fenykl_img_rgb_on(const void *blk);
+/* The block's packed RGB table, FENYKL_IMG_CURVE_N x u32, entry i = B[i] << 20 | G[i] << 10 |
+   R[i] (10 bits each); after writing it, fenykl_img_rgb_reload has the pass load it. */
+static inline uint32_t *fenykl_img_rgb_table(void *blk);
+static inline void fenykl_img_rgb_reload(void);
+/* Has the next pass that uses these curves load its own (both curves), e.g. after a still whose
+   curves were written, before a pass whose build kept its block as it was. */
+static inline void fenykl_img_reload(void);
+#endif
+
+/* --- exif: a still's EXIF record, from an exif_serialize hook before the original --- */
+#if FENYKL_HAS_EXIF
+/*
+ * The record holds the values of the file's tags; what it holds when exif_serialize is called is
+ * what the file gets (put the firmware's values back after the original). Also from
+ * fenykl_body.h, offsets into the record: FENYKL_EXIF_DESC (ImageDescription, FENYKL_EXIF_TEXT_N
+ * chars, space padded, NUL last), FENYKL_EXIF_MAXAP, _FOCAL, _FNUMBER (rationals: u32 numerator,
+ * u32 denominator), FENYKL_EXIF_LENS_MODEL (the maker note's lens name, FENYKL_EXIF_TEXT_N chars,
+ * NUL padded), FENYKL_EXIF_MAXAP_MIN, _MAXAP_MAX, _MAXAP_LENS (u16, 256 x APEX) and
+ * FENYKL_EXIF_FOCAL_MIN, _FOCAL_MAX (u16 mm), FENYKL_EXIF_REC_BYTES (the record's size).
+ */
+/* rec is a record the hook may read and write. */
+static inline bool fenykl_exif_rec(const void *rec);
 #endif
 
 /* --- peak: a line image pass after the live-view pass and an alpha overlay layer; CPU0 --- */

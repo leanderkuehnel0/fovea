@@ -14,6 +14,8 @@ bool main_film_look(int32_t *f);
 /* The look's tint and the warmth as R and B white-balance gain factors into g[2] (Q12); false
    while both are 1.0. */
 bool main_film_gains(int32_t *g);
+/* Option "Film strength", 10..100 %. */
+uint32_t main_film_percent(void);
 /* The chosen look's settings-file name, for the log. */
 const char *main_film_name(void);
 
@@ -23,6 +25,26 @@ unsigned int main_film_count(void);
 /* A look's menu label (<= 14 characters) and HUD tag (<= 4, "" for Off). */
 const char *main_film_label(unsigned int id);
 const char *main_film_tag(unsigned int id);
+/* The look's picture-mode tone into t (main_rbswap.h order: sharpness, contrast, saturation, noise
+   filter; MAIN_RBSWAP_TONE_KEEP where it sets none, and everywhere while option "Film tone" is
+   "Camera"); false while it sets nothing. */
+bool main_film_tone(int8_t *t);
+/* The look's stills curve (main_curve.c): Highlight and Shadow in tenths of a step at the chosen
+   strength into *h10, *s10; false while it has none or option "Film tone" is "Camera". */
+bool main_film_curve(int32_t *h10, int32_t *s10);
+/* The look's Color Chrome Effect on stills (main_rgb.c) as the lift's k in Q12 at the chosen
+   strength into *k_q12; false while it has none or option "Film tone" is "Camera". */
+bool main_film_chrome(int32_t *k_q12);
+/* The look's toning on stills (main_rgb_px.h) at the chosen strength: per mille offsets of R, G
+   and B in the shadows into sh[3] and the highlights into hi[3]; false while it has none or
+   option "Film tone" is "Camera". */
+bool main_film_toning(int32_t *sh, int32_t *hi);
+/* The chosen look's recipe grain level, 0 Off .. 3 Strong (option "Film grain" on "Look"). */
+unsigned int main_film_grain_level(void);
+/* Its recipe grain size, 0 Fine or 1 Coarse; -1 when the look leaves it to "Grain size". */
+int main_film_grain_size(void);
+/* The chosen look's halation, 0 Off .. 3 Strong (option "Halation" on "Look"). */
+unsigned int main_film_halation_level(void);
 /* Option "Film warmth", -5..5. */
 int32_t main_film_warmth(void);
 /* Option "Film tag". */

@@ -35,6 +35,13 @@ static inline bool fenykl_gui_playback(void)
 	return FENYKL_GUI_SUPER(fenykl_gui_state()) == FENYKL_GUI_SS_PLAY;
 }
 
+static inline uint32_t fenykl_mem_pool(uint32_t *used, uint32_t *peak)
+{
+	(void)used;
+	(void)peak;
+	return 0;
+}
+
 #if FENYKL_HAS_BATT
 #define FBODY_SRC_BATT 0x200u
 

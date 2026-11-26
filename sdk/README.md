@@ -33,6 +33,7 @@ HUD's battery percentage (runs on the camera; no Fn override) and `hello` on the
 | E-M10 II HUD (`lib/hud.c` + `lib/hud_em10ii.c`: INFO-screen property, LCD/EVF region, palette pick below 0x80, camera font and live-view images) | simulator (`tests/test_hud_sim.py`: text with the E-M10 II font and images, the visibility predicate, output device, palette pick); camera (a probe, 2026-10: drawing on LCD and EVF, INFO values, index 0x00 transparent in the EVF); `projects/main`'s battery percentage (2026-10-23: on the basic and histogram INFO screens, hidden in MENU, the Super Control Panel and playback) |
 | E-M10 II own contrast client (`lib/afc.c` with `arch/em10ii/fenykl_body.h`) and `projects/main`'s focus meter | **works on the camera** (2026-10-26): the read-only meter in S-AF and C-AF; in MF 4 attaches, callbacks in an ISR at 31 or 64 frames/s, every stop done, S-AF locking after MF, no error, no call on another core. Not run: a half press while attached |
 | E-M10 II pre-capture (`lib/precap_em10ii.c`, `precap` capability) and `projects/main`'s option and `PRE` tag | builds; the mechanism (injected press, hold 6, commit, cancel, fail-safes) **works on the camera** in a prototype plugin (2026-10-28: 7 silent H bursts, 46 files matching the log); the library form in `projects/main` tried by hand (2026-10-28), without a log check |
+| E-PL3 image stabilizer link (`bc_sio_tx` / `bc_sio_rx` hooks in `arch/epl3/firmware.toml`, `projects/iswatch`, `docs/ibis.md`) | static analysis; the watch's capture ring in the simulator (`tests/test_sim.py`, `iswatch_cap`); **the watch on the camera** (2026-11-25: two boots, 139 frames, none lost, no CPU1 call; IS on/off, single shots, 1 s, a burst, sleep and wake, `docs/ibis.md` 5); **the stage moved by the plugin** (2026-11-26, IS power on: one step is about 0.92 px, `docs/ibis.md` 7.3); the 4-shot capture's plan in the simulator (`iswatch_plan`) and its merge on synthetic frames, not yet on the camera |
 | E-M10 II hooks (`arch/em10ii/hooks.c`, CPU0 I-cache invalidate) | simulator (`tests/test_sim.py`, `hooks_em10ii`); the I-cache invalidate verified on the camera with a probe (2026-10); a hook probe installed its hooks on the camera (2026-10-19) and removed them cleanly, CPU0 only (2026-10-20) |
 
 ## Development loop
@@ -264,6 +265,15 @@ if (fp) {
 - Check `fenykl_card_io_allowed()` before each batch and skip it while false: a USB cable plugged in
   at run time hands the card to the PC, and the gate stays closed until power-off after it (Startup
   and USB boots, card gate).
+- **Extensions have three characters.** The firmware's name conversion (in `f_open`'s directory
+  lookup, 0x6E7BADEA) collects the characters of a name without its dot and, when fewer than 11
+  came, moves the last three into the extension field. `C:\FENYKL.LOG` becomes `FENYKL  LOG`, but
+  `C:\GAME.GB` becomes `GAM     EGB` and is not found [verified: disassembly; camera 2026-11-11:
+  `GAME.GB` and `FENYKL.GB` on the card never opened for reading, `FENYKL.BIN`, `.CF0` and `.LOG`
+  did, from the loader's task and from a created one]. A file whose extension is shorter can be
+  named by padding the path with spaces: `"C:\\GAME.GB "` gives `GAME    GB `, the entry a PC
+  writes for `GAME.GB` [disassembly; camera 2026-11-12: `projects/gbemu` opened `"C:\\GAME.GB "`
+  and `C:\GAME.ROM`, the plain `C:\GAME.GB` still did not].
 - Mode `"w"` is the one proven on the camera, but it does **not truncate**: it overwrites from the start
   and an older, longer file keeps its tail (seen 2026-10-13: one probe's log followed by the rest
   of an earlier, longer log). Delete `FENYKL.LOG` on the PC before a run, or end the log with a clear marker.

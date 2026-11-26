@@ -20,7 +20,8 @@ enum {
 				   show_front != 0 */
 	SIM_FAIL_HIDDEN = 16,	/* hidden state: no copy, and no erase counted afterwards */
 	SIM_FAIL_OVERRIDE = 32,	/* one-layer override selects the other buffer */
-	SIM_FAIL_HIDE = 64,	/* hide clears now and at the next two ticks only */
+	SIM_FAIL_HIDE = 64,	/* hide clears now and at the next two ticks only; a lazy element
+				   has bitmaps from its first text to the second tick after a hide */
 	SIM_FAIL_MASK = 128,	/* masked layer: text publishes without painting, the hook draws later */
 };
 
@@ -77,6 +78,12 @@ static struct sim_case cases[] = {
 
 #define SIM_CASES (sizeof(cases) / sizeof(cases[0]))
 
+/* small: the mock heap is a bump allocator, nearly used up by the cases, and a lazy element takes
+   its bitmaps twice */
+static struct fenykl_hud_elem sim_lazy = { .x = 500, .y = 100, .w = 16, .h = 12,
+					   .bg = FENYKL_HUD_BLACK, .ink = FENYKL_HUD_WHITE,
+					   .lazy = true };
+
 /* "#### x y w h bg align style ink0 ink1 ink2 text\n" ('\n' in the text as '|'), then the rectangle
    of buffer 0, row by row */
 static void sim_dump(const struct sim_case *k)
@@ -107,8 +114,12 @@ static int sim_refusals(void)
 	bad = (struct fenykl_hud_elem){ .x = 700, .y = 0, .w = 40, .h = 36 };
 	if (fenykl_hud_add(&bad) != FENYKL_HUD_ERECT)
 		return 0;
+	static char too_long[FENYKL_HUD_TEXT_MAX + 2];	/* one character past the limit */
+
+	for (int i = 0; i <= FENYKL_HUD_TEXT_MAX; i++)
+		too_long[i] = (char)('0' + i % 10);
 	if (fenykl_hud_text(e, "1\x7f") != FENYKL_HUD_EGLYPH ||
-	    fenykl_hud_text(e, "1234567890123") != FENYKL_HUD_EGLYPH)
+	    fenykl_hud_text(e, too_long) != FENYKL_HUD_EGLYPH)
 		return 0;
 	sim_font_list[0] = 0;
 	int r = fenykl_hud_text(e, "1");
@@ -225,5 +236,26 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	if (sim_all(SIM_BUF0, e, SIM_GUI) || sim_all(SIM_BUF0, e, FENYKL_HUD_BLACK) ||
 	    st.erased != erased)
 		fail |= SIM_FAIL_MASK;
+
+	/* A lazy element: no bitmaps until its first text; a hide frees them at the second tick,
+	   after which the hook skips it and a text takes new ones. */
+	unsigned int frees = sim_frees;
+
+	if (fenykl_hud_add(&sim_lazy) != 0 || sim_lazy.bmp[0] || sim_lazy.bmp[1] ||
+	    fenykl_hud_text(&sim_lazy, "1") != 0 || !sim_lazy.bmp[0] || !sim_lazy.bmp[1] ||
+	    !sim_same(&sim_lazy))
+		fail |= SIM_FAIL_HIDE;
+	fenykl_hud_hide(&sim_lazy);
+	fenykl_hud_tick();
+	if (!sim_lazy.bmp[0] || sim_frees != frees)
+		fail |= SIM_FAIL_HIDE;
+	fenykl_hud_tick();
+	if (sim_lazy.bmp[0] || sim_lazy.bmp[1] || sim_frees != frees + 2)
+		fail |= SIM_FAIL_HIDE;
+	sim_fill(SIM_BUF0, &sim_lazy, SIM_GUI);
+	fenykl_hud_frame(0);
+	if (!sim_all(SIM_BUF0, &sim_lazy, SIM_GUI) || fenykl_hud_text(&sim_lazy, "2") != 0 ||
+	    !sim_lazy.bmp[0] || !sim_same(&sim_lazy))
+		fail |= SIM_FAIL_HIDE;
 	sim_exit_code = (uint32_t)fail;
 }

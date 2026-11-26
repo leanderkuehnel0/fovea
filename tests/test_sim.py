@@ -30,6 +30,30 @@ firmware functions placed at their real firmware addresses. Every C test program
   restore and a matrix kept when it changed during the pass, no IMG_PARAM, the counters.
 - main_peak_mark: the main plugin's peaking mark (sdk/projects/main/main_peak_mark.c) against a
   per-pixel neighbour count: random images over widths and thresholds, patterns, the cap.
+- main_curve_px: the main plugin's look tone curve (sdk/projects/main/main_curve_px.c): identity at
+  0/0, Highlight and Shadow steps of 3 % at 2/3 and 1/3 of the full scale both ways, ends fixed and
+  never decreasing at the extremes, composing with a camera curve, tenths of a step.
+- main_rgb_px: the main plugin's RGB curves (sdk/projects/main/main_rgb_px.c): the firmware's
+  10-bit field layout, inverting one field or all three, values above 10 bits masked, the Color
+  Chrome lift, packing through it, and end to end with the brightness curve's input map
+  (main_curve_px.c): greys kept, saturated red and blue darker.
+- main_exif_px: the main plugin's EXIF values (sdk/projects/main/main_exif_px.c): 256 x APEX of
+  f-numbers, little-endian rationals, padded text, the manual lens's and the film look's names.
+- main_grain_px: the main plugin's grain pixel work (sdk/projects/main/main_grain_px.c): no change
+  at amplitude 0, YUYV chroma untouched, fine and coarse grain statistics on mid grey, the LUT's
+  shape, determinism and the seed, row padding untouched, the layout probe.
+- main_grain_raw: the main plugin's raw grain (sdk/projects/main/main_grain_raw.c): the packing and
+  width probe (L12, B12, L16, flat), no change at k 0, the grain's mean and sigma, neutral quads,
+  black and white kept, row padding untouched, the seed's texture placement, the L12X16 layout,
+  and every pixel of random images in all four packings against the formula.
+- main_halation_raw: the main plugin's raw halation (sdk/projects/main/main_halation_raw.c): the
+  source curve and the kernels, nothing done without a halo, every pixel of scenes in all four
+  packings and both R places against the whole-image computation (the ring wrapping, cells cut by
+  the edges), R/G/B and the fall-off around a light, white kept, padding and zero bytes untouched.
+- main_grain_cpu1: the main plugin's grain worker for CPU1 (sdk/projects/main/main_grain_cpu1.c),
+  with the test as CPU0 in the OlyTaskSleep mock: a request older than the worker left alone, a
+  request done between two D-cache purges and, with CPU0's rows, equal to the one-core result, a
+  cancelled request abandoned, the return on the stop flag.
 - shot: the screenshot library's pixel work (sdk/lib/shot_pix.c): YCbCr to RGB against a BT.601
   reference, palettes, live view placement, alpha blending, 4-bpp nibble order, layer order, the
   face/AF frame layer (scaling, transparent indices, stacking), the 16:9 stretch and the PPM header.
@@ -43,8 +67,23 @@ firmware functions placed at their real firmware addresses. Every C test program
   way out of the page.
 - birddetect6_hook: birddetect6's fd_hw_shutdown hook (sdk/projects/birddetect6/hook.c) on the
   function's real entry bytes: install, live cycles and a still call through the original, remove.
+- iswatch_cap: the IS link watch's capture ring (sdk/projects/iswatch/iswatch_cap.c): TX bytes
+  copied at the chunk's start, RX bytes when it is closed, an open RX closed by the next chunk, a
+  full ring counting its losses, chunks without readable data, the counters past many ring lengths.
+- iswatch_plan: the stage plans (sdk/projects/iswatch/iswatch_plan.c): the step experiment's and the
+  4-shot capture's moves for given centres, the stock centres back at the end, the end-of-shot
+  frame and command tests.
 - cpu1: the API contract of the CPU1 worker runtime (sdk/arch/epl3/cpu1.c): start, stop and
   its timeout, restart, refusals; against a fake TCB and mocks of OlyTaskStart/Stop/Sleep.
+- gbemu_cpu, gbemu_sys, gbemu_ppu: the Game Boy emulator core of sdk/projects/gbemu (no firmware
+  calls) on test programs written in the test sources: every CPU instruction's result and flags
+  against a reference, timer, interrupts, joypad, banking, PPU timing; rendered frames against a
+  per-pixel reference; the frame scaler.
+- gbemu_shell, gbemu_shell_big: the emulator plugin itself (sdk/projects/gbemu/gbemu.c) with the
+  real key, event and log libraries against a card that looks names up as the firmware does (the
+  last three characters of a dotted name are its extension): the image read into the pool or the
+  lent buffer, Fn start and pause, keys held together, frames in the shown layer-1 buffer, GUI
+  flips, frame skipping, the menu, the erase.
 - usb: a boot started by the USB cable skips plugin_main unless plugin.toml sets run_on_usb.
 - hooks: the hook generator and runtime, plus a synthetic stack-argument hook target.
 - hooks_em10ii: the E-M10 II hook runtime (sdk/arch/em10ii/hooks.c) on the real appevent_post and
@@ -253,6 +292,67 @@ PROGRAMS = {
         ],
         "memory": [DRAM, POWERON],
     },
+    "main_curve_px": {
+        "sources": [
+            SIM / "main" / "test_main_curve_px.c",
+            PROJECTS / "main" / "main_curve_px.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
+    "main_rgb_px": {
+        "sources": [
+            SIM / "main" / "test_main_rgb_px.c",
+            PROJECTS / "main" / "main_rgb_px.c",
+            PROJECTS / "main" / "main_curve_px.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
+    "main_exif_px": {
+        "sources": [
+            SIM / "main" / "test_main_exif_px.c",
+            PROJECTS / "main" / "main_exif_px.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
+    "main_grain_px": {
+        "sources": [
+            SIM / "main" / "test_main_grain_px.c",
+            PROJECTS / "main" / "main_grain_px.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
+    "main_grain_raw": {
+        "sources": [
+            SIM / "main" / "test_main_grain_raw.c",
+            PROJECTS / "main" / "main_grain_raw.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
+    "main_halation_raw": {
+        "sources": [
+            SIM / "main" / "test_main_halation_raw.c",
+            PROJECTS / "main" / "main_halation_raw.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
+    "main_grain_cpu1": {
+        "sources": [
+            SIM / "main" / "test_main_grain_cpu1.c",
+            PROJECTS / "main" / "main_grain_cpu1.c",
+            PROJECTS / "main" / "main_grain_raw.c",
+            SIM / "main" / "grain_cpu1_fw.S",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "cpu1_sources": [PROJECTS / "main" / "main_grain_cpu1.c"],
+        "memory": [DRAM_ALIAS, TIMER, POWERON],
+        "mocked": ["OlyTaskSleep", "dcache_purge_all_irqsafe"],
+    },
     "shot": {
         "sources": [
             SIM / "shot" / "test_shot.c",
@@ -313,6 +413,22 @@ PROGRAMS = {
         "mocked": ["fd_hw_shutdown", *SUPPORT],
         "hooks": ["fd_hw_shutdown"],
     },
+    "iswatch_cap": {
+        "sources": [
+            SIM / "iswatch" / "test_iswatch_cap.c",
+            PROJECTS / "iswatch" / "iswatch_cap.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
+    "iswatch_plan": {
+        "sources": [
+            SIM / "iswatch" / "test_iswatch_plan.c",
+            PROJECTS / "iswatch" / "iswatch_plan.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
     "cpu1": {
         "sources": [
             SIM / "cpu1" / "test_cpu1.c",
@@ -331,6 +447,70 @@ PROGRAMS = {
         "ldflags": [f"-Wl,--section-start=.fw.tcbtab=0x{TCB_TABLE:x}"],
     },
 }
+
+GBEMU = PROJECTS / "gbemu"
+for _name, _extra in (("cpu", []), ("sys", []), ("ppu", [GBEMU / "gb_blit.c"])):
+    PROGRAMS[f"gbemu_{_name}"] = {
+        "sources": [
+            SIM / "gbemu" / f"test_{_name}.c",
+            GBEMU / "gb_cpu.c",
+            GBEMU / "gb_mem.c",
+            GBEMU / "gb_ppu.c",
+            *_extra,
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    }
+# The plugin shell with the real key, event and log libraries: the mocks of the log, cfg and key
+# tests plus shell_fw.S. Memory: the payload with its uncached alias, the timer, the boot cause, the
+# log library's console words, fat_mounted, the GUI state, the display shadows and draw index, the
+# layer records, the layer bpp, the two layer-1 buffers, the RECFILE block table and a lent buffer
+# with its cached alias. _sim_mode picks the scenario (test_shell.c).
+GBEMU_SHELL = {
+    "sources": [
+        SIM / "gbemu" / "test_shell.c",
+        GBEMU / "gb_cpu.c",
+        GBEMU / "gb_mem.c",
+        GBEMU / "gb_ppu.c",
+        GBEMU / "gb_blit.c",
+        SIM / "log" / "fw.S",
+        SIM / "cfg" / "fw.S",
+        SIM / "key" / "appevent.S",
+        SIM / "gbemu" / "shell_fw.S",
+        SIM / "hooks" / "sim_start.S",
+    ],
+    "memory": [
+        DRAM_ALIAS,
+        TIMER,
+        POWERON,
+        GUI_SM,
+        region("0x60440000,0x10000"),
+        region("0x8ff00000,0x100"),
+        region("0xa07c0000,0x8000"),
+        region("0x6059c000,0x1000"),
+        region("0x6034c000,0x2000"),
+        region("0x6066e000,0x1000"),
+        region("0x6f123000,0x1000"),
+        region("0xa0800000,0x200000"),
+        region("0x60575000,0x1000"),
+        ("--memory-alias", "0x6a000000,0x200000,0xaa000000"),
+    ],
+    "mocked": [
+        *UI_MOCKED[:-1],
+        "appevent_post",
+        "cache_invalidate",
+        "cache_enable",
+        "cache_busy",
+        "OlyTaskCreate",
+        "recfile_alloc",
+        "recfile_free",
+    ],
+}
+for _mode, _name in enumerate(("gbemu_shell", "gbemu_shell_big")):
+    PROGRAMS[_name] = {
+        **GBEMU_SHELL,
+        "ldflags": [f"-Wl,--defsym=_sim_mode=0x{0x100 + _mode:x}"],
+    }
 
 
 @pytest.mark.parametrize("name", list(PROGRAMS))

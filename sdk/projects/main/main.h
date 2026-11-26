@@ -24,13 +24,14 @@ struct main_feat {
 #define MAIN_TICK_MS 50
 #define MAIN_SLOW 2u			/* ticks: the 100 ms period of the libraries and text blocks */
 
-extern const struct fenykl_cfg_group main_grp_hud;
+extern const struct fenykl_cfg_group main_grp_hud, main_grp_film, main_grp_sys;
 extern const struct main_feat feat_focus;
 extern const struct main_feat feat_dof;
 extern const struct main_feat feat_fmeter;
 extern const struct main_feat feat_batt;
 extern const struct main_feat feat_precap;
 extern const struct main_feat feat_film;
+extern const struct main_feat feat_panel;
 
 /* feat_focus.c, for feat_dof.c */
 uint32_t feat_focus_read(void);

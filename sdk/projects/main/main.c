@@ -7,8 +7,16 @@
  * HUD nor the Fn override (MAIN_HUD).
  */
 #include "main.h"
+#include "main_curve.h"
+#include "main_exif.h"
+#include "main_fdump.h"
+#include "main_grain.h"
+#include "main_halation.h"
+#include "main_trace.h"
+#include "main_panel.h"
 #include "main_peak.h"
 #include "main_rbswap.h"
+#include "main_rgb.h"
 #if FENYKL_HAS_AFC
 #include <afc.h>
 #endif
@@ -38,12 +46,16 @@ static const struct main_feat *const main_feats[] = {
 #if FENYKL_HAS_IMG_EXEC && FENYKL_TARGET_EPL3
 	&feat_film,
 #endif
+#if MAIN_PANEL
+	&feat_panel,
+#endif
 	NULL,
 };
 
 
 struct main_state {
 	uint32_t ticks;
+	uint32_t pool_peak;		/* firmware 16 KiB pool peak last seen */
 	uint16_t gui;			/* super << 8 | state last logged */
 	bool drawing;			/* HUD up, hook installed, no CPU1 call seen */
 	bool started[sizeof(main_feats) / sizeof(main_feats[0])];
@@ -54,13 +66,19 @@ static struct main_state main_st = { .gui = 0xFFFF };
 static FENYKL_LOG_MODULE(main_log, "main", FENYKL_LOG_INFO);
 
 static const char *const main_log_names[] = { "err", "warn", "info", "debug" };
+static const char *const main_log_texts[] = { "Errors", "Warnings", "Info", "Debug" };
 
 static void main_log_apply(const struct fenykl_cfg_opt *o, int32_t old);
 
-FENYKL_CFG_GROUP(main_grp_hud, "HUD", 1);
-static FENYKL_CFG_GROUP(main_grp_sys, "System", 9);
+/*
+ * Settings page order (groups by order, each group's rows in link order): Film 1 (main_film.c),
+ * Buttons 2 (main_fn.c), Image 3 (main_rbswap.c), HUD 4, Shooting 5 (feat_precap.c), System 9:
+ * the everyday rows first, diagnostics last.
+ */
+FENYKL_CFG_GROUP(main_grp_hud, "HUD", 4);
+FENYKL_CFG_GROUP(main_grp_sys, "System", 9);
 FENYKL_CFG_ENUM(main_log_level, "main.log.level", "Log level", &main_grp_sys, 2, main_log_names,
-		.on_change = main_log_apply);
+		.texts = main_log_texts, .on_change = main_log_apply);
 
 static void main_log_apply(const struct fenykl_cfg_opt *o, int32_t old)
 {
@@ -75,6 +93,8 @@ static void main_log_apply(const struct fenykl_cfg_opt *o, int32_t old)
 		fenykl_log_set_level(main_feats[i]->log, level);
 	main_fn_set_level(level);
 	main_rbswap_set_level(level);
+	main_grain_set_level(level);
+	main_halation_set_level(level);
 	main_peak_set_level(level);
 	if (o)
 		fenykl_log_info(&main_log, "log level %s (was %s)", main_log_names[main_log_level],
@@ -158,7 +178,10 @@ static void main_start_img(void)
 	}
 	fenykl_log_info(&main_log, "hook img_exec installed");
 	main_rbswap_start();
+	main_grain_start();
+	main_halation_start();
 	main_peak_start();
+	main_curve_start();
 }
 #endif
 
@@ -222,6 +245,30 @@ static void main_log_gui(void)
 #endif
 }
 
+/*
+ * The firmware's largest malloc pool (body.h fenykl_mem_pool; E-PL3: 40 blocks of 16 KiB), shared
+ * with HUD bitmaps and plugin task stacks; when it runs dry the firmware's malloc returns NULL to
+ * callers that may not expect it. A new peak within MAIN_POOL_WARN of the size is logged and
+ * flushed at once, so that a crash right after it still leaves it on the card.
+ */
+#define MAIN_POOL_WARN 8u
+
+static void main_check_pool(bool always)
+{
+	uint32_t used, peak, size = fenykl_mem_pool(&used, &peak);
+
+	if (!size || (!always && peak <= main_st.pool_peak))
+		return;
+	main_st.pool_peak = peak;
+	if (always || peak + MAIN_POOL_WARN < size) {
+		fenykl_log_info(&main_log, "pool: %u in use, peak %u of %u", used, peak, size);
+		return;
+	}
+	fenykl_log_warn(&main_log, "pool: peak %u of %u, %u in use, gui %04x", peak, size, used,
+			fenykl_gui_state());
+	fenykl_log_flush();
+}
+
 /* hs: the HUD's counters, NULL without the HUD */
 static void main_status(const struct fenykl_hud_stats *hs)
 {
@@ -243,12 +290,18 @@ static void main_status(const struct fenykl_hud_stats *hs)
 			us.sets, us.set_fail);
 	fenykl_log_info(&main_log, "  ui refused %u stray %u cpu1 %u", us.refused, us.lang_stray,
 			us.cpu1_actions);
+	main_check_pool(true);
 	for (unsigned int i = 0; main_feats[i]; i++)
 		if (main_st.started[i])
 			main_feats[i]->status();
 	main_fn_status();
 	main_rbswap_status();
+	main_grain_status();
+	main_halation_status();
 	main_peak_status();
+	main_curve_status();
+	main_rgb_status();
+	main_exif_status();
 }
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
@@ -263,6 +316,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 #if FENYKL_HAS_IMG_EXEC
 	main_start_img();
 #endif
+	main_exif_start();
 #if MAIN_HUD
 	main_st.drawing = main_start_hud();
 	if (main_st.drawing)
@@ -284,8 +338,16 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 		main_check_cpu1(&hs);
 #endif
 		main_log_gui();
+		main_check_pool(false);
 		main_fn_tick();
 		main_rbswap_tick();
+		main_grain_tick();
+		main_halation_tick();
+		main_trace_tick();
+		main_fdump_tick();
+		main_curve_tick();
+		main_rgb_tick();
+		main_exif_tick();
 		if (slow)
 			fenykl_ui_tick();
 		for (unsigned int i = 0; main_st.drawing && main_feats[i]; i++)

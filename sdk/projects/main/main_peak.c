@@ -23,6 +23,7 @@
 #include "main.h"
 #include "main_peak.h"
 #include "main_peak_mark.h"
+#include "main_trace.h"
 
 #if !FENYKL_HAS_SHOT || !FENYKL_HAS_AFC || !FENYKL_HAS_IMG_EXEC
 #error "peak needs the shot, afc and img_exec groups of body.h"
@@ -163,6 +164,7 @@ static void main_peak_hw_start(void *ctrl)
 	struct main_peak_state *st = &main_peak;
 
 	if (FENYKL_CORE_ID() != 0 || ctrl != (void *)st->ctrl || !st->line) {
+		main_trace_hw_start(ctrl);	/* not our line pass */
 		FENYKL_ORIG(img_hw_start)(ctrl);
 		return;
 	}

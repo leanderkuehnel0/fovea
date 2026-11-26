@@ -22,7 +22,7 @@ static FENYKL_LOG_MODULE(main_rbswap_log, "rbswap", FENYKL_LOG_INFO);
 static void main_rbswap_apply(const struct fenykl_cfg_opt *o, int32_t old);
 
 FENYKL_CFG_GROUP(main_grp_image, "Image", 3);
-FENYKL_CFG_BOOL(main_rbswap_on, "main.rbswap.on", "R/B swap", &main_grp_image, 0,
+FENYKL_CFG_BOOL(main_rbswap_on, "main.rbswap.on", "R/B swap", &main_grp_sys, 0,
 		.on_change = main_rbswap_apply);
 
 static void main_rbswap_apply(const struct fenykl_cfg_opt *o, int32_t old)
@@ -51,9 +51,11 @@ void main_rbswap_update(void)
 {
 	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
 	int32_t f[FENYKL_IMG_MAT_N], g[2];
+	int8_t t[MAIN_RBSWAP_TONE_N];
 	unsigned int next = (s->sel & 1) ^ 1;
 	bool film = main_film_look(f);
 	bool tint = main_film_gains(g);
+	bool tone = main_film_tone(t);
 
 	for (unsigned int r = 0; r < 3; r++) {
 		unsigned int from = main_rbswap_on && r != 1 ? 2 - r : r;
@@ -63,10 +65,12 @@ void main_rbswap_update(void)
 	}
 	s->gain[next][0] = g[0];
 	s->gain[next][1] = g[1];
+	for (unsigned int i = 0; i < MAIN_RBSWAP_TONE_N; i++)
+		s->tone[next][i] = t[i];
 	main_rbswap_barrier();
 	s->sel = next;
 	main_rbswap_barrier();
-	s->enable = main_rbswap_on || film || tint;
+	s->enable = main_rbswap_on || film || tint || tone;
 }
 
 /* After the img_exec hook is installed. */
@@ -82,8 +86,8 @@ void main_rbswap_start(void)
 }
 
 /*
- * Logs the input matrix of the last swapped still pass (a copy torn by a new pass waits a tick) and
- * the first CPU1 pass (passed through unchanged).
+ * Logs the input matrix of the last swapped still pass (a copy torn by a new pass waits a tick; live
+ * view's passes are not logged) and the first CPU1 pass (passed through unchanged).
  */
 void main_rbswap_tick(void)
 {
@@ -117,6 +121,10 @@ void main_rbswap_tick(void)
 	}
 	if (seq == st->m_seq)
 		return;
+	if (mode == 0x07 || mode == 0x08) {	/* live view, every frame: stills only */
+		st->m_seq = seq;
+		return;
+	}
 	for (unsigned int i = 0; i < FENYKL_IMG_MAT_N; i++) {
 		m[i] = (uint16_t)s->m[i];
 		out[i] = (uint16_t)s->out[i];
@@ -133,6 +141,12 @@ void main_rbswap_tick(void)
 	}
 	fenykl_log_info(&main_rbswap_log, "  gains R %03x -> %03x  B %03x -> %03x", s->g_in[0],
 			s->g_out[0], s->g_in[1], s->g_out[1]);
+	fenykl_log_info(&main_rbswap_log, "  sharp %d -> %d  contrast %d -> %d",
+			s->t_in[MAIN_RBSWAP_SHARP], s->t_out[MAIN_RBSWAP_SHARP],
+			s->t_in[MAIN_RBSWAP_CONTRAST], s->t_out[MAIN_RBSWAP_CONTRAST]);
+	fenykl_log_info(&main_rbswap_log, "  sat %d -> %d  nf %d -> %d",
+			s->t_in[MAIN_RBSWAP_SATURATION], s->t_out[MAIN_RBSWAP_SATURATION],
+			s->t_in[MAIN_RBSWAP_NF], s->t_out[MAIN_RBSWAP_NF]);
 	st->m_seq = seq;
 }
 
@@ -153,4 +167,5 @@ void main_rbswap_status(void)
 			s->swaps[0], s->swaps[1]);
 	fenykl_log_info(&main_rbswap_log, "  identity %u no_param %u kept %u cpu1 %u", s->identity,
 			s->no_param, s->kept, s->cpu1);
+	fenykl_log_info(&main_rbswap_log, "  toned %u tone kept %u", s->toned, s->t_kept);
 }

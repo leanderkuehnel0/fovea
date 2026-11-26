@@ -110,6 +110,18 @@ static inline bool fenykl_dram_ptr(uint32_t a, uint32_t align)
 				      a - (uint32_t)FENYKL_UNCACHED(FW_DRAM_START) < size);
 }
 
+/* The cached DRAM window's start and the firmware image's start: the firmware's RAM lies between
+   them (for scans over all of it). */
+static inline uint32_t fenykl_dram_start(void)
+{
+	return FW_DRAM_START;
+}
+
+static inline uint32_t fenykl_dram_image_start(void)
+{
+	return FW_IMAGE_START;
+}
+
 /* Target: nonzero if this boot was started by plugging in the USB cable. The runtime then returns
    without calling plugin_main, unless plugin.toml sets run_on_usb = true (README, Startup). */
 int fenykl_usb_attached(void);

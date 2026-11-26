@@ -62,8 +62,12 @@ uint32_t c_malloc(void)
 	return (uint32_t)&sim_heap[sim_heap_used - size];
 }
 
+static unsigned int sim_frees;	/* free calls with a pointer */
+
 uint32_t c_free(void)
 {
+	if (mreg[0])	/* A0: the pointer */
+		sim_frees++;
 	return 0;
 }
 

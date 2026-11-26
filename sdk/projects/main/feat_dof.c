@@ -33,6 +33,7 @@ static struct feat_dof_state feat_dof_st = {
 		.align = MAIN_LAYOUT_ALIGN,
 		.style = MAIN_LAYOUT_STYLE,
 		.ink = FENYKL_HUD_WHITE,
+		.lazy = true,	/* two 16 KiB pool blocks: none while hidden (manual lens, option off) */
 	},
 };
 

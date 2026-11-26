@@ -8,11 +8,26 @@
  * returns [verified], so the restore cannot undo the look. Only ucMode classes 0/1
  * read ashMat; the others use a ROM matrix. Class 0/1 passes with an identity ashMat are skipped:
  * stills follow the WB pass with identity passes, and changing those would apply L twice.
+ * The same passes get the look's picture-mode tone (sharpness, contrast, saturation, noise filter:
+ * IMG_PARAM bytes the pass reads into its setup, fenykl_body.h), restored after the pass like the
+ * matrix and the gains; a field holding a value outside the menu's range is left alone.
  * Runs on the caller's task and stack (MOV, REC_IMAGE, ...).
  */
 #include "main_rbswap.h"
 
 FENYKL_SHARED struct main_rbswap_hook_state main_rbswap_hk;
+
+static const uint8_t main_rbswap_tone_at[MAIN_RBSWAP_TONE_N] = {
+	[MAIN_RBSWAP_SHARP] = FENYKL_IMG_PARAM_SHARP,
+	[MAIN_RBSWAP_CONTRAST] = FENYKL_IMG_PARAM_CONTRAST,
+	[MAIN_RBSWAP_SATURATION] = FENYKL_IMG_PARAM_SATURATION,
+	[MAIN_RBSWAP_NF] = FENYKL_IMG_PARAM_NF,
+};
+
+static bool main_rbswap_tone_ok(int32_t v)
+{
+	return v >= FENYKL_IMG_TONE_MIN && v <= FENYKL_IMG_TONE_MAX;
+}
 
 static bool main_rbswap_identity(const volatile int16_t *m)
 {
@@ -93,6 +108,8 @@ unsigned int main_rbswap_exec(void *ctrl)
 	uint8_t *param;
 	volatile uint16_t *gr, *gb, *gr2;
 	uint16_t g_saved[3] = { 0, 0, 0 }, g_new[3] = { 0, 0, 0 };
+	int8_t t_saved[MAIN_RBSWAP_TONE_N], t_new[MAIN_RBSWAP_TONE_N];
+	unsigned int t_set = 0;		/* bit i: tone field i set */
 	bool tint;
 
 	if (FENYKL_CORE_ID() != 0) {
@@ -148,6 +165,22 @@ unsigned int main_rbswap_exec(void *ctrl)
 		*gr2 = g_new[2];
 	}
 
+	/* the picture-mode tone: fields in the menu's range only, so an unknown use is left alone */
+	for (i = 0; i < MAIN_RBSWAP_TONE_N; i++) {
+		volatile int8_t *f = (volatile int8_t *)(param + main_rbswap_tone_at[i]);
+		int8_t want = s->tone[sel][i], cur = *f;
+
+		t_saved[i] = cur;
+		t_new[i] = cur;
+		if (!main_rbswap_tone_ok(want) || !main_rbswap_tone_ok(cur) || want == cur)
+			continue;
+		t_new[i] = want;
+		*f = want;
+		t_set |= 1u << i;
+	}
+	if (t_set)
+		s->toned++;
+
 	s->swaps[eng2]++;
 	if (!eng2) {
 		s->m_mode = mode;
@@ -159,6 +192,10 @@ unsigned int main_rbswap_exec(void *ctrl)
 		s->g_in[1] = tint ? g_saved[1] : *gb;
 		s->g_out[0] = tint ? g_new[0] : s->g_in[0];
 		s->g_out[1] = tint ? g_new[1] : s->g_in[1];
+		for (i = 0; i < MAIN_RBSWAP_TONE_N; i++) {
+			s->t_in[i] = t_saved[i];
+			s->t_out[i] = t_new[i];
+		}
 		s->m_seq++;
 	}
 
@@ -173,6 +210,17 @@ unsigned int main_rbswap_exec(void *ctrl)
 		} else {
 			s->g_kept++;
 		}
+	}
+
+	for (i = 0; i < MAIN_RBSWAP_TONE_N; i++) {
+		volatile int8_t *f = (volatile int8_t *)(param + main_rbswap_tone_at[i]);
+
+		if (!(t_set & 1u << i))
+			continue;
+		if (*f == t_new[i])
+			*f = t_saved[i];
+		else
+			s->t_kept++;	/* the firmware stored a new value meanwhile: keep it */
 	}
 
 	/* A firmware task may have stored a new matrix meanwhile (LV WB update): keep that one. */

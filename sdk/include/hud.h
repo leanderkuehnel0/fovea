@@ -10,8 +10,9 @@
 #include <stdbool.h>
 #include <fenykl.h>
 
-#define FENYKL_HUD_ELEMS_MAX 8u
-#define FENYKL_HUD_TEXT_MAX 12		/* characters per element, '\n' included */
+#define FENYKL_HUD_ELEMS_MAX 16u
+#define FENYKL_HUD_TEXT_MAX 80		/* characters per element, '\n' included (layout buffer:
+					   12 bytes a character on the caller's stack) */
 #define FENYKL_HUD_MARGIN 2		/* text inset from the top, and from the side it is aligned to */
 #define FENYKL_HUD_LINE_H 36		/* 32 px glyph cell + 2 * margin */
 #define FENYKL_HUD_LV_MARGIN 1		/* FENYKL_HUD_LV: text inset from the side it is aligned to */
@@ -129,6 +130,8 @@ struct fenykl_hud_elem {
 	uint8_t align;		/* enum fenykl_hud_align: where the text sits in the box */
 	uint8_t style;		/* enum fenykl_hud_style */
 	uint8_t ink[3];		/* glyph codes 1..3 (two anti-alias shades, body), FENYKL_HUD_WHITE */
+	bool lazy;		/* bitmaps only while drawn: taken by fenykl_hud_text/draw, given back
+				   after fenykl_hud_hide (large elements shown now and then) */
 	/* private */
 	uint32_t *bmp[2];	/* w * h bytes each, rendered text */
 	volatile uint32_t pub;	/* bits 2.. sequence, bit 1 shown, bit 0 bmp index */
@@ -161,11 +164,11 @@ struct fenykl_hud_stats {
 /* Checks the layer-1 buffers (buf[2] receives what was read) and sets the states in which elements
    are shown (FENYKL_HUD_STATE bits; E-M10 II: FENYKL_HUD_INFO bits). 0 or FENYKL_HUD_E*. */
 int fenykl_hud_init(uint32_t states, struct fenykl_hud_buf buf[2]) FENYKL_CPU0_ONLY("fenykl_hud_init");
-/* After fenykl_hud_init: checks e's rectangle and allocates its bitmaps; e is not shown until
-   fenykl_hud_text. 0 or FENYKL_HUD_E*. */
+/* After fenykl_hud_init: checks e's rectangle and allocates its bitmaps (e->lazy: at the first
+   draw); e is not shown until fenykl_hud_text. 0 or FENYKL_HUD_E*. */
 int fenykl_hud_add(struct fenykl_hud_elem *e) FENYKL_CPU0_ONLY("fenykl_hud_add");
 /* Renders s, publishes it to the hook and paints it into both buffers if visible. 0, or
-   FENYKL_HUD_ENOFONT / EGLYPH (the element is unchanged). */
+   FENYKL_HUD_ENOFONT / EGLYPH / ENOMEM (e->lazy) (the element is unchanged). */
 int fenykl_hud_text(struct fenykl_hud_elem *e, const char *s) FENYKL_CPU0_ONLY("fenykl_hud_text");
 /* Clears e's spare bitmap to e->bg and calls fn(box, e->w, e->h, arg) to draw into it (row-major
    layer-1 indices, FENYKL_HUD_CLEAR transparent); then publishes and paints it as fenykl_hud_text.
@@ -178,7 +181,7 @@ int fenykl_hud_draw(struct fenykl_hud_elem *e,
    image is missing, not fmt 0x03 or larger than max pixels. */
 int fenykl_hud_image(uint16_t id, uint8_t *px, int max, int *w, int *h);
 /* Unpublishes e and, if visible, clears its rectangle to FENYKL_HUD_CLEAR in both buffers, now
-   and at the next two fenykl_hud_tick calls. */
+   and at the next two fenykl_hud_tick calls; the second frees a lazy element's bitmaps. */
 void fenykl_hud_hide(struct fenykl_hud_elem *e) FENYKL_CPU0_ONLY("fenykl_hud_hide");
 /* Call every ~100 ms from the task: repaints after a race with the hook, repeats hide clears. */
 void fenykl_hud_tick(void) FENYKL_CPU0_ONLY("fenykl_hud_tick");

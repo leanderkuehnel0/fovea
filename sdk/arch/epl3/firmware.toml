@@ -311,6 +311,15 @@ returns = "unsigned"
 args = ["d unsigned code"]
 note = "ret [d2,d3,a2],24 at 0x6E70FBEE; all 101 CALLs use [d2,d3,a2],24 with D0 = key code (low 16 bits); returns D0 = 1 pressed / 0 released / 0xFFFF unknown. Lock-free reads of the key state bytes (0x605519BC.., FUN_6e7110e4), prop_get 0x6E630D6B (table lookup) and an empty stub 0x6E711F17 (retf); safe from a CPU0 task, CPU1 not examined. 0x400 \"UsbC\": 0 = cable in (pcsub_is_usb_connected 0x6EE194E8)"
 
+[ui_key_inject_level]
+address = 0x6E70FC36
+saves = ["d2", "d3", "a2", "a3"]
+frame = 0x24
+evidence = "high"
+returns = "unsigned"
+args = ["d unsigned code", "d unsigned level"]
+note = "ret [d2,d3,a2,a3],36 at 0x6E70FD4F (only RET); all 4 CALLs use [d2,d3,a2,a3],36: the debug command 'skey <event> <state>' 0x6E710DD3 (both parsed from the command line), the wrapper 0x6E711B72, 0x6E874329 (mode dial special) and 0x6F301ABC (an event of class 0x0200 -> D1 0, class 0x0201 -> D1 1, D0 the whole event code). D0 = key code: the lookup 0x6E711087 masks it with 0xFFFF (0x100 = shutter half press Trg1, 0x101 = full press Trg2, both in kind 2), except the mode dial 0x02021901 (own branch 0x6E70FC79). D1 = level: 0 sets the key active (pressed), 1 inactive (released); the triggers' active level (byte 5 of their 8-byte map entries at 0x6E9142D4) is 0. Copies the kind's snapshot (kind table 0x6E91461C, 12 bytes: map, snapshot, size), changes the key's bit and pushes the copy into the key ring (0x6E710B9C, irq_lock(3) 0x6E623B1F), then sets the key task's event flag (id at 0x6E691A06, bit 1: 0x6E621033, or 0x6E62105F in interrupt context). Writes no snapshot: the key task diffs the record and posts the key event as for a real key. Returns 0 queued, non-zero for an unknown code or a full ring; a full ring loses every pending record (the push advances the write pointer before its full check, no rollback): inject only while the ring is empty (key_ring_wr == key_ring_rd). CPU0 only (the ring lock is per core). The E-M10 II's ui_key_inject_level, same design"
+
 # Hook targets: a `hook` table makes the function hookable (sdk/README.md, Hooks). Fields:
 #   entry          "call": entered by CALL with the operands above (the only supported kind)
 #   relocate       the stock entry bytes, whole instructions, at least 5 (the jmp); they are checked
@@ -366,6 +375,38 @@ relocate = "fc dd cc 32 12 6f"
 cpu1 = "unproven"
 cpu1_evidence = "static only: callers gpi_flush 0x6EFDB264 (camera: CPU0 only), gpi_set_layer_mask 0x6EFDB8D4, gpi_redisplay/2 0x6EFDB93D/0x6EFDB947 and 0x6EFDBCC5, all in the GUI library; static core map: 5 callers, 0 CPU1 ancestors, CPU0-only [inferred]"
 note = "mov 0x6F1232CC,a1: one absolute-immediate instruction. The only CALL/JMP targets in 0x6EFDB6E3..0x6EFDB6E8 in main-code-01 are the 5 CALLs to the entry, no branch in the objdump listing 0x6EFDB600..0x6EFDB800 lands inside the span, and no word in main-code-01 points into it (cached or uncached alias) (byte scan)"
+
+[img_finish_build]
+address = 0x6E75BEFB
+saves = ["d2", "d3", "a2", "a3"]
+frame = 0x28
+evidence = "medium"
+returns = "unsigned"
+args = ["a void *blk", "a void *ctrl", "d unsigned work", "d unsigned state", "d unsigned finish", "d unsigned state2"]
+note = "ret [d2,d3,a2,a3],40 at 0x6E75C09C (D0 = its last callee's, unread by the callers checked); all 10 CALLs (0x6E75B0AD .. 0x6E75BE46, the img_ctx_build per-ucMode handlers of table 0x6E96AAAC) use [d2,d3,a2,a3],0x28. A0 = the 1948-byte block the handler copies into the pass (0x60569438 for the still handlers; live view 0x60569BD4 + core x 1948), A1 = IMG_CTRL (it reads +0x60), D0 = a work block on the handler's stack, D1 = the gamma state (0x6056C7F0 for stills: RGB gamma table pointers at +0x14/+0x18/+0x1C, packed into block +0x39C), stack 0 = the finish state (0x60571860: +0 rgbgamma, +4 ygamma, sdk/docs/imgparam.md), stack 1 = 0x6056BE98. Builds the block through the per-unit setups 0x6E763C6B..0x6E764020; the selected tone curve pointer ends up at finish +0/+4 and block +0x370 [camera 2026-11-17]"
+
+[img_finish_build.hook]
+entry = "call"
+relocate = "46 14 42 0c 47 10"
+cpu1 = "unproven"
+cpu1_evidence = "static only: its callers are the img_ctx_build handlers, which img_exec runs on CPU0 for every pass the plugin has logged (no CPU1 pass counted, main_rbswap_hook.c)"
+note = "mov d1,(20,sp); mov d0,(12,sp); mov a1,(16,sp): three SP-relative stores into the callee frame. The only CALL/JMP targets in 0x6E75BEFB..0x6E75BF00 in main-code-01 are the 10 CALLs to the entry, and no firmware block stores a pointer to 0x6E75BEFB..0x6E75BF00 (cached or uncached alias)"
+
+[exif_serialize]
+address = 0x6E8DBAF2
+saves = ["d2", "d3", "a2", "a3"]
+frame = 0x24
+evidence = "medium"
+returns = "void"
+args = ["a void *rec", "a void *out"]
+note = "ret [d2,d3,a2,a3],36 at 0x6E8DBFC8 (its only RET; D0 unread by both callers); both CALLs, 0x6E8E8D63 (still recording, out = the APP1 buffer + 12 after \"Exif\\0\\0\") and 0x6E8EE16A, use [d2,d3,a2,a3],0x24. Writes a still's TIFF structure from its EXIF record (EXIFPARAM, 0x3F28 bytes, debug print 0x6E7B9C02): \"II\", 42 (or \"RO\" for an ORF, rec +0x3A08 = 2), the IFDs through 0x6E8DBFCB from the tag lists 0x6E9FD390.. (records {u16 tag, u16 type, u32 size, u32 offset} at 0x6E9FBF8C), whose values over 4 bytes sit in the record at their offset; at its end it copies rec +0..+0x9BC and the maker note part from +0x9C0 into the output (0x6E8DBF8A..0x6E8DBFC1), so the record's values when it is called are the file's (sdk/docs/exif.md)"
+
+[exif_serialize.hook]
+entry = "call"
+relocate = "43 0c 2c 49 49"
+cpu1 = "unproven"
+cpu1_evidence = "static only: called by the still recording module (0x6E8E8D63, 0x6E8EE16A), CPU0 tasks as far as logged"
+note = "mov a0,(12,sp); mov 18761,d0: an SP-relative store into the callee frame and an immediate load. The only CALL/JMP targets in 0x6E8DBAF2..0x6E8DBAF6 in main-code-01 are the 2 CALLs to the entry, and no firmware block stores a pointer to 0x6E8DBAF2..0x6E8DBAF6 (cached or uncached alias)"
 
 [mov_yc_resize_pass]
 address = 0x6E8A41B0
@@ -446,6 +487,61 @@ relocate = "43 18 f8 92 31"
 cpu1 = "cpu0-only"
 cpu1_evidence = "static core map: cpu0, task 000f FACE_FD via face_fd_live_loop 0x6E8CD6C9 (its only caller, CALL 0x6E8CD98D)"
 note = "STACK: TSK_FACE_FD has a 0x400-byte stack (task record 0x6E68C228) and the stock path through this function peaks at ~740 bytes below the task entry (live loop 100 + this frame 100 + face_normalize 136 + 404 below it); a wrap adds the unused CALL frame (100) plus stub and handler (~140), leaving no margin for interrupts, so plugins hook fd_hw_shutdown instead. mov a0,(24,sp); movbu d0,(49,sp): SP-relative stores into the CALL frame only. Byte scan of main-code-01 for every PC-relative branch/call form (bcc/jmp/call d8/d16/d32, bvc..bns, calls d16/d32) at any offset: no target in 0x6E8CDF70..0x6E8CDF74 (one false hit at 0x6E8CDF6A is an operand byte of the CALL at 0x6E8CDF67), only CALL 0x6E8CD98D targets the entry; no word holds 0x6E8CDF6F..0x6E8CDF74 or 0xAE8CDF6F..0xAE8CDF74"
+
+# The image stabilizer link (sdk/docs/ibis.md): bc_scpu's two chunk starters, the only code in the
+# BC driver that starts a transfer on SIO channel 4 (the full-duplex link to the IS MCU, 100 kbit/s).
+# bc_sio_xfer 0x6E73B1E8 (A0 = {u8 dir (1 TX, else RX), +4 data, +8 len, +12 done cb, +16 arg})
+# copies +4/+8 into bc_sio_ptr/bc_sio_left and calls one of them; the completion handlers
+# 0x6E73B307 (TX) and 0x6E73B342 (RX), run as deferred calls (software interrupt 0x9A1000F4), call
+# them again for the next chunk. A frame is one transfer of at most 16 bytes.
+
+[bc_command]
+address = 0x6E73A8F5
+saves = []
+frame = 0x4
+evidence = "medium"
+returns = "unsigned"
+args = ["a void *req"]
+note = "ret [],4 at 0x6E73A90F (only RET); all 39 CALLs (0x6E736975 .. 0x6E73E530: bc_adj, the bc console, bc_main, bc_param, bc_stab, bc_stage, bc_ts_data) use [],4. Sends one command to the IS MCU and waits for it: stores the waker 0x6E73E66F at req +0, submits (0x6E73A7C8) and, if that returned 0, waits forever on the one global event flag *(u16 *)0x6E69195A (0x6E73E6A4; the waker stores the status at 0x6055FBA0), so two callers at once wake each other: call it only while no other BC command is in flight. Returns the submit error (0x8226 unknown command, 0x8201 ..) or the completion status, 0 = done. req: +8 u8 cmd (0xFF = raw frame described from +12, the console's `bc com`), +9 u8 the MCU's status from the done message (type-3 commands), +12.. the arguments the command's builder reads (descriptor table 0x6E9399D0, 0x40..0x45 at 0x6E939BA4, 12 bytes per cmd: u16 type 1 send / 2 send and read the reply / 3 send and wait for the done message, builder, done handler): 0x23 and 0x24 take u16 count at +12, u8 *tags at +16, u16 *values at +20 (written by 0x24's done handler); 0x01 u16 steps at +12, u8 axis at +14, u8 dir at +15; 0x1C u8 on/off at +12 (type 1); 0x05 nothing. Task context only (it blocks)"
+
+[bc_command.hook]
+entry = "call"
+relocate = "fc cc 6f e6 73 6e"
+cpu1 = "unproven"
+cpu1_evidence = "static only: its 39 CALLs (0x6E736975 .. 0x6E73E530) are in bc_adj, the bc console, bc_main, bc_param, bc_stab, bc_stage and bc_ts_data, run from CPU0 tasks; no CPU1 path found"
+note = "mov 0x6E73E66F,d0 (fc cc imm32): one immediate load, no control flow, no PC operand, no instruction boundary inside the 5 patched bytes. Byte scan of main-code-01 for every PC-relative call and jmp form (cd, dd, cc, dc) at any offset: none lands on 0x6E73A8F6..0x6E73A8FA; the disassembly of 0x6E736000..0x6E73F200 has no branch into it; no word holds 0x6E73A8F5..0x6E73A8FA or 0xAE73A8F5..0xAE73A8FA. Task context only (bc_command blocks): a hook may call the original again from the same task, which is how iswatch's burst capture adds its setprm before the camera's re-centre (sdk/docs/ibis.md 7.12)"
+
+[bc_sio_tx]
+address = 0x6E73B20F
+saves = ["d2", "d3", "a2", "a3"]
+frame = 0x14
+evidence = "medium"
+returns = "unsigned"
+args = ["a void *xfer"]
+note = "ret [d2,d3,a2,a3],20 at 0x6E73B29C (only RET); both CALLs use [d2,d3,a2,a3],0x14: `cd 0f 00 f0 14` at 0x6E73B200 (bc_sio_xfer, first chunk) and `cd ec fe f0 14` at 0x6E73B323 (TX done, next chunk), A0 = the transfer. Sends min(16, bc_sio_left) bytes from bc_sio_ptr (SIO descriptor 0x6055F8D4: ch 4, +4 data, +8 a dummy RX sink 0x6055FD14), advances both, prints the bytes when the BC debug flag (u32 0x603495EC) is set, starts the SIO driver 0x6E640978 and returns its D0 (passed up unread by the callers checked). D0/D1 are written before any read"
+
+[bc_sio_tx.hook]
+entry = "call"
+relocate = "fc a4 10 f9 55 60"
+cpu1 = "unproven"
+cpu1_evidence = "static only: callers bc_sio_xfer (from the bc_ssc_low states 0x6E73BBF3/0x6E73BD6F/0x6E73BDF1 and the console siotx/siorx 0x6E738100) and the TX-done handler, run from CPU0 tasks and the deferred-call software interrupt; no CPU1 path found"
+note = "mov (0x6055F910),d0: one absolute load, no control flow, no PC operand, no instruction boundary inside the 5 patched bytes. Byte scan of main-code-01 for every PC-relative branch/call form at any offset: only the 2 CALLs above target 0x6E73B20F..0x6E73B214, none lands inside; no word holds 0x6E73B20F..0x6E73B214 or 0xAE73B20F..0xAE73B214"
+
+[bc_sio_rx]
+address = 0x6E73B29F
+saves = []
+frame = 0x4
+evidence = "medium"
+returns = "unsigned"
+args = ["a void *xfer"]
+note = "ret [],4 at 0x6E73B2ED (only RET); both CALLs use [],4: `cd 98 00 00 04` at 0x6E73B207 (bc_sio_xfer, first chunk) and `cd f8 fe 00 04` at 0x6E73B3A7 (RX done, next chunk), A0 = the transfer. Receives min(16, bc_sio_left) bytes into bc_sio_ptr (SIO descriptor 0x6055F8F0: ch 4, +8 data, +4 a dummy TX source), advances both and starts the SIO driver 0x6E640978; the bytes are there once the RX-done handler runs (it prints them under the debug flag and hands them to bc_ssc_low, whose state 8 0x6E73BDF1 copies them out of 0x6055FA08). D0/D1 are written before any read"
+
+[bc_sio_rx.hook]
+entry = "call"
+relocate = "fc a4 10 f9 55 60"
+cpu1 = "unproven"
+cpu1_evidence = "static only: as bc_sio_tx (callers bc_sio_xfer and the RX-done handler); no CPU1 path found"
+note = "mov (0x6055F910),d0: one absolute load, no control flow, no PC operand, no instruction boundary inside the 5 patched bytes. Byte scan of main-code-01 for every PC-relative branch/call form at any offset: only the 2 CALLs above target 0x6E73B29F..0x6E73B2A4, none lands inside; no word holds 0x6E73B29F..0x6E73B2A4 or 0xAE73B29F..0xAE73B2A4"
 
 [gpi_get_glyph]
 address = 0x6EFDC0B2
@@ -697,6 +793,20 @@ address = 0x6059C978
 type = "u16"
 evidence = "high"
 note = "fat_mounted[0] (u16 per drive, [0] = drive C, the SD card): 1 once the camera has (re)mounted the card. The boot loader (loader/loader.S) polls it too. 1 does not mean the camera re-read the card after a PC changed it over USB"
+
+# --- firmware heap ---
+
+[data.mem16k_used]
+address = 0x60348B9C
+type = "u32"
+evidence = "medium"
+note = "blocks in use in the firmware's 16 KiB malloc pool: api_memory_alloc 0x6E8639AE sends sizes 2045..16380 to the pool get 0x6E70C7C9 (+1 here), whose free 0x6E70CAAE does -1. 40 blocks of 0x4040 bytes at 0x60139580, free bitmap 0x605426F8; a full pool prints a dump and malloc returns NULL. HUD bitmaps and plugin task stacks over 2 KiB come from it"
+
+[data.mem16k_peak]
+address = 0x60348BB8
+type = "u32"
+evidence = "medium"
+note = "high-water mark of mem16k_used since boot, kept by the same pool get"
 
 # --- GUI state machine and menus ---
 
@@ -974,6 +1084,36 @@ type = "u8, u8 at +2"
 evidence = "high"
 note = "per-core Y LUT dirty bytes of paths A (+0) and B (+2): img_hw_start loads a path's Y LUT only while its byte is set"
 
+[data.img_rgb_dirty]
+address = 0x60573400
+type = "u8, u8 at +2"
+evidence = "high"
+note = "per-core RGB gamma dirty bytes of paths A (+0) and B (+2): img_hw_start's 0x6E74C767 copies the pass's packed RGB table (block +0x39C) to 0x9C005C00 only while path A's byte is set and clears it; img_finish_build sets it when its setup 0x6E763D43 rebuilt the table (0x6E75C01D) [camera 2026-11-18: a table written into the block with this byte set changed the still, sdk/docs/imgparam.md]"
+
+[data.img_ycurves]
+address = 0x6E9498EC
+type = "bound"
+evidence = "high"
+note = "the camera's brightness curves (256 x u16, 0..0x3FF, 0x200 apart; the selector 0x6E766467 adds an index to the set base 0x6E9498EC, 0x6E949AEC or 0x6E949CEC): start; a still block's +0x370 points into [img_ycurves, img_ycurves_end) [camera 2026-11-17]"
+
+[data.img_ycurves_end]
+address = 0x6E94CEEC
+type = "bound"
+evidence = "high"
+note = "end of the brightness curves (table #24 of the set at 0x6E949CEC)"
+
+[data.img_rgb_curves]
+address = 0x6E9407B8
+type = "bound"
+evidence = "high"
+note = "the camera's 72 RGB gamma curves (256 x u16, 0..0x3FF, 0x200 apart), chosen by 0x6E763520 into the gamma state's +0x14/+0x18/+0x1C (R, G, B [camera 2026-11-18]): start"
+
+[data.img_rgb_curves_end]
+address = 0x6E9497B8
+type = "bound"
+evidence = "high"
+note = "end of the RGB gamma curves (0x6E9497B8 is not one: not rising)"
+
 [data.camtop_state]
 address = 0x605AED51
 type = "u8"
@@ -1064,7 +1204,25 @@ note = "RECFILE used flags, one per 0x1E3C0-byte block"
 address = 0x605519A4
 type = "u8"
 evidence = "high"
-note = "trigger snapshot: bit 0 clear = half or full press (0x03 released, 0x02 half, seen on the camera)"
+note = "trigger snapshot (kind 2 of the key kind table 0x6E91461C), 0 bit = pressed: bit 0 Trg1 (half), bit 1 Trg2 (full); 0x03 released, 0x02 half, 0x00 full [camera]. Written by the key task from popped key-ring records; ui_key_inject_level copies it, so an injected level shows here [static]"
+
+[data.trg_shadow]
+address = 0x605519A5
+type = "u8"
+evidence = "high"
+note = "the trigger producer's copy of the real shutter inputs (bits as trg_snapshot): set from the GPIO at the key init (0x6E711BCA), then per debounced edge (0x6E711D01), which pushes it as the kind-2 key-ring record. It does not follow an injected level; trg_snapshot != trg_shadow while one is held [static]"
+
+[data.key_ring_wr]
+address = 0x60551674
+type = "u32 -> key ring record"
+evidence = "high"
+note = "key ring write pointer: ring 0x60551638..0x6055166D, 10 records of 6 bytes (data, size, kind). The push 0x6E710B9C advances it under irq_lock(3) before its full check (write == read) and has no rollback, so a push into a full ring loses every pending record. The ring is empty when it equals key_ring_rd [static]"
+
+[data.key_ring_rd]
+address = 0x60551678
+type = "u32 -> key ring record"
+evidence = "high"
+note = "key ring read pointer, advanced by the pop 0x6E710C15 under irq_lock(3) [static]"
 
 [data.take_focus_ptr]
 address = 0x60575E50
@@ -1149,3 +1307,29 @@ address = 0x6055F4BA
 type = "u8"
 evidence = "high"
 note = "1 s power source check on (0 in standby)"
+
+# --- image stabilizer link (bc_scpu, sdk/docs/ibis.md) ---
+
+[data.bc_sio_ptr]
+address = 0x6055F90C
+type = "u32 -> u8"
+evidence = "high"
+note = "bc_scpu: data of the next chunk (TX source or RX destination); bc_sio_xfer 0x6E73B1E8 sets it from the transfer's +4, bc_sio_tx / bc_sio_rx advance it by each chunk"
+
+[data.bc_sio_left]
+address = 0x6055F910
+type = "u32"
+evidence = "high"
+note = "bc_scpu: bytes left in the transfer; bc_sio_xfer sets it from the transfer's +8, a chunk moves min(16, it) and subtracts that"
+
+[data.bc_ssc_active]
+address = 0x6055F9E0
+type = "u32 -> request"
+evidence = "medium"
+note = "bc_ssc_low: the request being sent or received, 0 = idle (set 0x6E73BAA7; at the end 0x6E73C071 takes the next queued one from 0x6055FA5C or stores 0 and state 1)"
+
+[data.bc_ssc_wait]
+address = 0x6055F93C
+type = "{u32 req, u16} [2]"
+evidence = "medium"
+note = "bc_ssc: the two type-3 commands sent and waiting for their done message (added 0x6E73B8EF, 0x8225 when both are taken; a message removes the slot whose req +2 equals its type, 0x6E73B913). Both 0 and bc_ssc_active 0: no BC command in flight"

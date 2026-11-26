@@ -9,6 +9,7 @@
  */
 #include "main.h"
 #include "main_film.h"
+#include "main_panel.h"
 
 #define FEAT_FILM_TOAST_TICKS (2000u / (MAIN_SLOW * MAIN_TICK_MS))
 #define FEAT_FILM_NONE 0xFFu
@@ -43,6 +44,7 @@ static struct feat_film_state feat_film_st = {
 		.align = FENYKL_HUD_CENTER,
 		.style = MAIN_LAYOUT_STYLE,
 		.ink = FENYKL_HUD_WHITE,
+		.lazy = true,	/* two 16 KiB pool blocks for a 2 s toast: only while shown */
 	},
 	.tag_shown = FEAT_FILM_NONE,
 };
@@ -120,7 +122,13 @@ static void feat_film_tick(void)
 	uint32_t seq = main_film_seq();
 	char text[FEAT_FILM_TOAST_MAX];
 
-	if (st->toast_added && seq != st->seq) {
+	if (main_panel_is_open()) {
+		/* the panel shows the change: no toast over it */
+		if (st->toast_left) {
+			fenykl_hud_hide(&st->toast);
+			st->toast_left = 0;
+		}
+	} else if (st->toast_added && seq != st->seq) {
 		feat_film_toast_text(text, id, main_film_warmth());
 		if (fenykl_hud_text(&st->toast, text) == 0) {
 			st->toast_left = FEAT_FILM_TOAST_TICKS;

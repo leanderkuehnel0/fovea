@@ -583,6 +583,8 @@ static void hud_draw_shown(struct fenykl_hud_elem *e)
 	unsigned int b = hud_shown_buffer();
 	const uint32_t *bmp = e->bmp[p & HUD_PUB_INDEX];
 
+	if (!bmp)	/* a lazy element freed under a long-preempted hook */
+		return;
 	if (e->written[b] == p && !hud_box_intact(e, hud.canvas[b], bmp))
 		hud.st.erased++;
 	hud_copy_box(e, hud.canvas[b], bmp);
@@ -642,10 +644,40 @@ static void hud_show(struct fenykl_hud_elem *e, uint32_t idx)
 	hud_paint(e);
 }
 
+static void hud_free(struct fenykl_hud_elem *e)
+{
+	uint32_t *b0 = e->bmp[0], *b1 = e->bmp[1];
+
+	e->bmp[0] = NULL;
+	e->bmp[1] = NULL;
+	if (b0)
+		fw_free(b0);
+	if (b1)
+		fw_free(b1);
+}
+
+/* Both bitmaps, or FENYKL_HUD_ENOMEM with none. Big ones come from the firmware's 16 KiB pool,
+   40 blocks for the whole camera (arch/epl3/firmware.toml, mem16k_used). */
+static int hud_alloc(struct fenykl_hud_elem *e)
+{
+	if (e->bmp[0])
+		return 0;
+	e->bmp[0] = fw_malloc((unsigned int)(e->w * e->h));
+	e->bmp[1] = fw_malloc((unsigned int)(e->w * e->h));
+	if (e->bmp[0] && e->bmp[1])
+		return 0;
+	hud_free(e);
+	return FENYKL_HUD_ENOMEM;
+}
+
 int fenykl_hud_text(struct fenykl_hud_elem *e, const char *s)
 {
 	uint32_t idx = (e->pub & HUD_PUB_INDEX) ^ 1u;
-	int r = hud_render(e, e->bmp[idx], s);
+	int r = hud_alloc(e);
+
+	if (r)
+		return r;
+	r = hud_render(e, e->bmp[idx], s);
 
 	if (r == FENYKL_HUD_ENOFONT)
 		hud.st.nofont++;
@@ -661,10 +693,14 @@ int fenykl_hud_draw(struct fenykl_hud_elem *e,
 		    int (*fn)(uint8_t *box, int w, int h, void *arg), void *arg)
 {
 	uint32_t idx = (e->pub & HUD_PUB_INDEX) ^ 1u;
+	int r = hud_alloc(e);
+
+	if (r)
+		return r;
 	uint8_t *box = (uint8_t *)e->bmp[idx];
 
 	memset(box, e->bg, (size_t)e->w * e->h);
-	int r = fn(box, e->w, e->h, arg);
+	r = fn(box, e->w, e->h, arg);
 
 	if (r)
 		return r;
@@ -691,6 +727,9 @@ void fenykl_hud_tick(void)
 		} else if (e->clears) {
 			e->clears--;
 			hud_paint(e);
+			/* hidden for two ticks: no hook copies from the bitmaps any more */
+			if (!e->clears && e->lazy && !(e->pub & HUD_PUB_SHOWN))
+				hud_free(e);
 		}
 	}
 }
@@ -751,15 +790,10 @@ int fenykl_hud_add(struct fenykl_hud_elem *e)
 		return FENYKL_HUD_EINIT;
 	if (hud.count == FENYKL_HUD_ELEMS_MAX)
 		return FENYKL_HUD_EFULL;
-	e->bmp[0] = fw_malloc((unsigned int)(e->w * e->h));
-	e->bmp[1] = fw_malloc((unsigned int)(e->w * e->h));
-	if (!e->bmp[0] || !e->bmp[1]) {
-		if (e->bmp[0])
-			fw_free(e->bmp[0]);
-		if (e->bmp[1])
-			fw_free(e->bmp[1]);
+	e->bmp[0] = NULL;
+	e->bmp[1] = NULL;
+	if (!e->lazy && hud_alloc(e))
 		return FENYKL_HUD_ENOMEM;
-	}
 	e->pub = 0;
 	e->written[0] = HUD_NOT_WRITTEN;
 	e->written[1] = HUD_NOT_WRITTEN;
