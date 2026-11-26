@@ -65,25 +65,8 @@ firmware functions placed at their real firmware addresses. Every C test program
   BOOL/ENUM/INT editing with the value text, the "not saved" header with the real cfg library
   saving to a mock card, and the borrowed lang ids on a fake language table, given back on every
   way out of the page.
-- birddetect6_hook: birddetect6's fd_hw_shutdown hook (sdk/projects/birddetect6/hook.c) on the
-  function's real entry bytes: install, live cycles and a still call through the original, remove.
-- iswatch_cap: the IS link watch's capture ring (sdk/projects/iswatch/iswatch_cap.c): TX bytes
-  copied at the chunk's start, RX bytes when it is closed, an open RX closed by the next chunk, a
-  full ring counting its losses, chunks without readable data, the counters past many ring lengths.
-- iswatch_plan: the stage plans (sdk/projects/iswatch/iswatch_plan.c): the step experiment's and the
-  4-shot capture's moves for given centres, the stock centres back at the end, the end-of-shot
-  frame and command tests.
 - cpu1: the API contract of the CPU1 worker runtime (sdk/arch/epl3/cpu1.c): start, stop and
   its timeout, restart, refusals; against a fake TCB and mocks of OlyTaskStart/Stop/Sleep.
-- gbemu_cpu, gbemu_sys, gbemu_ppu: the Game Boy emulator core of sdk/projects/gbemu (no firmware
-  calls) on test programs written in the test sources: every CPU instruction's result and flags
-  against a reference, timer, interrupts, joypad, banking, PPU timing; rendered frames against a
-  per-pixel reference; the frame scaler.
-- gbemu_shell, gbemu_shell_big: the emulator plugin itself (sdk/projects/gbemu/gbemu.c) with the
-  real key, event and log libraries against a card that looks names up as the firmware does (the
-  last three characters of a dotted name are its extension): the image read into the pool or the
-  lent buffer, Fn start and pause, keys held together, frames in the shown layer-1 buffer, GUI
-  flips, frame skipping, the menu, the erase.
 - usb: a boot started by the USB cable skips plugin_main unless plugin.toml sets run_on_usb.
 - hooks: the hook generator and runtime, plus a synthetic stack-argument hook target.
 - hooks_em10ii: the E-M10 II hook runtime (sdk/arch/em10ii/hooks.c) on the real appevent_post and
@@ -393,42 +376,6 @@ PROGRAMS = {
         ],
         "mocked": UI_MOCKED,
     },
-    "birddetect6_hook": {
-        "sources": [
-            SIM / "birddetect6" / "test_hook.c",
-            PROJECTS / "birddetect6" / "hook.c",
-            PROJECTS / "birddetect6" / "inject.c",
-            SIM / "hooks" / "sim_start.S",
-            SIM / "birddetect6" / "fw_hook.S",
-            SIM / "hooks" / "support.S",
-        ],
-        # The raw candidate list and the live cycle counter.
-        "memory": [
-            DRAM_ALIAS,
-            region("0x60608000,0x2000"),
-            region("0x6034c000,0x1000"),
-            TIMER,
-            POWERON,
-        ],
-        "mocked": ["fd_hw_shutdown", *SUPPORT],
-        "hooks": ["fd_hw_shutdown"],
-    },
-    "iswatch_cap": {
-        "sources": [
-            SIM / "iswatch" / "test_iswatch_cap.c",
-            PROJECTS / "iswatch" / "iswatch_cap.c",
-            SIM / "hooks" / "sim_start.S",
-        ],
-        "memory": [DRAM, POWERON],
-    },
-    "iswatch_plan": {
-        "sources": [
-            SIM / "iswatch" / "test_iswatch_plan.c",
-            PROJECTS / "iswatch" / "iswatch_plan.c",
-            SIM / "hooks" / "sim_start.S",
-        ],
-        "memory": [DRAM, POWERON],
-    },
     "cpu1": {
         "sources": [
             SIM / "cpu1" / "test_cpu1.c",
@@ -447,71 +394,6 @@ PROGRAMS = {
         "ldflags": [f"-Wl,--section-start=.fw.tcbtab=0x{TCB_TABLE:x}"],
     },
 }
-
-GBEMU = PROJECTS / "gbemu"
-for _name, _extra in (("cpu", []), ("sys", []), ("ppu", [GBEMU / "gb_blit.c"])):
-    PROGRAMS[f"gbemu_{_name}"] = {
-        "sources": [
-            SIM / "gbemu" / f"test_{_name}.c",
-            GBEMU / "gb_cpu.c",
-            GBEMU / "gb_mem.c",
-            GBEMU / "gb_ppu.c",
-            *_extra,
-            SIM / "hooks" / "sim_start.S",
-        ],
-        "memory": [DRAM, POWERON],
-    }
-# The plugin shell with the real key, event and log libraries: the mocks of the log, cfg and key
-# tests plus shell_fw.S. Memory: the payload with its uncached alias, the timer, the boot cause, the
-# log library's console words, fat_mounted, the GUI state, the display shadows and draw index, the
-# layer records, the layer bpp, the two layer-1 buffers, the RECFILE block table and a lent buffer
-# with its cached alias. _sim_mode picks the scenario (test_shell.c).
-GBEMU_SHELL = {
-    "sources": [
-        SIM / "gbemu" / "test_shell.c",
-        GBEMU / "gb_cpu.c",
-        GBEMU / "gb_mem.c",
-        GBEMU / "gb_ppu.c",
-        GBEMU / "gb_blit.c",
-        SIM / "log" / "fw.S",
-        SIM / "cfg" / "fw.S",
-        SIM / "key" / "appevent.S",
-        SIM / "gbemu" / "shell_fw.S",
-        SIM / "hooks" / "sim_start.S",
-    ],
-    "memory": [
-        DRAM_ALIAS,
-        TIMER,
-        POWERON,
-        GUI_SM,
-        region("0x60440000,0x10000"),
-        region("0x8ff00000,0x100"),
-        region("0xa07c0000,0x8000"),
-        region("0x6059c000,0x1000"),
-        region("0x6034c000,0x2000"),
-        region("0x6066e000,0x1000"),
-        region("0x6f123000,0x1000"),
-        region("0xa0800000,0x200000"),
-        region("0x60575000,0x1000"),
-        ("--memory-alias", "0x6a000000,0x200000,0xaa000000"),
-    ],
-    "mocked": [
-        *UI_MOCKED[:-1],
-        "appevent_post",
-        "cache_invalidate",
-        "cache_enable",
-        "cache_busy",
-        "OlyTaskCreate",
-        "recfile_alloc",
-        "recfile_free",
-    ],
-}
-for _mode, _name in enumerate(("gbemu_shell", "gbemu_shell_big")):
-    PROGRAMS[_name] = {
-        **GBEMU_SHELL,
-        "ldflags": [f"-Wl,--defsym=_sim_mode=0x{0x100 + _mode:x}"],
-    }
-
 
 @pytest.mark.parametrize("name", list(PROGRAMS))
 def test_program_in_the_simulator(name, tmp_path):

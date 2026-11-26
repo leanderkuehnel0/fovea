@@ -488,7 +488,7 @@ cpu1 = "cpu0-only"
 cpu1_evidence = "static core map: cpu0, task 000f FACE_FD via face_fd_live_loop 0x6E8CD6C9 (its only caller, CALL 0x6E8CD98D)"
 note = "STACK: TSK_FACE_FD has a 0x400-byte stack (task record 0x6E68C228) and the stock path through this function peaks at ~740 bytes below the task entry (live loop 100 + this frame 100 + face_normalize 136 + 404 below it); a wrap adds the unused CALL frame (100) plus stub and handler (~140), leaving no margin for interrupts, so plugins hook fd_hw_shutdown instead. mov a0,(24,sp); movbu d0,(49,sp): SP-relative stores into the CALL frame only. Byte scan of main-code-01 for every PC-relative branch/call form (bcc/jmp/call d8/d16/d32, bvc..bns, calls d16/d32) at any offset: no target in 0x6E8CDF70..0x6E8CDF74 (one false hit at 0x6E8CDF6A is an operand byte of the CALL at 0x6E8CDF67), only CALL 0x6E8CD98D targets the entry; no word holds 0x6E8CDF6F..0x6E8CDF74 or 0xAE8CDF6F..0xAE8CDF74"
 
-# The image stabilizer link (sdk/docs/ibis.md): bc_scpu's two chunk starters, the only code in the
+# The image stabilizer link: bc_scpu's two chunk starters, the only code in the
 # BC driver that starts a transfer on SIO channel 4 (the full-duplex link to the IS MCU, 100 kbit/s).
 # bc_sio_xfer 0x6E73B1E8 (A0 = {u8 dir (1 TX, else RX), +4 data, +8 len, +12 done cb, +16 arg})
 # copies +4/+8 into bc_sio_ptr/bc_sio_left and calls one of them; the completion handlers
@@ -509,7 +509,7 @@ entry = "call"
 relocate = "fc cc 6f e6 73 6e"
 cpu1 = "unproven"
 cpu1_evidence = "static only: its 39 CALLs (0x6E736975 .. 0x6E73E530) are in bc_adj, the bc console, bc_main, bc_param, bc_stab, bc_stage and bc_ts_data, run from CPU0 tasks; no CPU1 path found"
-note = "mov 0x6E73E66F,d0 (fc cc imm32): one immediate load, no control flow, no PC operand, no instruction boundary inside the 5 patched bytes. Byte scan of main-code-01 for every PC-relative call and jmp form (cd, dd, cc, dc) at any offset: none lands on 0x6E73A8F6..0x6E73A8FA; the disassembly of 0x6E736000..0x6E73F200 has no branch into it; no word holds 0x6E73A8F5..0x6E73A8FA or 0xAE73A8F5..0xAE73A8FA. Task context only (bc_command blocks): a hook may call the original again from the same task, which is how iswatch's burst capture adds its setprm before the camera's re-centre (sdk/docs/ibis.md 7.12)"
+note = "mov 0x6E73E66F,d0 (fc cc imm32): one immediate load, no control flow, no PC operand, no instruction boundary inside the 5 patched bytes. Byte scan of main-code-01 for every PC-relative call and jmp form (cd, dd, cc, dc) at any offset: none lands on 0x6E73A8F6..0x6E73A8FA; the disassembly of 0x6E736000..0x6E73F200 has no branch into it; no word holds 0x6E73A8F5..0x6E73A8FA or 0xAE73A8F5..0xAE73A8FA. Task context only (bc_command blocks): a hook may call the original again from the same task (seen on the camera: an extra setprm sent before the camera's re-centre)"
 
 [bc_sio_tx]
 address = 0x6E73B20F
@@ -1308,7 +1308,7 @@ type = "u8"
 evidence = "high"
 note = "1 s power source check on (0 in standby)"
 
-# --- image stabilizer link (bc_scpu, sdk/docs/ibis.md) ---
+# --- image stabilizer link (bc_scpu) ---
 
 [data.bc_sio_ptr]
 address = 0x6055F90C

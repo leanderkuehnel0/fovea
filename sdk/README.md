@@ -10,18 +10,18 @@ E-M10 Mark II v1.4, three MN10300 cores) has the runtime, `string`, `log`, `cfg`
 (`lib/ui.c` + `lib/ui_em10ii.c`), the HUD library (`lib/hud.c` + `lib/hud_em10ii.c`), the body API's
 `batt` group, slots (data pointer words, `lib/slots.c`) and code hooks
 (`arch/em10ii/hooks.c`); `main` builds for it with logging, configuration, the settings page and the
-HUD's battery percentage (runs on the camera; no Fn override) and `hello` on the log library.
+HUD's battery percentage (runs on the camera; no Fn override).
 
 ## Status
 
 | what | state |
 |---|---|
-| loader firmware (`epl3/fovea-loader`, FNL2 header with model check, sha256 `c1f2bd95…ca18`) | **works on the camera**: stock behaviour without `FOVEA.BIN`; `hello` and `main` run |
+| loader firmware (`epl3/fovea-loader`, FNL2 header with model check, sha256 `c1f2bd95…ca18`) | **works on the camera**: stock behaviour without `FOVEA.BIN`; `main` runs |
 | broken images ignored by the loader | simulator only (`tests/test_fovea_loader.py`) |
 | RAM holes the loader and plugins use | clean in two short camera runs; no long run |
 | callbacks (`FOVEA_CALLBACK`) | **works on the camera** through `lib/afc.c` (`projects/main`) |
 | slots (`FOVEA_SLOT_REPLACE`) | E-PL3: simulator only (`tests/test_sim.py`); E-M10 II: through the settings page below |
-| CPU1 worker (`fovea_cpu1_*`, `cpu1_sources`) | **works on the camera**: clean start/stop in the bird detector (`projects/birddetect6`) |
+| CPU1 worker (`fovea_cpu1_*`, `cpu1_sources`) | **works on the camera**: clean start/stop, first shown by a bird detector plugin that is no longer in this repository; `projects/main` runs its grain on it |
 | other thunks (`fw_OlyTaskCreate` from C, `fw_malloc`/`fw_free`, `fw_dcache_purge_all_irqsafe`, `fw_dbg_puts*`) | used on the camera by the libraries and plugins; `fw_dbg_puts*` output is invisible without the internal UART |
 | logging library (`lib/log*.c`) | **works on the camera**: init, `"a"` append, overflow counters, CPU1 ring, hook and console tee, flushes into standby. Not run: wake from standby, the 4 MiB cap. `fw_malloc` refuses more than 0x3FFC bytes |
 | configuration, HUD and settings page libraries (`lib/cfg.c`, `lib/hud.c`, `lib/ui.c` + `lib/ui_epl3.c`) | simulator (`tests/`); **on the camera** (E-PL3) through `projects/main` |
@@ -33,15 +33,14 @@ HUD's battery percentage (runs on the camera; no Fn override) and `hello` on the
 | E-M10 II HUD (`lib/hud.c` + `lib/hud_em10ii.c`: INFO-screen property, LCD/EVF region, palette pick below 0x80, camera font and live-view images) | simulator (`tests/test_hud_sim.py`: text with the E-M10 II font and images, the visibility predicate, output device, palette pick); camera (a probe, 2026-10: drawing on LCD and EVF, INFO values, index 0x00 transparent in the EVF); `projects/main`'s battery percentage (2026-10-23: on the basic and histogram INFO screens, hidden in MENU, the Super Control Panel and playback) |
 | E-M10 II own contrast client (`lib/afc.c` with `arch/em10ii/fovea_body.h`) and `projects/main`'s focus meter | **works on the camera** (2026-10-26): the read-only meter in S-AF and C-AF; in MF 4 attaches, callbacks in an ISR at 31 or 64 frames/s, every stop done, S-AF locking after MF, no error, no call on another core. Not run: a half press while attached |
 | E-M10 II pre-capture (`lib/precap_em10ii.c`, `precap` capability) and `projects/main`'s option and `PRE` tag | builds; the mechanism (injected press, hold 6, commit, cancel, fail-safes) **works on the camera** in a prototype plugin (2026-10-28: 7 silent H bursts, 46 files matching the log); the library form in `projects/main` tried by hand (2026-10-28), without a log check |
-| E-PL3 image stabilizer link (`bc_sio_tx` / `bc_sio_rx` hooks in `arch/epl3/firmware.toml`, `projects/iswatch`, `docs/ibis.md`) | static analysis; the watch's capture ring in the simulator (`tests/test_sim.py`, `iswatch_cap`); **the watch on the camera** (2026-11-25: two boots, 139 frames, none lost, no CPU1 call; IS on/off, single shots, 1 s, a burst, sleep and wake, `docs/ibis.md` 5); **the stage moved by the plugin** (2026-11-26, IS power on: one step is about 0.92 px, `docs/ibis.md` 7.3); the 4-shot capture's plan in the simulator (`iswatch_plan`) and its merge on synthetic frames, not yet on the camera |
 | E-M10 II hooks (`arch/em10ii/hooks.c`, CPU0 I-cache invalidate) | simulator (`tests/test_sim.py`, `hooks_em10ii`); the I-cache invalidate verified on the camera with a probe (2026-10); a hook probe installed its hooks on the camera (2026-10-19) and removed them cleanly, CPU0 only (2026-10-20) |
 
 ## Development loop
 
 ```sh
 cd fovea
-uv run fovea plugin build sdk/projects/hello            # -> sdk/projects/hello/build/epl3/FOVEA.BIN
-uv run fovea payload info sdk/projects/hello/build/epl3/FOVEA.BIN   # must end with "loader accepts"
+uv run fovea plugin build sdk/projects/main             # -> sdk/projects/main/build/epl3/FOVEA.BIN
+uv run fovea payload info sdk/projects/main/build/epl3/FOVEA.BIN    # must end with "loader accepts"
 ```
 
 `plugin build` builds every camera listed in the plugin's `plugin.toml`, each into `build/<camera>/`;
@@ -144,18 +143,19 @@ A plugin that wants to run on USB boots too (for example to talk to the PC over 
 the card) sets `run_on_usb = true` in `plugin.toml`.
 
 **If the check misfires** (a false positive skips every plugin on normal boots): nothing is written and
-the camera behaves as stock, so it is safe; `hello` shows it (no `FOVEA.LOG` after a power-button boot).
+the camera behaves as stock, so it is safe; a plugin that logs shows it (no `FOVEA.LOG` after a power-button boot).
 Work around it with `run_on_usb = true` in the plugin and report it.
 
-**Camera test** (proves both paths with `projects/hello`; the card is reached over USB only):
+**Camera test** (proves both paths with `projects/main`, which writes `FOVEA.LOG` at start; the card is
+reached over USB only):
 
 1. Install: with the camera off, plug in the cable (this boot runs whatever `FOVEA.BIN` is on the card;
-   for this one boot make sure that is `hello` or nothing). On the PC delete `FOVEA.LOG`, copy the new
-   `hello` `build/epl3/FOVEA.BIN` to the card root, eject, unplug.
+   for this one boot make sure that is a plugin built with this SDK, or nothing). On the PC delete
+   `FOVEA.LOG`, copy the new `build/epl3/FOVEA.BIN` to the card root, eject, unplug.
 2. USB path: with the camera off, plug in the cable, wait 10 s, unplug, plug in again (the PC rereads
    the card). Expected: no `FOVEA.LOG`. Unplug.
 3. Normal path: switch on with the power button (no cable), wait 10 s, switch off. Plug in the cable.
-   Expected: `FOVEA.LOG` with `fovea hello` (written by step 3, not by this USB boot).
+   Expected: `FOVEA.LOG` with main's start lines (written by step 3, not by this USB boot).
 
 #### Cable at run time: the card gate
 
@@ -236,8 +236,8 @@ cpu1_unproven = ["img_exec"]
 | `img_exec` | `FOVEA_IMG_*` (IMG_CTRL, IMG_PARAM offsets), `fovea_img_mode_class` | img_mode_class's table |
 | `peak` | `fovea_peak_*` (line pass after a live-view pass, its shadow patch), `fovea_ovl_*` (an alpha overlay layer), `fovea_disp_rear`, `fovea_lv_magnified`, `fovea_gui_still_lv`, `fovea_disp_lv_latched` | IMG_CTRL output offsets, `img_ctx_e2`, `img_lut_dirty`, `disp_img2_*`, `disp_hold_state`, `disp_upd_*`, `disp_layer_en`, `api_disp_Disp_LayerCustom`, `camtop_state`, `disp_dev`, `tslp_tsk`, `OlyTaskWakeup` |
 
-`projects/main` is written this way (`tests/test_plugin_build.py` fails on any `fw_`/`FW_` name in it);
-`hello` and the bird detector keep using the firmware directly. The test sees main's own files only: SDK headers main
+`projects/main` is written this way (`tests/test_plugin_build.py` fails on any `fw_`/`FW_` name in it).
+The test sees main's own files only: SDK headers main
 includes still carry target values (`fovea.h`'s `FOVEA_TIMER_NOW` reads `FW_TIMER_NOW`, `hud.h`'s
 `FOVEA_HUD_*` canvas, states and palette indices are per camera). The `afc` capability covers both
 the own contrast client (`lib/afc.c`, with the body's request, contrast_setting, event, DMA buffer,
@@ -248,7 +248,7 @@ encodings and will be reshaped when a second camera implements them.
 ### Getting output: write a file
 
 `fw_dbg_puts` prints to the internal UART, which is not reachable without opening the camera.
-Output you can read goes into a file on the card. The pattern proven on the camera (`projects/hello`):
+Output you can read goes into a file on the card. The pattern proven on the camera:
 
 ```c
 static char text[256];
@@ -272,7 +272,7 @@ if (fp) {
   `GAME.GB` and `FOVEA.GB` on the card never opened for reading, `FOVEA.BIN`, `.CF0` and `.LOG`
   did, from the loader's task and from a created one]. A file whose extension is shorter can be
   named by padding the path with spaces: `"C:\\GAME.GB "` gives `GAME    GB `, the entry a PC
-  writes for `GAME.GB` [disassembly; camera 2026-11-12: `projects/gbemu` opened `"C:\\GAME.GB "`
+  writes for `GAME.GB` [disassembly; camera 2026-11-12: a plugin opened `"C:\\GAME.GB "`
   and `C:\GAME.ROM`, the plain `C:\GAME.GB` still did not].
 - Mode `"w"` is the one proven on the camera, but it does **not truncate**: it overwrites from the start
   and an older, longer file keeps its tail (seen 2026-10-13: one probe's log followed by the rest
@@ -369,8 +369,7 @@ note = "gui_sm super state (0x02 every live-view screen, 0x03 menu, 0x06 playbac
 ```
 
 The layout behind an address stays in C (a struct, or offsets next to the code that reads them).
-`FOVEA_CORE_ID()`, `FOVEA_UNCACHED()` and the other memory-map macros are in `fovea_target.h`. The
-bird detector (`projects/birddetect6`, E-PL3-only) keeps its addresses inline.
+`FOVEA_CORE_ID()`, `FOVEA_UNCACHED()` and the other memory-map macros are in `fovea_target.h`.
 
 ### Tasks
 
@@ -645,8 +644,8 @@ Rules:
   supported yet.
 
 `fovea plugin build` and `fovea payload pack` print the `.shared` placement, and so does
-`fovea payload info FOVEA.BIN --elf plugin.elf`. `projects/birddetect6/` is the CPU1
-example: `birddetect6.c` starts and stops the worker, `worker.c` runs on CPU1.
+`fovea payload info FOVEA.BIN --elf plugin.elf`. `projects/main/` is the CPU1 example:
+`main_grain.c` starts and stops the worker from a keeper task, `main_grain_cpu1.c` runs on CPU1.
 
 ## ABI rules
 
@@ -770,9 +769,9 @@ payload. Loaders older than this format reject `FNL2` files as well.
 | `arch/epl3/hooks.c` | `fovea_hook_install` / `..._remove` (compiled into every plugin) |
 | `arch/epl3/cpu1.c` | `fovea_cpu1_start` / `..._stop`, the worker stack and the shared stop flag (compiled into every plugin) |
 | `arch/epl3/usb.c` | `fovea_usb_attached`: power-on factor (`data.poweron_factor`) == 0x400; `fovea_usb_cable_present`, `fovea_card_mounted` for the card gate (compiled into every plugin) |
-| `projects/*/plugin.toml` | cameras the example is written for (`birddetect6`: `epl3`; `hello`, `main`: both) |
+| `projects/main/plugin.toml` | the cameras main is built for (both), its CPU1 sources and the sources per capability |
 | `arch/em10ii/` | E-M10 II: `target.toml` (with `[assets]`; the image table spans two resource slots), `firmware.toml`, `loader/`, `crt0.S`, `link.ld` (0x60DA501C, 0x67000 incl. header), `fovea_target.h` (`FOVEA_LIB_TASK_PRIO` 55, `fovea_dcache_flush`, `struct fovea_slot`, the I-cache API), `fovea_body.h` (the GUI group of `include/body.h`), `usb.c` (card gate), `hooks.c` (hook install/remove, code byte patch, CPU0 I-cache invalidate) |
-| `projects/` | the example plugins, indexed in `projects/README.md` |
+| `projects/` | the plugin (`main`), described in `projects/README.md` |
 
 ### Adding a camera
 

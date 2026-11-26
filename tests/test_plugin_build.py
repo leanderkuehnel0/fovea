@@ -200,7 +200,7 @@ def test_target_and_capability_macros_reach_the_plugin(tmp_path):
 def test_cpu1_shared_data_is_whole_lines_in_the_image(tmp_path):
     out = tmp_path / "out"
     image = plugin.build(
-        sdk.SDK / "projects" / "birddetect6", out, sdk.target("epl3")
+        sdk.SDK / "projects" / "main", out, sdk.target("epl3")
     ).read_bytes()
     address, size = elf_section((out / "plugin.elf").read_bytes(), ".shared")
     assert address % 64 == 0 and size % 64 == 0 and size > 0

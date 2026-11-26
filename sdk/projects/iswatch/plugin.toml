@@ -1,7 +1,0 @@
-targets = ["epl3"]
-
-# The IS link's two chunk starters (sdk/docs/ibis.md), and bc_command for the burst capture
-# (installed only with C:\ISBURST.TXT). Their CPU1 scope rests on static analysis only; the hooks
-# pass CPU1 calls through untouched and count them.
-hooks = ["bc_sio_tx", "bc_sio_rx", "bc_command"]
-cpu1_unproven = ["bc_sio_tx", "bc_sio_rx", "bc_command"]

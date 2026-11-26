@@ -31,8 +31,6 @@ Design rules:
   firmware's `bset` lock word 0x8FF00100 is the IPU's, not ours, and a hook must never spin.
 - The entry point picks the ring by core id (section 4.2), so a hook that may run on CPU1 needs no
   special code, but a `cpu1_unproven` hook stays `cpu1_unproven`.
-- The E-PL3 build of `hello` does not use the library, so it validates the SDK without its failure
-  modes.
 
 ## 2. API
 

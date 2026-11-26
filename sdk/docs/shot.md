@@ -1,7 +1,7 @@
 # Screenshot (`sdk/lib/shot.c`)
 
 Status: the pixel work (`shot_pix.c`) is simulator-tested (`tests/sim/shot/`). Used by main's Fn
-override ("screenshot") and by `projects/birddetect6` (short Fn in live view or the menu). Built for
+override ("screenshot"). Built for
 bodies with the `shot` capability (`include/body.h`; the E-PL3); a plugin that does not call
 `fovea_shot_*` gets no byte of it (`--gc-sections`).
 
@@ -53,7 +53,7 @@ ignored and logged.
 - **Card:** the file goes through the firmware's file server like the log; nothing is written while
   `fovea_card_io_allowed()` is false (a shot in progress then fails with `card gone while writing`).
 - **CPU0:** the copies and the strips run in the caller's task. A plugin with time-critical work
-  runs the shot in a task of lower priority (birddetect6: 13, below its control task at 12).
+  runs the shot in a task of lower priority than that work.
 
 ## 4. Log lines (module `shot`)
 

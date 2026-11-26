@@ -4,8 +4,7 @@ Status: simulator-tested (`tests/sim/key/`); two camera runs with a key probe (2
 key code but POWER seen through the hook, all on `ui_key_task`, layer counters clean (section 4).
 The rear dial posts no APPEVENT and is not part of the layer (section 5). A claim consumes a key's
 events but does **not** hide a hold from the firmware (section 3.1). Used by main's Fn override
-(short Fn runs the action, long Fn replays the stock function on release) and the Fn screenshot of
-birddetect6. Linked into every plugin, like all of `sdk/lib/`; a plugin that does not call
+(short Fn runs the action, long Fn replays the stock function on release). Linked into every plugin, like all of `sdk/lib/`; a plugin that does not call
 `fovea_key_*` gets no byte of it
 (`--gc-sections`).
 

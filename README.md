@@ -43,15 +43,6 @@ The `main` plugin, mostly on the E-PL3:
 
 Everything is configured on a settings page inside the camera's own menu.
 
-Other plugins in `sdk/projects/`:
-
-| plugin | what it does |
-|---|---|
-| `hello` | the smallest plugin: writes a log file and exits. Try this first after flashing |
-| `birddetect6` | a bird detector on the camera's second CPU that steers face-priority AF to birds |
-| `gbemu` | a Game Boy emulator over the live view (bring your own `GAME.GB`) |
-| `iswatch` | logs the image stabilizer link; also used for pixel-shift experiments with the IBIS stage |
-
 ## Supported cameras
 
 | camera | firmware | status |
@@ -144,11 +135,12 @@ writes a log to `FOVEA.LOG`.
 ## Writing plugins
 
 A plugin is a directory of C files with a `plugin.toml`. `uv run fovea plugin build <dir>` turns it
-into a `FOVEA.BIN` for every camera it lists. Start with `sdk/projects/hello` and read:
+into a `FOVEA.BIN` for every camera it lists. Everything fovea does on the camera lives in
+`sdk/projects/main`. To change it, read:
 
 - [`sdk/README.md`](sdk/README.md): the SDK, the firmware API, hooks, the ABI and the development loop
 - [`sdk/docs/`](sdk/docs): one document per library (logging, config, HUD, settings page, keys, ...)
-  and the reverse-engineering notes (image pipeline, EXIF, image stabilizer)
+  and the reverse-engineering notes (image pipeline, EXIF)
 
 Run the tests with `uv run pytest -q`. They build plugins and run them in the GDB simulator, so they
 need the toolchain; tests that need a stock firmware image skip without one.
@@ -158,7 +150,7 @@ need the toolchain; tests that need a stock firmware image skip without one.
 | `py/fovea/` | the `fovea` command: firmware unpacking and patching, payload packing, plugin builds |
 | `sdk/include/`, `sdk/lib/` | the plugin SDK: headers and libraries |
 | `sdk/arch/<camera>/` | per camera: firmware tables, loader, link script |
-| `sdk/projects/` | the plugins |
+| `sdk/projects/main/` | the plugin |
 | `tests/` | pytest suite and simulator tests |
 | `toolchain/` | the cross-toolchain build script |
 | `firmware/` | put stock firmware images here (never committed) |
@@ -166,8 +158,7 @@ need the toolchain; tests that need a stock firmware image skip without one.
 ## Credits and license
 
 fovea started as a fork of [fenykl](https://github.com/atx/fenykl) by Josef Gajdusek, which created
-the loader, the SDK and the first plugins. MIT licensed, see [LICENSE](LICENSE). The bird
-detector's training data is credited in [`sdk/projects/README.md`](sdk/projects/README.md).
+the loader, the SDK and the first plugins. MIT licensed, see [LICENSE](LICENSE).
 
 fovea is not affiliated with or endorsed by OM Digital Solutions or Olympus. Camera and film names
 are trademarks of their owners and are used only to describe compatibility and looks.
