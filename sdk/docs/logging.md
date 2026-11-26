@@ -12,7 +12,7 @@ measured in the GDB mn10300 simulator running the firmware's own code (section 9
 - One API for plugin features: levels, modules, no copied buffer code.
 - Callable from any context on either core: a plugin task, a firmware hook on any task, an ISR-context
   hook, a CPU1 worker. No file I/O, no blocking, no formatting outside the flusher.
-- One file `C:\FENYKL.LOG`, appended across boots with a boot header; a 4 MiB size cap applied at init
+- One file `C:\FOVEA.LOG`, appended across boots with a boot header; a 4 MiB size cap applied at init
   only (deleted and started fresh). No rotation, no numbered files.
 - Timestamps from `timer_now` (1 MHz, section 6.1). No RTC.
 - No crash survival beyond a short flush interval (section 5, "Lost on a hang").
@@ -25,7 +25,7 @@ Design rules:
   five-argument line [sim], a 48-instruction record write is 100x cheaper, and the record format is what
   makes CPU1 and ISR producers trivial. An SDK formatter (~1000 instructions, 350 bytes [sim]) buys
   nothing once formatting is out of the producers.
-- **No host-side decoder.** The file is plain text; the fenykl CLI is not involved.
+- **No host-side decoder.** The file is plain text; the fovea CLI is not involved.
 - **No tee by default.** The tee is opt-in and polls a buffer, it patches no code (section 7).
 - **No cross-core lock.** Each core has its own ring; the CPU0 flusher is the only consumer. The
   firmware's `bset` lock word 0x8FF00100 is the IPU's, not ours, and a hook must never spin.
@@ -37,58 +37,58 @@ Design rules:
 ## 2. API
 
 Header `sdk/include/log.h`, sources `sdk/lib/log.c` (CPU0: init, flush, file, tee) and
-`sdk/lib/log_rec.c` (record writers, both cores: it defines `FENYKL_CPU1` itself, so it can only
+`sdk/lib/log_rec.c` (record writers, both cores: it defines `FOVEA_CPU1` itself, so it can only
 call CPU1-safe firmware). Every plugin links the library; `--gc-sections` drops it from plugins that
 do not log, whose images are unchanged.
 
 ```c
-enum fenykl_log_level { FENYKL_LOG_OFF, FENYKL_LOG_ERROR, FENYKL_LOG_WARN, FENYKL_LOG_INFO,
-                        FENYKL_LOG_DEBUG, FENYKL_LOG_TRACE };
+enum fovea_log_level { FOVEA_LOG_OFF, FOVEA_LOG_ERROR, FOVEA_LOG_WARN, FOVEA_LOG_INFO,
+                        FOVEA_LOG_DEBUG, FOVEA_LOG_TRACE };
 
 /* A module: a name of at most 7 characters and its runtime level. One per feature, file scope. */
-struct fenykl_log_module { const char *name; volatile uint8_t level; };
-#define FENYKL_LOG_MODULE(sym, name, level) struct fenykl_log_module sym = { name, level }
+struct fovea_log_module { const char *name; volatile uint8_t level; };
+#define FOVEA_LOG_MODULE(sym, name, level) struct fovea_log_module sym = { name, level }
 
 /* Compile-time ceiling per translation unit (define before including log.h), default DEBUG.
    Calls above it compile to nothing (the arguments are not evaluated). */
-#define FENYKL_LOG_COMPILE_LEVEL FENYKL_LOG_DEBUG
+#define FOVEA_LOG_COMPILE_LEVEL FOVEA_LOG_DEBUG
 
 /* fmt: a string literal, a fw_sprintf format with at most 4 conversions of d i u x X c s p (flags,
    width, precision, h/l); up to 4 32-bit arguments, more is a compile error (_Static_assert).
-   Any context, either core, never blocks. fenykl_log(mod, level, fmt, ...) takes the level. */
-fenykl_log_err(mod, fmt, ...)  fenykl_log_warn(...)  fenykl_log_info(...)  fenykl_log_dbg(...)
-fenykl_log_trace(...)  fenykl_log(mod, level, fmt, ...)
+   Any context, either core, never blocks. fovea_log(mod, level, fmt, ...) takes the level. */
+fovea_log_err(mod, fmt, ...)  fovea_log_warn(...)  fovea_log_info(...)  fovea_log_dbg(...)
+fovea_log_trace(...)  fovea_log(mod, level, fmt, ...)
 
-void fenykl_log_rec(const struct fenykl_log_module *mod, unsigned level, const char *fmt,
+void fovea_log_rec(const struct fovea_log_module *mod, unsigned level, const char *fmt,
                     uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3);
-/* Copies len bytes (at most FENYKL_LOG_TEXT_MAX = 255, longer is cut and marked [truncated]),
+/* Copies len bytes (at most FOVEA_LOG_TEXT_MAX = 255, longer is cut and marked [truncated]),
    20 per record, continuation records for the rest, all in one locked section. */
-void fenykl_log_text(const struct fenykl_log_module *mod, unsigned level, const char *text, unsigned len);
+void fovea_log_text(const struct fovea_log_module *mod, unsigned level, const char *text, unsigned len);
 
-#define FENYKL_LOG_FILE "C:\\FENYKL.LOG"
-#define FENYKL_LOG_SIZE_CAP (4u << 20)   /* compile-time; applied at init only */
-#define FENYKL_LOG_SLOW_US 500000u       /* a flush longer than this is logged and counted */
+#define FOVEA_LOG_FILE "C:\\FOVEA.LOG"
+#define FOVEA_LOG_SIZE_CAP (4u << 20)   /* compile-time; applied at init only */
+#define FOVEA_LOG_SLOW_US 500000u       /* a flush longer than this is logged and counted */
 
 /* CPU0 task context only (file RPC). Zero fields take the defaults. */
-struct fenykl_log_config {
+struct fovea_log_config {
 	unsigned int flush_ms; /* flusher period, default 2000 */
 	bool tee;              /* the flusher task polls the firmware console capture (section 7) */
 };
-int fenykl_log_init(const struct fenykl_log_config *cfg); /* size cap, boot header; 0 or
-                        FENYKL_LOG_EOPEN / EAPPEND (C:\FENYKL.ERR written) / EBUSY (second call) /
+int fovea_log_init(const struct fovea_log_config *cfg); /* size cap, boot header; 0 or
+                        FOVEA_LOG_EOPEN / EAPPEND (C:\FOVEA.ERR written) / EBUSY (second call) /
                         ENOCARD (card gate closed: card work deferred, section 5.1) */
-int fenykl_log_flush(void);      /* drains both rings into the file and closes it before it
+int fovea_log_flush(void);      /* drains both rings into the file and closes it before it
                                     returns: 0, EOPEN (records stay queued), EBUSY (another
                                     flush is running, or before init) or ENOCARD
                                     (card gate closed, section 5.1) */
-int fenykl_log_task_start(void); /* "FYKLOG", priority FENYKL_LIB_TASK_PRIO (E-PL3 12, E-M10 II
+int fovea_log_task_start(void); /* "FYKLOG", priority FOVEA_LIB_TASK_PRIO (E-PL3 12, E-M10 II
                                     55), 4 KiB stack: flushes every flush_ms or when a ring is
                                     half full; polls the tee every 20 ms */
-void fenykl_log_set_level(struct fenykl_log_module *mod, unsigned level);
-void fenykl_log_get_stats(struct fenykl_log_stats *out);
+void fovea_log_set_level(struct fovea_log_module *mod, unsigned level);
+void fovea_log_get_stats(struct fovea_log_stats *out);
 ```
 
-`struct fenykl_log_stats` (`log.h`) has per ring `produced`, `written`, `lost`, `queued`, the
+`struct fovea_log_stats` (`log.h`) has per ring `produced`, `written`, `lost`, `queued`, the
 producer counters `overwritten0` and `dropped1`, `early` (records before init), `bad`, `truncated`,
 the flush counters (`flushes`, `open_fail`, `short_write`, `flush_max_us`,
 `flush_slow`, `bytes`), the card gate counters (`gate_skipped`,
@@ -98,40 +98,40 @@ writes two to four `status:` lines with them (tee and card gate lines only when 
 
 Context rules (what each entry point may do):
 
-| context | `fenykl_log_*` macros / `fenykl_log_text` | `fenykl_log_flush`, `_init`, `_task_start` |
+| context | `fovea_log_*` macros / `fovea_log_text` | `fovea_log_flush`, `_init`, `_task_start` |
 |---|---|---|
-| plugin task on CPU0 (`plugin_main`, `FENYKL_TASK`) | yes | yes |
-| hook or slot replacement on a firmware task (CPU0) | yes (masks CPU0 interrupts for ~40 instructions) | **no** (file RPC blocks; `fenykl_hook_install` rules) |
+| plugin task on CPU0 (`plugin_main`, `FOVEA_TASK`) | yes | yes |
+| hook or slot replacement on a firmware task (CPU0) | yes (masks CPU0 interrupts for ~40 instructions) | **no** (file RPC blocks; `fovea_hook_install` rules) |
 | hook in ISR context (CPU0) | yes (same path: `irq_disable_all`/`irq_mask_restore` keep the PSW) | no |
 | CPU1 worker, CPU1 hook | yes (CPU1 ring, uncached) | no (`rpc_*` are CPU0-only; compile error in `cpu1_sources`) |
 
-Integration with the task model: `plugin_main` calls `fenykl_log_init` once the card is there (it is:
-the loader waited for it), then either calls `fenykl_log_flush` from its own loop or
-`fenykl_log_task_start` once. The main plugin uses the task. A plugin that returns from
-`plugin_main` without a task must call `fenykl_log_flush` before returning. **Prefer the task:** a
+Integration with the task model: `plugin_main` calls `fovea_log_init` once the card is there (it is:
+the loader waited for it), then either calls `fovea_log_flush` from its own loop or
+`fovea_log_task_start` once. The main plugin uses the task. A plugin that returns from
+`plugin_main` without a task must call `fovea_log_flush` before returning. **Prefer the task:** a
 flush can block in the file RPC; in the task that stalls only the flusher, the producers keep going
 and the rings count what they lose. A plugin that flushes from its own loop stalls with it.
 
 Example feature module:
 
 ```c
-#define FENYKL_LOG_COMPILE_LEVEL FENYKL_LOG_TRACE   /* this file keeps its TRACE lines */
-#include "log.h"                                    /* includes fenykl.h */
+#define FOVEA_LOG_COMPILE_LEVEL FOVEA_LOG_TRACE   /* this file keeps its TRACE lines */
+#include "log.h"                                    /* includes fovea.h */
 
-FENYKL_LOG_MODULE(hud, "hud", FENYKL_LOG_INFO);     /* runtime level, settable from a menu later */
+FOVEA_LOG_MODULE(hud, "hud", FOVEA_LOG_INFO);     /* runtime level, settable from a menu later */
 
 static int on_update(unsigned mode)                 /* cw_updateDisplay hook, any task, maybe CPU1 */
 {
-	fenykl_log_trace(&hud, "update mode=%u core=%u", mode, FENYKL_CORE_ID());
+	fovea_log_trace(&hud, "update mode=%u core=%u", mode, FOVEA_CORE_ID());
 	return fw_orig_cw_updateDisplay(mode);
 }
-FENYKL_HOOK(cw_updateDisplay, on_update);
+FOVEA_HOOK(cw_updateDisplay, on_update);
 
 void hud_poll(void)                                 /* from the feature's task loop */
 {
 	uint32_t mm = read_distance();
 	if (mm != shown) {
-		fenykl_log_info(&hud, "distance %u mm (was %u)", mm, shown);
+		fovea_log_info(&hud, "distance %u mm (was %u)", mm, shown);
 		shown = mm;
 	}
 }
@@ -159,14 +159,14 @@ At 162 MHz and ~1.3 cycles/instruction, a `fw_sprintf` line costs ~35-40 us, the
 [inferred from sim counts; the sim has no cache or DRAM stalls]. Per-frame logging at 60 fps from a hook
 would spend 2.4 ms/s on text, 25 us/s on records; what matters more is hook latency and stack, and
 that CPU1 and ISR producers need no formatter at all. The flusher pays the same `fw_sprintf` cost at
-`FENYKL_LIB_TASK_PRIO` (12 on the E-PL3, 55 on the E-M10 II) where it is harmless (1000 lines/s =
+`FOVEA_LIB_TASK_PRIO` (12 on the E-PL3, 55 on the E-M10 II) where it is harmless (1000 lines/s =
 4 % of CPU0).
 
 `%s` rule: the pointer must be valid at flush time: a string literal, or a static buffer whose content
 the reader accepts as "latest". The flusher prints `<%08x>` instead of dereferencing a pointer outside
 the payload image and the firmware image ranges (a stack string from a hook would be garbage, and
 without a NUL it could run `fw_sprintf` off the end of the line buffer). Dynamic text goes through
-`fenykl_log_text`, which copies.
+`fovea_log_text`, which copies.
 
 Record layout (one ring slot, 32 bytes, word-aligned; all fields written as 32-bit words so that each
 store is atomic on both cores [inferred, standard MN103]):
@@ -175,7 +175,7 @@ store is atomic on both cores [inferred, standard MN103]):
 word 0  t_us      timer_now, read inside the locked section (30-bit, 1 MHz; section 6.1)
 word 1  meta      seq 0-15 | len 16-20 (text bytes) | core 21 | kind 22-23 (0 fmt, 1 text,
                   2 text continuation) | level 24-26 | truncated 27
-word 2  mod       const struct fenykl_log_module *   (name + level; the flusher reads the name)
+word 2  mod       const struct fovea_log_module *   (name + level; the flusher reads the name)
 word 3  fmt       const char *                       (kind 0) / first 4 text bytes (kind 1, 2)
 word 4-7 args[4]                                     (kind 0) / 16 more text bytes (kind 1, 2)
 ```
@@ -183,7 +183,7 @@ word 4-7 args[4]                                     (kind 0) / 16 more text byt
 `seq` is a per-ring 16-bit producer counter; the flusher reports gaps as `[lost N]`. Text records carry
 20 bytes each; a 100-byte firmware console line is five records (section 7). The flusher checks every
 record before it dereferences anything: the module and format pointers must lie in the payload image
-(`FENYKL_LOAD_BASE` .. end of `.bss`), the module name must end within 64 bytes, the format must end
+(`FOVEA_LOAD_BASE` .. end of `.bss`), the module name must end within 64 bytes, the format must end
 within 160 bytes with at most 4 conversions of `d i u x X c s p`, and the line's worst-case length must
 fit the 320-byte line buffer; otherwise it prints `<bad record ...>` or `<bad format ...>` and counts
 `bad`. A `%s` argument outside the payload and firmware images, or without a NUL within 128 bytes, is
@@ -200,9 +200,9 @@ Two rings of 32-byte slots, each with a header of counters (`head`, `tail`, `ove
   context) and its only consumer, the flusher, all run on CPU0, which sees its own D-cache. Nothing
   reads it from CPU1 or through the uncached alias.
 - **Ring 1 (CPU1 producers):** a 64-byte header (CPU1 writes `head`, `seq`, `dropped`; CPU0 writes `tail`)
-  and 128 records = 4 KiB, `FENYKL_SHARED` (section `.shared`, 64-byte lines, zeroed by the loader),
-  accessed through `FENYKL_SHARED_PTR` on both sides. A
-  plugin without `cpu1_sources` gets the header only (the build passes `FENYKL_PLUGIN_CPU1=0` to the
+  and 128 records = 4 KiB, `FOVEA_SHARED` (section `.shared`, 64-byte lines, zeroed by the loader),
+  accessed through `FOVEA_SHARED_PTR` on both sides. A
+  plugin without `cpu1_sources` gets the header only (the build passes `FOVEA_PLUGIN_CPU1=0` to the
   library): a record from CPU1 (a `cpu1_unproven` hook that did run there) is dropped and counted.
 
 Staging: the flusher copies up to 32 records out of each ring (plus the continuation records of a text
@@ -213,7 +213,7 @@ free-running 32-bit counters; a record's slot is `counter % records`.
 
 ### 4.2 Producer rules
 
-- `fenykl_log_rec` reads `FENYKL_CORE_ID()` (`0x8050`) and picks the ring: core 0 -> ring 0, core 1 ->
+- `fovea_log_rec` reads `FOVEA_CORE_ID()` (`0x8050`) and picks the ring: core 0 -> ring 0, core 1 ->
   ring 1. One function for every context; hooks that may run on CPU1 need no special code.
 - **Ring 0 is multi-producer under the CPU0 interrupt mask**: `psw = fw_psw_get(); fw_irq_disable_all();
   ... fw_irq_mask_restore(psw)` (the same primitives `hooks.c` uses; all three are per-core, `[],0`
@@ -230,7 +230,7 @@ free-running 32-bit counters; a record's slot is `counter % records`.
 - The consumer takes ring 0's lock only to copy out a batch (up to 48 records). Ring 1 needs no lock on
   the consumer side: it reads `head`, copies, then writes `tail`.
 - Nothing in the producer path calls the firmware except the three PSW primitives; nothing loops over
-  an unbounded input (`fenykl_log_text` caps at 255 bytes).
+  an unbounded input (`fovea_log_text` caps at 255 bytes).
 
 ### 4.3 Overflow policy and counters
 
@@ -240,7 +240,7 @@ free-running 32-bit counters; a record's slot is `counter % records`.
   dropped record still uses up its `seq`, so the flusher prints the gap as `[lost N]`, but only once the
   next ring 1 record arrives; `dropped` counts at once.
   With a 2 ms CPU1 sleep granularity and a flush every 2 s, 128 slots hold ~60 records/s sustained;
-  a CPU1 worker that logs per frame uses `fenykl_log_trace` and expects drops.
+  a CPU1 worker that logs per frame uses `fovea_log_trace` and expects drops.
 - The flusher writes `[lost N]` lines from `seq` gaps and the counters in the periodic status line.
 - Records queued while `rpc_fopen` fails (card unmounted for USB) stay in the rings until they overflow.
 - Accounting, once both rings are drained: ring 0 `produced = written + lost`, `lost = overwritten`;
@@ -269,33 +269,33 @@ Firmware facts [verified in the E-PL3 1.6 decompile, section 9 for addresses]:
 
 Strategy:
 
-- **One file, `C:\FENYKL.LOG`, appended across boots.** `fenykl_log_init` measures it: `rpc_fopen(..,
+- **One file, `C:\FOVEA.LOG`, appended across boots.** `fovea_log_init` measures it: `rpc_fopen(..,
   "r")` and `rpc_fread` through it in 8 KiB chunks (from `fw_malloc`, which refuses more than 0x3FFC
   bytes [camera]; else the 4 KiB text buffer):
   the file RPC has no stat. The cost is linear in the size, at most the 4 MiB cap.
-- **Size cap at init only:** a file larger than `FENYKL_LOG_SIZE_CAP` (4 MiB, compile time) is deleted
+- **Size cap at init only:** a file larger than `FOVEA_LOG_SIZE_CAP` (4 MiB, compile time) is deleted
   with `rpc_fremove` and started fresh; the new file's first lines say how large the old one was. If
   the delete fails, the log says so and appends anyway. Nothing checks the size during a boot.
-- **Boot header:** a line of `=` and `fenykl log boot: build <FENYKL.BIN sum>, boot cause <E-PL3: byte
+- **Boot header:** a line of `=` and `fovea log boot: build <FOVEA.BIN sum>, boot cause <E-PL3: byte
   0x6044151A; E-M10 II: the u32 power-on factor>, timer <timer_now>, file <n> bytes before this boot`.
 - **"w" only for a file that does not exist** (the `"r"` probe failed, or the cap deleted it): `"w"`
   does not truncate, but on a new file it is exact. Every other open is `"a"`.
 - Each flush: `fp = rpc_fopen(name, "a")`, `rpc_fwrite` per 4 KiB of text, `rpc_fclose(fp)`. Never keep
   the file open (USB unmount, card pull). A flush with nothing queued does no file I/O.
 - **If `"a"` fails** on an existing file at init (three tries, 100 ms apart), init returns
-  `FENYKL_LOG_EAPPEND` and writes `C:\FENYKL.ERR` (a padded one-line error, `"w"` of a different
+  `FOVEA_LOG_EAPPEND` and writes `C:\FOVEA.ERR` (a padded one-line error, `"w"` of a different
   name). There is no fallback (`rpc_fseek`, padded rewrite): a clear error instead of a silent change
   of strategy. Later flushes keep trying `"a"`; records queue meanwhile.
-- **Cadence**: `fenykl_log_flush` every `flush_ms` (2 s) or early when a ring is more than half full
+- **Cadence**: `fovea_log_flush` every `flush_ms` (2 s) or early when a ring is more than half full
   (the task polls every 100 ms, 20 ms with the tee). Measured cost of a 4 KiB `"w"` rewrite: 0-100 ms
   [camera]; the cost of `"a"` (its FAT chain walk grows with the file) is not measured; every
   flush over 500 ms is logged and counted (`flush_slow`), the slowest is `flush_max_us`.
 - **Lost on a hang**: the records since the last flush (up to `flush_ms`). Lost on a card pull or USB:
   records that overflow the rings while opens fail or the card gate is closed (section 5.1). There is no crash recovery;
   for crash hunting use a short flush interval and the synchronous flush below.
-- **Synchronous flush**: `fenykl_log_flush()` returns after `rpc_fclose`; when it returns 0, the
+- **Synchronous flush**: `fovea_log_flush()` returns after `rpc_fclose`; when it returns 0, the
   records queued at the call are in the file. A CPU0 task calls it on an error path before it gives up
-  or hangs; `FENYKL_LOG_EBUSY` means the flusher task is in a flush (sleep and call it again) or init
+  or hangs; `FOVEA_LOG_EBUSY` means the flusher task is in a flush (sleep and call it again) or init
   has not run.
 - Firmware function added to `firmware.toml`: `rpc_fremove` (`[],12`, A0 = path; read from its `ret`
   and its one caller). `rpc_fseek` stays out (registers not characterised, not needed).
@@ -304,13 +304,13 @@ Strategy:
 
 A cable plugged into a running camera hands the card to the PC in place, while the camera's FAT stays
 mounted [static analysis]; a log write then corrupts the card. Every flush first
-asks `fenykl_card_io_allowed()` (card mounted and no cable seen this boot; README, Startup and USB
+asks `fovea_card_io_allowed()` (card mounted and no cable seen this boot; README, Startup and USB
 boots). Once a cable was seen the gate stays closed until power-off: on the E-PL3 (2026-10-19) a
-reopened gate after a USB session wrote `FENYKL.LOG` with the camera's FAT state from before the
-session, and the `FENYKL.BIN` the PC had written lost its cluster chain (`fsck.fat`: directory entry
+reopened gate after a USB session wrote `FOVEA.LOG` with the camera's FAT state from before the
+session, and the `FOVEA.BIN` the PC had written lost its cluster chain (`fsck.fat`: directory entry
 on a free cluster, dirty bit set).
 
-- **Closed:** no file RPC at all. `fenykl_log_flush` returns `FENYKL_LOG_ENOCARD`, counts
+- **Closed:** no file RPC at all. `fovea_log_flush` returns `FOVEA_LOG_ENOCARD`, counts
   `gate_skipped` (not `open_fail`) and leaves the records in the rings; overflow is counted as usual
   (`overwritten0`, `dropped1`, `[lost N]` lines later). The flusher polls the gate every `flush_ms`
   only (a half-full ring does not trigger extra checks). After a cable, `gate_skipped` keeps counting
@@ -321,8 +321,8 @@ on a free cluster, dirty bit set).
   with the other records. A cable queues no record: none could reach the file. `gate_max_ms` is the
   longest closed period (resolution: the flush period); status blocks add a `card gate` line once a
   flush was skipped.
-- **Init with the gate closed:** `fenykl_log_init` takes the configuration, starts the streams and
-  accepts records, but does not touch the card and returns `FENYKL_LOG_ENOCARD` (not an error to
+- **Init with the gate closed:** `fovea_log_init` takes the configuration, starts the streams and
+  accepts records, but does not touch the card and returns `FOVEA_LOG_ENOCARD` (not an error to
   give up on). The size cap and the boot header run in the first flush with the gate open, before
   the queued records; the header's line carries that flush's stamp, the records keep theirs.
 - **Stamps** of records queued over a closed period of more than 1073 s: section 6.1.
@@ -337,7 +337,7 @@ on a free cluster, dirty bit set).
 2^30 us = 1073.74 s [inferred, strong; the RTOS tick is 1 ms]. The producer stores the
 raw 30-bit value (one load, no arithmetic). The flusher extends it to seconds since init:
 
-- **Clock:** every `fenykl_log_flush` extends `timer_now`, card gate open or not. It must run at
+- **Clock:** every `fovea_log_flush` extends `timer_now`, card gate open or not. It must run at
   least once per wrap; the flusher task runs it every `flush_ms`. The library's own lines (boot
   header, status, slow flush) are stamped on it.
 - **Per ring, a lower bound:** a record gets the first stamp at or after the bound with its raw
@@ -358,7 +358,7 @@ read the same timer [inferred: one timer block, read by both cores].
 
 ### 6.2 Format
 
-`[ssssss.uuuuuu] L module : text`, seconds since `fenykl_log_init` with six decimals, `L` one of
+`[ssssss.uuuuuu] L module : text`, seconds since `fovea_log_init` with six decimals, `L` one of
 `E W I D T`, module name padded to 7. CPU1 records get `L` in lower case. The header line
 carries the absolute `timer_now` at init so that two logs of one boot can be aligned. The flusher keeps
 seconds and microseconds as two 32-bit words (no 64-bit division, section 10).
@@ -387,7 +387,7 @@ of `.shared` (only with `cpu1_sources`). Per part (estimates):
 
 | part | bytes |
 |---|---|
-| `fenykl_log_rec` + `fenykl_log_text` (both rings, core switch, IRQ mask) | ~300 |
+| `fovea_log_rec` + `fovea_log_text` (both rings, core switch, IRQ mask) | ~300 |
 | init: file size probe, size cap, header line | ~500 |
 | flush: drain both rings, stamps, `fw_sprintf` per record, `%s` pointer check, text buffer, file open/append/close, status line | ~900 |
 | flusher task, stats, level setter | ~150 |
@@ -402,12 +402,12 @@ CPU per call [sim instruction counts; cycles inferred at ~1.3/instruction, 162 M
 
 | path | instructions | time |
 |---|---|---|
-| `fenykl_log_*` filtered out at runtime (level check) | ~6 | 50 ns |
+| `fovea_log_*` filtered out at runtime (level check) | ~6 | 50 ns |
 | record from a CPU0 task or hook (cached code and ring) | 48 | ~0.4 us |
 | record from an ISR-context hook | same | same; interrupts are already masked, the PSW round trip is harmless |
 | record from CPU1 | 48 | ~0.4 us + 8 uncached stores (CPU1 at 162 MHz) |
-| `fenykl_log_text`, 100 bytes | ~1500 | ~12 us (5 records; the byte copy dominates) |
-| flusher per record | ~4600 `fw_sprintf` + ~700 copy/stamp | ~45 us; 1000 records/s = 4-5 % of CPU0 at `FENYKL_LIB_TASK_PRIO` |
+| `fovea_log_text`, 100 bytes | ~1500 | ~12 us (5 records; the byte copy dominates) |
+| flusher per record | ~4600 `fw_sprintf` + ~700 copy/stamp | ~45 us; 1000 records/s = 4-5 % of CPU0 at `FOVEA_LIB_TASK_PRIO` |
 | flusher per flush, file part | one `rpc_fopen` + write + `rpc_fclose` | 0-100 ms observed for 4 KiB `"w"`; append not measured |
 
 ## 9. Firmware facts (E-PL3)
@@ -432,7 +432,7 @@ CPU per call [sim instruction counts; cycles inferred at ~1.3/instruction, 162 M
   overwrites from the start; the loader waits for the card before the payload runs, so the case should
   not occur. `"a"` on a missing file is untested.
 - Ring 1's header is 64 bytes, its own cache line: CPU1 writes `head`, CPU0 `tail`, each in its own
-  half. Plugins without `cpu1_sources` get no ring 1 slots (build-time switch `FENYKL_PLUGIN_CPU1`).
+  half. Plugins without `cpu1_sources` get no ring 1 slots (build-time switch `FOVEA_PLUGIN_CPU1`).
 - Ring 1 drops use up their `seq`, so they show as `[lost N]` like ring 0 evictions (with the next
   ring 1 record).
 - Stamps are seconds + microseconds, no 64-bit count: libgcc's 64-bit division objects carry debug
@@ -441,4 +441,4 @@ CPU per call [sim instruction counts; cycles inferred at ~1.3/instruction, 162 M
   approximate across batches; per ring it is exact.
 - Status lines are written as text by the flusher, not as records, so they do not disturb the
   accounting.
-- Records before `fenykl_log_init` are counted (`early`), not stored: the stamps count from init.
+- Records before `fovea_log_init` are counted (`early`), not stored: the stamps count from init.

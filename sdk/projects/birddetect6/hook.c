@@ -56,9 +56,9 @@ static void bd6_on_hw_shutdown(void)
 	raw[0].rsv = 0;
 	h->injected++;
 }
-FENYKL_HOOK(fd_hw_shutdown, bd6_on_hw_shutdown);
+FOVEA_HOOK(fd_hw_shutdown, bd6_on_hw_shutdown);
 
 int bd6_hook_install(void)
 {
-	return fenykl_hook_install(&fenykl_hook_fd_hw_shutdown);
+	return fovea_hook_install(&fovea_hook_fd_hw_shutdown);
 }

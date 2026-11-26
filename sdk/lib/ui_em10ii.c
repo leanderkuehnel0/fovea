@@ -1,11 +1,11 @@
 /*
  * Settings page, E-M10 II part (sdk/docs/ui.md; the option core is ui.c). The Eye-Fi row of Custom
- * menu tab K (Utility) becomes "Fenykl" and opens the page:
+ * menu tab K (Utility) becomes "Fovea" and opens the page:
  * - The slots of target.toml sdk_slots: condition 113 of the Eye-Fi rule answers "allowed" (the row
  *   is not grayed); OK on the row pushes the page's screen on the main menu app's screen stack;
  *   RIGHT on the row is swallowed. Both row callbacks return 1 ("handled"), so the stock On/Off
  *   pop-up, whose OK writes setting 0x193, never opens.
- * - The row's title descriptor becomes kind 5 (inline ASCII) "Fenykl", drawn in the stock font.
+ * - The row's title descriptor becomes kind 5 (inline ASCII) "Fovea", drawn in the stock font.
  * - The page draws no pixel: the Custom list view stays on screen and the page publishes its own
  *   model in GUI data slot 0x38, built from the list's own copy (tab column, frame) with the
  *   options as kind-5 title and value cells. The list redraws its slot right after the OK callback
@@ -39,7 +39,7 @@
 #define FUI_TITLE_STOCK0 0x05FA0004u	/* kind 4, lang 0x5FA "Eye-Fi" */
 #define FUI_TITLE_STOCK1 0x60D38D30u	/* an empty string */
 
-static const char fui_s_title[] = "Fenykl";
+static const char fui_s_title[] = "Fovea";
 
 /* --- the page model in slot 0x38 --- */
 
@@ -98,7 +98,7 @@ static int fui_publish(void)
 	fui.st.publishes++;
 	if (r != 1) {
 		fui.st.publish_fail++;
-		fenykl_log_err(&fenykl_ui_log, "gui_data_set(0x38) failed: %d", r);
+		fovea_log_err(&fovea_ui_log, "gui_data_set(0x38) failed: %d", r);
 	}
 	return r;
 }
@@ -109,7 +109,7 @@ static void fui_screen_free(void *screen)
 {
 	(void)screen;
 }
-FENYKL_CALLBACK(menu_screen_free, fui_screen_free);
+FOVEA_CALLBACK(menu_screen_free, fui_screen_free);
 
 /* Every way the app drops the screen (pop, menu end) passes here; the object is static, so the
    no-op free is returned on every core (0 would make the firmware free it). */
@@ -120,10 +120,10 @@ static void *fui_screen_delete(void *screen)
 	fui_page_close();
 	fui.open = false;
 	fui.fresh = false;
-	fenykl_log_info(&fenykl_ui_log, "close (%u)", fui.st.exits);
-	return (void *)FENYKL_CB(menu_screen_free, fui_screen_free);
+	fovea_log_info(&fovea_ui_log, "close (%u)", fui.st.exits);
+	return (void *)FOVEA_CB(menu_screen_free, fui_screen_free);
 }
-FENYKL_CALLBACK(menu_screen_delete, fui_screen_delete);
+FOVEA_CALLBACK(menu_screen_delete, fui_screen_delete);
 
 /* A key or dial on the page: 0, or the app's pop for MENU. */
 static unsigned int fui_screen_key(unsigned int c, unsigned int param, void *app)
@@ -136,18 +136,18 @@ static unsigned int fui_screen_key(unsigned int c, unsigned int param, void *app
 	fui.st.keys++;
 	if (r == FUI_LEAVE) {
 		fui.st.backs++;
-		fenykl_log_info(&fenykl_ui_log, "MENU: pop, depth %u",
-				fenykl_rd16((uint32_t)app + FUI_APP_DEPTH));
+		fovea_log_info(&fovea_ui_log, "MENU: pop, depth %u",
+				fovea_rd16((uint32_t)app + FUI_APP_DEPTH));
 		fw_call_menu_app_pop(FW_MENU_APP_POP_FN, app, FUI_POP_CANCEL);
 		return 0;
 	}
 	if (r == FUI_REDRAW)
 		d = fui_publish();
 	if (dial)
-		fenykl_log_dbg(&fenykl_ui_log, "dial %04x param %08x -> cursor %u value %d", c, param,
+		fovea_log_dbg(&fovea_ui_log, "dial %04x param %08x -> cursor %u value %d", c, param,
 			       fui.cursor, fui.edit_val);
 	else
-		fenykl_log_dbg(&fenykl_ui_log, "key %04x -> %d: cursor %u, data_set %d", c, r,
+		fovea_log_dbg(&fovea_ui_log, "key %04x -> %d: cursor %u, data_set %d", c, r,
 			       fui.cursor, d);
 	return 0;
 }
@@ -164,7 +164,7 @@ static unsigned int fui_screen_event(void *screen, unsigned int code, unsigned i
 		fui.fresh = false;
 		memcpy(fui.base, (const void *)FW_GUI_DATA_SLOT38, sizeof(fui.base));
 		r = fui_publish();
-		fenykl_log_info(&fenykl_ui_log, "page: %u rows, cursor %u, data_set %d (event %04x)",
+		fovea_log_info(&fovea_ui_log, "page: %u rows, cursor %u, data_set %d (event %04x)",
 				fui.nopts, fui.cursor, r, c);
 	}
 	if (c >= FUI_KEY_UP && c <= FUI_KEY_MENU + 1 && (c & 1)) {
@@ -179,38 +179,38 @@ static unsigned int fui_screen_event(void *screen, unsigned int code, unsigned i
 	}
 	r = fw_menu_app_default(app, code, param);
 	fui.st.sys++;
-	fenykl_log_info(&fenykl_ui_log, "event %04x param %08x -> default %x", c, param, r);
+	fovea_log_info(&fovea_ui_log, "event %04x param %08x -> default %x", c, param, r);
 	return r;
 }
-FENYKL_CALLBACK(menu_screen, fui_screen_event);
+FOVEA_CALLBACK(menu_screen, fui_screen_event);
 
 /* Pushes the screen as the app's push method would, without its factory: 0 or why not. */
 static int fui_push(void)
 {
-	uint32_t app = fenykl_rd32(FW_MENU_APP), top, vt, e;
+	uint32_t app = fovea_rd32(FW_MENU_APP), top, vt, e;
 	unsigned int want, depth;
 
-	if (!fenykl_dram_ptr(app, 4))
+	if (!fovea_dram_ptr(app, 4))
 		return -1;
-	if (fenykl_rd32(app) != FW_MENU_APP_VTABLE)
+	if (fovea_rd32(app) != FW_MENU_APP_VTABLE)
 		return -2;
-	want = fenykl_rd16(app + FUI_APP_WANT);
-	depth = fenykl_rd16(app + FUI_APP_DEPTH);
+	want = fovea_rd16(app + FUI_APP_WANT);
+	depth = fovea_rd16(app + FUI_APP_DEPTH);
 	if (want != depth || depth < 1 || depth >= FUI_APP_MAX)
 		return -3;
-	top = fenykl_rd32(app + FUI_APP_ENTRY(depth) + 4);
-	vt = fenykl_dram_ptr(top, 4) ? fenykl_rd32(top) : 0;
+	top = fovea_rd32(app + FUI_APP_ENTRY(depth) + 4);
+	vt = fovea_dram_ptr(top, 4) ? fovea_rd32(top) : 0;
 	if (vt != FW_MENU_SCREEN_VT_LIST0 && vt != FW_MENU_SCREEN_VT_LIST5) {
-		fenykl_log_err(&fenykl_ui_log, "top screen %08x has vtable %08x", top, vt);
+		fovea_log_err(&fovea_ui_log, "top screen %08x has vtable %08x", top, vt);
 		return -4;
 	}
 	e = app + FUI_APP_ENTRY(depth + 1);
 	memset((void *)e, 0, 0x10);
-	fenykl_wr32(e, FUI_PAGE_KIND);
-	fenykl_wr32(e + 4, (uint32_t)&fui.screen);
-	fenykl_wr32(e + 8, FUI_PAGE_KIND);
-	fenykl_wr16(app + FUI_APP_DEPTH, depth + 1);
-	fenykl_wr16(app + FUI_APP_WANT, depth + 1);
+	fovea_wr32(e, FUI_PAGE_KIND);
+	fovea_wr32(e + 4, (uint32_t)&fui.screen);
+	fovea_wr32(e + 8, FUI_PAGE_KIND);
+	fovea_wr16(app + FUI_APP_DEPTH, depth + 1);
+	fovea_wr16(app + FUI_APP_WANT, depth + 1);
 	return 0;
 }
 
@@ -221,7 +221,7 @@ static unsigned int fui_cond(void)
 	fui_count_core();
 	return FUI_COND_ALLOWED;
 }
-FENYKL_CALLBACK(mode_cond, fui_cond);
+FOVEA_CALLBACK(mode_cond, fui_cond);
 
 static int fui_row_ok(void *act)
 {
@@ -231,34 +231,34 @@ static int fui_row_ok(void *act)
 		return FUI_ROW_HANDLED;
 	if (fui.open) {
 		fui.st.refused++;
-		fenykl_log_err(&fenykl_ui_log, "OK on the row: page already open");
+		fovea_log_err(&fovea_ui_log, "OK on the row: page already open");
 		return FUI_ROW_HANDLED;
 	}
 	r = fui_push();
 	if (r) {
 		fui.st.refused++;
-		fenykl_log_err(&fenykl_ui_log, "NOT opened (%d): app %08x", r,
-			       fenykl_rd32(FW_MENU_APP));
+		fovea_log_err(&fovea_ui_log, "NOT opened (%d): app %08x", r,
+			       fovea_rd32(FW_MENU_APP));
 		return FUI_ROW_HANDLED;
 	}
 	fui_page_open();
 	fui.open = true;
 	fui.fresh = true;
-	fenykl_log_info(&fenykl_ui_log, "open: actuator %08x, depth %u", (uint32_t)act,
-			fenykl_rd16(fenykl_rd32(FW_MENU_APP) + FUI_APP_DEPTH));
+	fovea_log_info(&fovea_ui_log, "open: actuator %08x, depth %u", (uint32_t)act,
+			fovea_rd16(fovea_rd32(FW_MENU_APP) + FUI_APP_DEPTH));
 	return FUI_ROW_HANDLED;
 }
-FENYKL_CALLBACK(menu_row, fui_row_ok);
+FOVEA_CALLBACK(menu_row, fui_row_ok);
 
 static int fui_row_right(void *act)
 {
 	if (fui_count_core())
 		return FUI_ROW_HANDLED;
 	fui.st.wrap_pass++;
-	fenykl_log_dbg(&fenykl_ui_log, "RIGHT on the row: swallowed, actuator %08x", (uint32_t)act);
+	fovea_log_dbg(&fovea_ui_log, "RIGHT on the row: swallowed, actuator %08x", (uint32_t)act);
 	return FUI_ROW_HANDLED;
 }
-FENYKL_CALLBACK(menu_row, fui_row_right);
+FOVEA_CALLBACK(menu_row, fui_row_right);
 
 /* --- setup (task) --- */
 
@@ -274,45 +274,45 @@ static const struct fui_expect fui_stock[] = {
 /* The row callbacks before the condition: the row is never enabled with the stock pop-up behind it. */
 static int fui_take_row(void)
 {
-	int ok = FENYKL_SLOT_REPLACE(eyefi_ok_fn, fui_row_ok);
-	int right = ok ? 0 : FENYKL_SLOT_REPLACE(eyefi_right_fn, fui_row_right);
-	int cond = ok || right ? 0 : FENYKL_SLOT_REPLACE(mode_cond_eyefi, fui_cond);
+	int ok = FOVEA_SLOT_REPLACE(eyefi_ok_fn, fui_row_ok);
+	int right = ok ? 0 : FOVEA_SLOT_REPLACE(eyefi_right_fn, fui_row_right);
+	int cond = ok || right ? 0 : FOVEA_SLOT_REPLACE(mode_cond_eyefi, fui_cond);
 
 	if (!ok && !right && !cond)
 		return 0;
-	fenykl_log_err(&fenykl_ui_log, "slots NOT replaced: ok %d, right %d, cond %d", ok, right,
+	fovea_log_err(&fovea_ui_log, "slots NOT replaced: ok %d, right %d, cond %d", ok, right,
 		       cond);
-	cond = fenykl_slot_restore(&fenykl_slot_mode_cond_eyefi);
-	right = fenykl_slot_restore(&fenykl_slot_eyefi_right_fn);
-	ok = fenykl_slot_restore(&fenykl_slot_eyefi_ok_fn);
-	fenykl_log_err(&fenykl_ui_log, "restored: cond %d, right %d, ok %d", cond, right, ok);
-	return FENYKL_UI_ESTOCK;
+	cond = fovea_slot_restore(&fovea_slot_mode_cond_eyefi);
+	right = fovea_slot_restore(&fovea_slot_eyefi_right_fn);
+	ok = fovea_slot_restore(&fovea_slot_eyefi_ok_fn);
+	fovea_log_err(&fovea_ui_log, "restored: cond %d, right %d, ok %d", cond, right, ok);
+	return FOVEA_UI_ESTOCK;
 }
 
-int fenykl_ui_install(void)
+int fovea_ui_install(void)
 {
 	int r = fui_prepare();
 
 	if (r)
 		return r;
 	if (!fui_check_words(fui_stock, FUI_STOCK))
-		return FENYKL_UI_ESTOCK;
-	fui.screen_vt[0] = FENYKL_CB(menu_screen, fui_screen_event);
-	fui.screen_vt[1] = FENYKL_CB(menu_screen_delete, fui_screen_delete);
+		return FOVEA_UI_ESTOCK;
+	fui.screen_vt[0] = FOVEA_CB(menu_screen, fui_screen_event);
+	fui.screen_vt[1] = FOVEA_CB(menu_screen_delete, fui_screen_delete);
 	fui.screen = (uint32_t)fui.screen_vt;
 	r = fui_take_row();
 	if (r)
 		return r;
 	/* pointer first: a torn read gives one list build an empty title (the stock text) */
-	fenykl_wr32(FUI_TITLE_W1, (uint32_t)fui_s_title);
-	fenykl_wr32(FUI_TITLE_W0, FUI_KIND_INLINE);
+	fovea_wr32(FUI_TITLE_W1, (uint32_t)fui_s_title);
+	fovea_wr32(FUI_TITLE_W0, FUI_KIND_INLINE);
 	fui.installed = true;
-	fenykl_log_info(&fenykl_ui_log, "installed: Custom K Eye-Fi row, %u rows, title %08x %08x",
-			fui.nopts, fenykl_rd32(FUI_TITLE_W0), fenykl_rd32(FUI_TITLE_W1));
+	fovea_log_info(&fovea_ui_log, "installed: Custom K Eye-Fi row, %u rows, title %08x %08x",
+			fui.nopts, fovea_rd32(FUI_TITLE_W0), fovea_rd32(FUI_TITLE_W1));
 	return 0;
 }
 
-void fenykl_ui_tick(void)
+void fovea_ui_tick(void)
 {
 	if (!fui.installed)
 		return;

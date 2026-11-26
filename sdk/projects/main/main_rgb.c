@@ -2,7 +2,7 @@
  * main: the R, G and B curves of stills (sdk/docs/imgparam.md, "The RGB gamma").
  *
  * A still pass applies a curve to each of R, G and B before its brightness curve, from a table
- * packed into its block (body.h, fenykl_img_rgb_*) [camera 2026-11-18: one inverted channel
+ * packed into its block (body.h, fovea_img_rgb_*) [camera 2026-11-18: one inverted channel
  * changed only that channel]. main_curve.c's img_finish_build hook calls main_rgb_apply after the
  * original for still builds: while the look has a Color Chrome Effect or a toning, the camera's
  * three curves go through its lift and each channel's toning (main_rgb_px.c) into the block, and
@@ -18,7 +18,7 @@
 #include "main_rgb.h"
 #include "main_rgb_px.h"
 
-#if FENYKL_HAS_IMG_EXEC && FENYKL_TARGET_EPL3
+#if FOVEA_HAS_IMG_EXEC && FOVEA_TARGET_EPL3
 
 struct main_rgb_state {
 	/* hook side, CPU0 */
@@ -38,26 +38,26 @@ struct main_rgb_state {
 static struct main_rgb_state main_rgb_st;
 static uint32_t main_rgb_table[MAIN_RGB_N];
 
-static FENYKL_LOG_MODULE(main_rgb_log, "rgb", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_rgb_log, "rgb", FOVEA_LOG_INFO);
 
 #if MAIN_RGBTEST
-static void main_rgb_test_apply(const struct fenykl_cfg_opt *o, int32_t old);
+static void main_rgb_test_apply(const struct fovea_cfg_opt *o, int32_t old);
 
 static const char *const main_rgb_test_names[] = { "off", "r", "g", "b" };
 static const char *const main_rgb_test_texts[] = { "Off", "R inverted", "G inverted",
 						   "B inverted" };
 
-FENYKL_CFG_ENUM(main_rgb_test_opt, "main.rgbtest", "RGB test", &main_grp_sys, 0,
+FOVEA_CFG_ENUM(main_rgb_test_opt, "main.rgbtest", "RGB test", &main_grp_sys, 0,
 		main_rgb_test_names, .texts = main_rgb_test_texts,
 		.on_change = main_rgb_test_apply);
 
-static void main_rgb_test_apply(const struct fenykl_cfg_opt *o, int32_t old)
+static void main_rgb_test_apply(const struct fovea_cfg_opt *o, int32_t old)
 {
 	(void)o;
 	(void)old;
 	main_rgb_st.test = main_rgb_test_opt >= 0 && main_rgb_test_opt <= 3 ?
 			   (uint32_t)main_rgb_test_opt : 0;
-	fenykl_log_info(&main_rgb_log, "RGB test %s", main_rgb_test_texts[main_rgb_st.test]);
+	fovea_log_info(&main_rgb_log, "RGB test %s", main_rgb_test_texts[main_rgb_st.test]);
 }
 
 static uint32_t main_rgb_invert(void)
@@ -95,23 +95,23 @@ bool main_rgb_apply(void *blk, uint32_t state, const struct main_rgb_adj *adj, u
 	struct main_rgb_state *st = &main_rgb_st;
 	const uint16_t *t[MAIN_RGB_FIELDS];
 	uint32_t invert = main_rgb_invert();
-	bool ok = fenykl_img_rgb_curves(state, t);
+	bool ok = fovea_img_rgb_curves(state, t);
 
 	if (ok)
 		for (unsigned int k = 0; k < MAIN_RGB_FIELDS; k++)
 			st->last_t[k] = (uint32_t)t[k];
 	if (adj || invert) {
-		if (!fenykl_img_rgb_on(blk)) {
+		if (!fovea_img_rgb_on(blk)) {
 			st->unit_off++;
 		} else if (!ok) {
 			st->bad_curves++;
 		} else {
-			uint32_t *dst = fenykl_img_rgb_table(blk);
+			uint32_t *dst = fovea_img_rgb_table(blk);
 
 			main_rgb_compose(t, adj, gen, invert);
 			for (unsigned int i = 0; i < MAIN_RGB_N; i++)
 				dst[i] = main_rgb_table[i];
-			fenykl_img_rgb_reload();
+			fovea_img_rgb_reload();
 			st->written_blk = (uint32_t)blk;
 			st->applied++;
 			return true;
@@ -119,8 +119,8 @@ bool main_rgb_apply(void *blk, uint32_t state, const struct main_rgb_adj *adj, u
 	}
 	if (st->written_blk == (uint32_t)blk) {
 		if (ok) {
-			main_rgb_pack(fenykl_img_rgb_table(blk), t[0], t[1], t[2], 0, 0);
-			fenykl_img_rgb_reload();
+			main_rgb_pack(fovea_img_rgb_table(blk), t[0], t[1], t[2], 0, 0);
+			fovea_img_rgb_reload();
 			st->written_blk = 0;
 			st->restored++;
 		} else {
@@ -145,14 +145,14 @@ void main_rgb_tick(void)
 		return;
 	for (unsigned int k = 0; k < MAIN_RGB_FIELDS; k++)
 		st->logged_t[k] = t[k];
-	fenykl_log_info(&main_rgb_log, "still: camera R G B curves %08x %08x %08x", t[0], t[1], t[2]);
+	fovea_log_info(&main_rgb_log, "still: camera R G B curves %08x %08x %08x", t[0], t[1], t[2]);
 }
 
 void main_rgb_status(void)
 {
 	const struct main_rgb_state *st = &main_rgb_st;
 
-	fenykl_log_info(&main_rgb_log, "rgb: applied %u restored %u unit off %u bad curves %u",
+	fovea_log_info(&main_rgb_log, "rgb: applied %u restored %u unit off %u bad curves %u",
 			st->applied, st->restored, st->unit_off, st->bad_curves);
 }
 

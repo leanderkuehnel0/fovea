@@ -2,69 +2,69 @@
  * Camera body state for plugins that name no firmware symbol (projects/main): the GUI, the lens,
  * the battery, the firmware's AF statistics, the display and OSD buffers, the img_exec pass
  * layout and the peaking passes and overlay. The API is the same on every target; each target
- * implements it in its own arch/<camera>/fenykl_body.h (static inline, so a call costs what the
+ * implements it in its own arch/<camera>/fovea_body.h (static inline, so a call costs what the
  * firmware read costs).
  * Every group but the GUI is a capability (target.toml): a target without it has no declarations,
  * and plugin.toml [capabilities.<name>] builds the plugin files that use it only where it exists.
  * The shot, img_exec and peak groups mirror the E-PL3's encodings (buffer index ^ 1, hide mask
  * bits, IMG_CTRL offsets, display layers): expect to reshape them with a second implementation.
  */
-#ifndef _FENYKL_BODY_H
-#define _FENYKL_BODY_H
+#ifndef _FOVEA_BODY_H
+#define _FOVEA_BODY_H
 
 #include <stdbool.h>
-#include <fenykl.h>
+#include <fovea.h>
 
 /* --- GUI, every target; CPU0 --- */
 
 /* GUI super state << 8 | state, in the target's own encoding (for logs and target code). */
-static inline uint16_t fenykl_gui_state(void);
-#define FENYKL_GUI_SUPER(gui) ((gui) >> 8)
+static inline uint16_t fovea_gui_state(void);
+#define FOVEA_GUI_SUPER(gui) ((gui) >> 8)
 /* The GUI shows a live-view screen (E-PL3: super state SS_REC). */
-static inline bool fenykl_gui_live_view(void);
+static inline bool fovea_gui_live_view(void);
 /* The GUI shows single playback. */
-static inline bool fenykl_gui_playback(void);
+static inline bool fovea_gui_playback(void);
 
 /* The firmware's pool for its largest malloc blocks (E-PL3: 40 of 16 KiB, which HUD bitmaps and
    task stacks over 2 KiB share with the firmware): blocks in use and the peak since boot into
    *used and *peak, and the pool's size as the result; 0 (nothing written) where not known. */
-static inline uint32_t fenykl_mem_pool(uint32_t *used, uint32_t *peak);
+static inline uint32_t fovea_mem_pool(uint32_t *used, uint32_t *peak);
 
 /* --- lens: lens and exposure readings; CPU0 --- */
-#if FENYKL_HAS_LENS
+#if FOVEA_HAS_LENS
 /* An electronic lens is attached. */
-static inline bool fenykl_lens_attached(void);
+static inline bool fovea_lens_attached(void);
 /* Object (focus) distance in mm, 0xFFFFFFFF = infinity; meaningless without a lens. */
-static inline uint32_t fenykl_lens_focus_mm(void);
+static inline uint32_t fovea_lens_focus_mm(void);
 /* Focal length in integer mm of the live lens state (the firmware's default without a lens). */
-static inline uint32_t fenykl_lens_focal_mm(void);
+static inline uint32_t fovea_lens_focal_mm(void);
 /* Shooting Av, APEX x 256; 0 while unset (also f/1.0). */
-static inline uint32_t fenykl_lens_av(void);
+static inline uint32_t fovea_lens_av(void);
 /* Live iris Av, APEX x 256 (for logs: not checked against the shooting Av). */
-static inline uint32_t fenykl_lens_iris_av(void);
+static inline uint32_t fovea_lens_iris_av(void);
 #endif
 
 /* --- batt: battery voltage and power source; CPU0 task --- */
-#if FENYKL_HAS_BATT
-#define FENYKL_BATT_EBUSY (-1)		/* the battery check held the A/D too long: no read */
-#define FENYKL_BATT_ESTANDBY (-2)	/* the stock check is off (standby): no read */
+#if FOVEA_HAS_BATT
+#define FOVEA_BATT_EBUSY (-1)		/* the battery check held the A/D too long: no read */
+#define FOVEA_BATT_ESTANDBY (-2)	/* the stock check is off (standby): no read */
 
 /* Battery voltage in the target's A/D counts into *v, read as the firmware's own checks do: 0 or
-   FENYKL_BATT_E*. May block for a few ms (E-PL3: waits for an A/D request). */
-static inline int fenykl_batt_read(uint32_t *v);
+   FOVEA_BATT_E*. May block for a few ms (E-PL3: waits for an A/D request). */
+static inline int fovea_batt_read(uint32_t *v);
 /* Power source word, for logs: it changes when the source does. */
-static inline uint32_t fenykl_power_src(void);
-/* src (fenykl_power_src) is a battery, not an AC adapter or DC coupler. */
-static inline bool fenykl_power_src_batt(uint32_t src);
+static inline uint32_t fovea_power_src(void);
+/* src (fovea_power_src) is a battery, not an AC adapter or DC coupler. */
+static inline bool fovea_power_src_batt(uint32_t src);
 #endif
 
 /* --- afc: the firmware's own contrast client, AF settings and the contrast driver; CPU0 --- */
-#if FENYKL_HAS_AFC
-#define FENYKL_AF_AREA_NONE (-1)
+#if FOVEA_HAS_AFC
+#define FOVEA_AF_AREA_NONE (-1)
 
 /* The firmware client's statistics grid: channels HPF1, HPF2, HPF3 (E-PL3: and HPFV), chan_words
    u32 apart. */
-struct fenykl_af_grid {
+struct fovea_af_grid {
 	const volatile uint32_t *buf;	/* DMA buffer, uncached */
 	uint32_t chan_words;
 	uint8_t cols, rows;
@@ -73,229 +73,229 @@ struct fenykl_af_grid {
 };
 
 /* Manual focus is set. */
-static inline bool fenykl_af_mf(void);
+static inline bool fovea_af_mf(void);
 /* The shutter button is half or fully pressed. */
-static inline bool fenykl_af_half(void);
-/* Grid area of the selected AF target, FENYKL_AF_AREA_NONE without one. */
-static inline int fenykl_af_target_area(void);
+static inline bool fovea_af_half(void);
+/* Grid area of the selected AF target, FOVEA_AF_AREA_NONE without one. */
+static inline int fovea_af_target_area(void);
 /* The AF area mode is "all targets". */
-static inline bool fenykl_af_all_targets(void);
+static inline bool fovea_af_all_targets(void);
 /* The firmware client's grid into *g; false while it has none (MF, or freed). Values unchecked. */
-static inline bool fenykl_af_grid(struct fenykl_af_grid *g);
+static inline bool fovea_af_grid(struct fovea_af_grid *g);
 
 /*
- * The contrast driver's client protocol, for the own client (lib/afc.c). Also from fenykl_body.h:
- * FENYKL_CNT_SET_SIZE (contrast_setting bytes), FENYKL_CNT_SET_INFO (its leading parameter part;
- * the driver writes the rest), FENYKL_CNT_SET_NUMBER (offset of its u16 frame count: 0xFFFF
- * endless, 0 = detach at the next frame), FENYKL_CNT_REQ_SIZE (cam_request object bytes),
- * FENYKL_CNT_EV_ST, FENYKL_CNT_EV_CP, FENYKL_CNT_EV_ERR (frame callback events: frame start, data
- * complete, error; 0 if the body has none), FENYKL_CNT_DMA_WORDS and FENYKL_CNT_DMA_ALIGN (the
- * client's DMA buffer), FENYKL_CNT_DMA_STATS (word offset in it of the statistics a plugin reads)
- * and FENYKL_CNT_STATS_CHANNELS (their HPF channels, from HPF1).
+ * The contrast driver's client protocol, for the own client (lib/afc.c). Also from fovea_body.h:
+ * FOVEA_CNT_SET_SIZE (contrast_setting bytes), FOVEA_CNT_SET_INFO (its leading parameter part;
+ * the driver writes the rest), FOVEA_CNT_SET_NUMBER (offset of its u16 frame count: 0xFFFF
+ * endless, 0 = detach at the next frame), FOVEA_CNT_REQ_SIZE (cam_request object bytes),
+ * FOVEA_CNT_EV_ST, FOVEA_CNT_EV_CP, FOVEA_CNT_EV_ERR (frame callback events: frame start, data
+ * complete, error; 0 if the body has none), FOVEA_CNT_DMA_WORDS and FOVEA_CNT_DMA_ALIGN (the
+ * client's DMA buffer), FOVEA_CNT_DMA_STATS (word offset in it of the statistics a plugin reads)
+ * and FOVEA_CNT_STATS_CHANNELS (their HPF channels, from HPF1).
  */
 /* fcs's contrast_setting while fcs runs a grid the own client may copy (stills framing through AF,
    no half-press); its grid pattern, cols and rows into *pat, *cols, *rows. 0 otherwise. */
-static inline uint32_t fenykl_cnt_fcs_setting(uint8_t *pat, uint8_t *cols, uint8_t *rows);
+static inline uint32_t fovea_cnt_fcs_setting(uint8_t *pat, uint8_t *cols, uint8_t *rows);
 /* Readies set, a copy of fcs's, for an attach writing into dma (uncached): endless, every update
    bit fcs uses. */
-static inline void fenykl_cnt_setting_prep(uint8_t *set, uint32_t dma);
+static inline void fovea_cnt_setting_prep(uint8_t *set, uint32_t dma);
 /* Fills the zeroed request req for an attach of set with the callbacks; arg where the body has
    a callback argument. */
-static inline void fenykl_cnt_req_prep(void *req, uint32_t set, uint32_t frame_cb, uint32_t done_cb,
+static inline void fovea_cnt_req_prep(void *req, uint32_t set, uint32_t frame_cb, uint32_t done_cb,
 				       uint32_t arg);
 /* The driver has a client linked other than the one of set. */
-static inline bool fenykl_cnt_foreign(uint32_t set);
+static inline bool fovea_cnt_foreign(uint32_t set);
 /* The GUI shows a stills live-view screen the own client may run on. */
-static inline bool fenykl_cnt_lv(void);
+static inline bool fovea_cnt_lv(void);
 /* Movie mode, or another live-view mode the own client must avoid (true without take_focus). */
-static inline bool fenykl_cnt_movie(void);
+static inline bool fovea_cnt_movie(void);
 /* The driver runs a debug mode (false on a body without one). */
-static inline bool fenykl_cnt_drv_dbg(void);
+static inline bool fovea_cnt_drv_dbg(void);
 #endif
 
 /* --- shot: display, OSD layers and the lent RECFILE buffer; CPU0 task --- */
-#if FENYKL_HAS_SHOT
+#if FOVEA_HAS_SHOT
 /*
- * Also from fenykl_body.h: FENYKL_DISP_W, FENYKL_DISP_H (the panel: the OSD canvas it shows),
- * FENYKL_DISP_SQUARE_W (its width at square pixels), FENYKL_DISP_LV_PITCH, FENYKL_DISP_LV_BYTES
- * (the live-view buffers), FENYKL_OSD_LAYERS, FENYKL_OSD_PLANE_W, FENYKL_OSD_PLANE_H (an OSD
+ * Also from fovea_body.h: FOVEA_DISP_W, FOVEA_DISP_H (the panel: the OSD canvas it shows),
+ * FOVEA_DISP_SQUARE_W (its width at square pixels), FOVEA_DISP_LV_PITCH, FOVEA_DISP_LV_BYTES
+ * (the live-view buffers), FOVEA_OSD_LAYERS, FOVEA_OSD_PLANE_W, FOVEA_OSD_PLANE_H (an OSD
  * buffer) and, per layer,
- * initializers FENYKL_OSD_BPP, FENYKL_OSD_PAL_ENTRIES and FENYKL_OSD_PAL_FIRST (its entries in
- * fenykl_osd_palettes(), FENYKL_OSD_PAL_TOTAL in all), FENYKL_OSD_STACK (layers bottom to top),
- * FENYKL_FRAMES_PITCH, FENYKL_FRAMES_H and FENYKL_FRAMES_PAL (the face/AF frame layer).
+ * initializers FOVEA_OSD_BPP, FOVEA_OSD_PAL_ENTRIES and FOVEA_OSD_PAL_FIRST (its entries in
+ * fovea_osd_palettes(), FOVEA_OSD_PAL_TOTAL in all), FOVEA_OSD_STACK (layers bottom to top),
+ * FOVEA_FRAMES_PITCH, FOVEA_FRAMES_H and FOVEA_FRAMES_PAL (the face/AF frame layer).
  */
 
 /* a is a word-aligned DRAM address whose next bytes lie below the firmware image. */
-static inline bool fenykl_dram(uint32_t a, uint32_t bytes);
+static inline bool fovea_dram(uint32_t a, uint32_t bytes);
 /* Cached alias of a DRAM address. */
-static inline uint32_t fenykl_cached(uint32_t a);
+static inline uint32_t fovea_cached(uint32_t a);
 /* The live-view buffer the display shows (any alias). */
-static inline uint32_t fenykl_disp_lv(void);
+static inline uint32_t fovea_disp_lv(void);
 /* Where buffer lv is placed on the display; false (*x, *y untouched) if it is not a live-view
    display buffer. */
-static inline bool fenykl_disp_lv_pos(uint32_t lv, uint32_t *x, uint32_t *y);
+static inline bool fovea_disp_lv_pos(uint32_t lv, uint32_t *x, uint32_t *y);
 /* Display controller registers, for logs: img1 x and y (start << 16 | size), OSD mix order. */
-static inline uint32_t fenykl_disp_img1_x(void);
-static inline uint32_t fenykl_disp_img1_y(void);
-static inline uint32_t fenykl_disp_mix(void);
+static inline uint32_t fovea_disp_img1_x(void);
+static inline uint32_t fovea_disp_img1_y(void);
+static inline uint32_t fovea_disp_mix(void);
 /* Bits per pixel the GUI set for layer l. */
-static inline unsigned int fenykl_osd_bpp(unsigned int l);
+static inline unsigned int fovea_osd_bpp(unsigned int l);
 /* Buffer index the GUI draws into; between frames the shown one is this ^ 1. */
-static inline uint32_t fenykl_osd_draw_buf(void);
+static inline uint32_t fovea_osd_draw_buf(void);
 /* Hidden layers: bit 4 * l for layer l. */
-static inline uint32_t fenykl_osd_hide_mask(void);
-/* Pixels of buffer b of layer l, 0 if its descriptor is not a FENYKL_OSD_PLANE_W x _H plane. */
-static inline uint32_t fenykl_osd_buf(unsigned int l, unsigned int b);
+static inline uint32_t fovea_osd_hide_mask(void);
+/* Pixels of buffer b of layer l, 0 if its descriptor is not a FOVEA_OSD_PLANE_W x _H plane. */
+static inline uint32_t fovea_osd_buf(unsigned int l, unsigned int b);
 /* The buffer of layer l the display shows (any alias). */
-static inline uint32_t fenykl_osd_shown(unsigned int l);
+static inline uint32_t fovea_osd_shown(unsigned int l);
 /* All layer palettes: {Y, Cb, Cr, alpha} per entry. */
-static inline const uint8_t *fenykl_osd_palettes(void);
-/* The firmware's face/AF frame layer (FENYKL_FRAMES_PITCH x FENYKL_FRAMES_H palette indices): the
+static inline const uint8_t *fovea_osd_palettes(void);
+/* The firmware's face/AF frame layer (FOVEA_FRAMES_PITCH x FOVEA_FRAMES_H palette indices): the
    buffer the display shows (any alias, 0 = none), its source size w x h scaled to to_w x to_h from
-   the canvas origin, and its FENYKL_FRAMES_PAL colours {R, G, B, pad}. */
-static inline uint32_t fenykl_frames_shown(void);
-static inline void fenykl_frames_geom(uint16_t *w, uint16_t *h, uint16_t *to_w, uint16_t *to_h);
-static inline const uint8_t *fenykl_frames_palette(void);
-/* RECFILE has a free run for bytes: fenykl_recfile_alloc would not block. */
-static inline bool fenykl_recfile_fits(uint32_t bytes);
-/* Lends bytes of RECFILE, uncached; blocks until free. fenykl_recfile_free gives it back. */
-static inline uint32_t fenykl_recfile_alloc(uint32_t bytes);
-static inline void fenykl_recfile_free(uint32_t buf);
+   the canvas origin, and its FOVEA_FRAMES_PAL colours {R, G, B, pad}. */
+static inline uint32_t fovea_frames_shown(void);
+static inline void fovea_frames_geom(uint16_t *w, uint16_t *h, uint16_t *to_w, uint16_t *to_h);
+static inline const uint8_t *fovea_frames_palette(void);
+/* RECFILE has a free run for bytes: fovea_recfile_alloc would not block. */
+static inline bool fovea_recfile_fits(uint32_t bytes);
+/* Lends bytes of RECFILE, uncached; blocks until free. fovea_recfile_free gives it back. */
+static inline uint32_t fovea_recfile_alloc(uint32_t bytes);
+static inline void fovea_recfile_free(uint32_t buf);
 #endif
 
 /* --- img_exec: the layout an img_exec hook reads; any core --- */
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 /*
- * Also from fenykl_body.h, offsets into IMG_CTRL (img_exec's argument) and IMG_PARAM:
- * FENYKL_IMG_CTRL_FLAG (u32), FENYKL_IMG_CTRL_PARAM (IMG_PARAM *), FENYKL_IMG_CTRL_MODE (u8 mode),
- * FENYKL_IMG_FLAG_ENGINE2 (flag bit: engine 2), FENYKL_IMG_PARAM_MAT (s16 colour matrix, row major,
- * 0x80 = 1.0) and FENYKL_IMG_MAT_N (its entries); the picture-mode tone the pass applies, s8 each:
- * FENYKL_IMG_PARAM_SHARP, _CONTRAST, _SATURATION (FENYKL_IMG_TONE_MIN..MAX, as the menu's -2..+2)
- * and _NF (noise filter; FENYKL_IMG_NF_OFF is the only value known).
+ * Also from fovea_body.h, offsets into IMG_CTRL (img_exec's argument) and IMG_PARAM:
+ * FOVEA_IMG_CTRL_FLAG (u32), FOVEA_IMG_CTRL_PARAM (IMG_PARAM *), FOVEA_IMG_CTRL_MODE (u8 mode),
+ * FOVEA_IMG_FLAG_ENGINE2 (flag bit: engine 2), FOVEA_IMG_PARAM_MAT (s16 colour matrix, row major,
+ * 0x80 = 1.0) and FOVEA_IMG_MAT_N (its entries); the picture-mode tone the pass applies, s8 each:
+ * FOVEA_IMG_PARAM_SHARP, _CONTRAST, _SATURATION (FOVEA_IMG_TONE_MIN..MAX, as the menu's -2..+2)
+ * and _NF (noise filter; FOVEA_IMG_NF_OFF is the only value known).
  */
 
 /* The pass class of mode: 0 and 1 apply the colour matrix, 2 and 3 do not. */
-static inline unsigned int fenykl_img_mode_class(unsigned int mode);
+static inline unsigned int fovea_img_mode_class(unsigned int mode);
 
 /* Output 1 of pass ctrl as IMG_CTRL describes it (read after the pass ran): its buffer (any
    alias, 0 = none), whole size, and the step between Y samples (1: a Y plane, 2: YUYV). */
-struct fenykl_img_out {
+struct fovea_img_out {
 	uint32_t addr;
 	uint16_t w, h;
 	uint8_t y_step;
 };
-static inline void fenykl_img_out1(const void *ctrl, struct fenykl_img_out *o);
+static inline void fovea_img_out1(const void *ctrl, struct fovea_img_out *o);
 /* Other IMG_CTRL words for a diagnostic log: output 2 and the work buffer (0 = none). */
-static inline uint32_t fenykl_img_out2_addr(const void *ctrl);
-static inline uint32_t fenykl_img_work_addr(const void *ctrl);
+static inline uint32_t fovea_img_out2_addr(const void *ctrl);
+static inline uint32_t fovea_img_work_addr(const void *ctrl);
 
 /*
  * A still's tone curves, from an img_finish_build hook after the original: blk, ctrl and state are
- * its A0, A1 and D1. A curve is FENYKL_IMG_CURVE_N x u16, 8-bit index to 10-bit value
- * (FENYKL_IMG_CURVE_MAX). The pass applies the R, G and B curves to linear RGB (after white balance
+ * its A0, A1 and D1. A curve is FOVEA_IMG_CURVE_N x u16, 8-bit index to 10-bit value
+ * (FOVEA_IMG_CURVE_MAX). The pass applies the R, G and B curves to linear RGB (after white balance
  * and the colour matrix), then the brightness curve to Y. A written curve is loaded by this pass
  * and stays in the image processor for later still passes that do not rebuild theirs; live view is
  * not affected.
  */
 /* blk is the block a still pass loads its curves from (ctrl is a still build). */
-static inline bool fenykl_img_still_build(const void *ctrl, const void *blk);
+static inline bool fovea_img_still_build(const void *ctrl, const void *blk);
 /* The block's brightness curve pointer; whether p is one of the camera's curves. */
-static inline uint32_t fenykl_img_ycurve(const void *blk);
-static inline bool fenykl_img_ycurve_stock(uint32_t p);
+static inline uint32_t fovea_img_ycurve(const void *blk);
+static inline bool fovea_img_ycurve_stock(uint32_t p);
 /* Points the block's brightness curve at curve (in DRAM by the time the pass runs: write it
    back) and has the pass load it. */
-static inline void fenykl_img_set_ycurve(void *blk, const uint16_t *curve);
+static inline void fovea_img_set_ycurve(void *blk, const uint16_t *curve);
 /* The camera's R, G and B curves this build packed (from state) into t[3]; false if they are not
    the camera's or not readable. */
-static inline bool fenykl_img_rgb_curves(uint32_t state, const uint16_t **t);
+static inline bool fovea_img_rgb_curves(uint32_t state, const uint16_t **t);
 /* The block's RGB curve unit is on. */
-static inline bool fenykl_img_rgb_on(const void *blk);
-/* The block's packed RGB table, FENYKL_IMG_CURVE_N x u32, entry i = B[i] << 20 | G[i] << 10 |
-   R[i] (10 bits each); after writing it, fenykl_img_rgb_reload has the pass load it. */
-static inline uint32_t *fenykl_img_rgb_table(void *blk);
-static inline void fenykl_img_rgb_reload(void);
+static inline bool fovea_img_rgb_on(const void *blk);
+/* The block's packed RGB table, FOVEA_IMG_CURVE_N x u32, entry i = B[i] << 20 | G[i] << 10 |
+   R[i] (10 bits each); after writing it, fovea_img_rgb_reload has the pass load it. */
+static inline uint32_t *fovea_img_rgb_table(void *blk);
+static inline void fovea_img_rgb_reload(void);
 /* Has the next pass that uses these curves load its own (both curves), e.g. after a still whose
    curves were written, before a pass whose build kept its block as it was. */
-static inline void fenykl_img_reload(void);
+static inline void fovea_img_reload(void);
 #endif
 
 /* --- exif: a still's EXIF record, from an exif_serialize hook before the original --- */
-#if FENYKL_HAS_EXIF
+#if FOVEA_HAS_EXIF
 /*
  * The record holds the values of the file's tags; what it holds when exif_serialize is called is
  * what the file gets (put the firmware's values back after the original). Also from
- * fenykl_body.h, offsets into the record: FENYKL_EXIF_DESC (ImageDescription, FENYKL_EXIF_TEXT_N
- * chars, space padded, NUL last), FENYKL_EXIF_MAXAP, _FOCAL, _FNUMBER (rationals: u32 numerator,
- * u32 denominator), FENYKL_EXIF_LENS_MODEL (the maker note's lens name, FENYKL_EXIF_TEXT_N chars,
- * NUL padded), FENYKL_EXIF_MAXAP_MIN, _MAXAP_MAX, _MAXAP_LENS (u16, 256 x APEX) and
- * FENYKL_EXIF_FOCAL_MIN, _FOCAL_MAX (u16 mm), FENYKL_EXIF_REC_BYTES (the record's size).
+ * fovea_body.h, offsets into the record: FOVEA_EXIF_DESC (ImageDescription, FOVEA_EXIF_TEXT_N
+ * chars, space padded, NUL last), FOVEA_EXIF_MAXAP, _FOCAL, _FNUMBER (rationals: u32 numerator,
+ * u32 denominator), FOVEA_EXIF_LENS_MODEL (the maker note's lens name, FOVEA_EXIF_TEXT_N chars,
+ * NUL padded), FOVEA_EXIF_MAXAP_MIN, _MAXAP_MAX, _MAXAP_LENS (u16, 256 x APEX) and
+ * FOVEA_EXIF_FOCAL_MIN, _FOCAL_MAX (u16 mm), FOVEA_EXIF_REC_BYTES (the record's size).
  */
 /* rec is a record the hook may read and write. */
-static inline bool fenykl_exif_rec(const void *rec);
+static inline bool fovea_exif_rec(const void *rec);
 #endif
 
 /* --- peak: a line image pass after the live-view pass and an alpha overlay layer; CPU0 --- */
-#if FENYKL_HAS_PEAK
+#if FOVEA_HAS_PEAK
 /*
- * Needs the shot and img_exec groups. Also from fenykl_body.h: FENYKL_PEAK_CTRL_SIZE (bytes of
- * an img_exec argument copy), FENYKL_PEAK_LN_W, FENYKL_PEAK_LN_H (line image: 1 B/px, row pitch,
- * rows), FENYKL_PEAK_LUM_BYTES (the pass's statistics scratch), FENYKL_PEAK_LUT_N (u16 entries of
- * a Y LUT), FENYKL_PEAK_SHADOW_N (words a shadow patch saves), FENYKL_OVL_RED (an opaque red
- * overlay pixel, 4 B/px) and struct fenykl_ovl (the overlay's firmware request and saved
+ * Needs the shot and img_exec groups. Also from fovea_body.h: FOVEA_PEAK_CTRL_SIZE (bytes of
+ * an img_exec argument copy), FOVEA_PEAK_LN_W, FOVEA_PEAK_LN_H (line image: 1 B/px, row pitch,
+ * rows), FOVEA_PEAK_LUM_BYTES (the pass's statistics scratch), FOVEA_PEAK_LUT_N (u16 entries of
+ * a Y LUT), FOVEA_PEAK_SHADOW_N (words a shadow patch saves), FOVEA_OVL_RED (an opaque red
+ * overlay pixel, 4 B/px) and struct fovea_ovl (the overlay's firmware request and saved
  * registers, kept by the caller).
  */
-struct fenykl_ovl;
+struct fovea_ovl;
 
-struct fenykl_peak_layout {
+struct fovea_peak_layout {
 	uint32_t out1_bytes;		/* the pass's display output buffer */
 	uint16_t ln_w, ln_h;		/* line image area from 0,0 */
 	uint16_t x, y, w, h;		/* live-view area in the display output buffer */
 };
 
 /* ctrl (img_exec's argument) is a still live-view pass a line pass may follow. */
-static inline bool fenykl_peak_lv_pass(const void *ctrl);
+static inline bool fovea_peak_lv_pass(const void *ctrl);
 /* Live-view passes a and b have the same output layout. */
-static inline bool fenykl_peak_same_layout(const void *a, const void *b);
+static inline bool fovea_peak_same_layout(const void *a, const void *b);
 /* The layout of live-view pass ctrl into *l; NULL, or why a line pass cannot follow it. */
-static inline const char *fenykl_peak_layout(const void *ctrl, struct fenykl_peak_layout *l);
-/* Turns copy (FENYKL_PEAK_CTRL_SIZE bytes of a live-view pass) into its line pass: display output
+static inline const char *fovea_peak_layout(const void *ctrl, struct fovea_peak_layout *l);
+/* Turns copy (FOVEA_PEAK_CTRL_SIZE bytes of a live-view pass) into its line pass: display output
    to out1 (l->out1_bytes), line image to line, statistics to lum (uncached), other outputs off. */
-static inline void fenykl_peak_line_ctrl(void *copy, const struct fenykl_peak_layout *l,
+static inline void fovea_peak_line_ctrl(void *copy, const struct fovea_peak_layout *l,
 					 uint32_t out1, uint32_t line, uint32_t lum);
 /* Display output buffer of pass ctrl, physical. */
-static inline uint32_t fenykl_peak_out1(const void *ctrl);
+static inline uint32_t fovea_peak_out1(const void *ctrl);
 /* In img_hw_start of a line pass, around the original: the Y LUTs to lut_zero (all 0), the edge
    coring to coring, edge gain and limits to their maximum; the stock words into saved. */
-static inline void fenykl_peak_shadow_patch(uint32_t *saved, uint32_t coring,
+static inline void fovea_peak_shadow_patch(uint32_t *saved, uint32_t coring,
 					    const uint16_t *lut_zero);
-static inline void fenykl_peak_shadow_restore(const uint32_t *saved);
+static inline void fovea_peak_shadow_restore(const uint32_t *saved);
 
 /* The display is the rear LCD. */
-static inline bool fenykl_disp_rear(void);
+static inline bool fovea_disp_rear(void);
 /* The live view is magnified (magnify, MF assist). */
-static inline bool fenykl_lv_magnified(void);
+static inline bool fovea_lv_magnified(void);
 /* The GUI shows a still live-view screen (no menu, panel or movie screen). */
-static inline bool fenykl_gui_still_lv(void);
+static inline bool fovea_gui_still_lv(void);
 /* Physical address of the live-view buffer the display latched for the frame shown. */
-static inline uint32_t fenykl_disp_lv_latched(void);
+static inline uint32_t fovea_disp_lv_latched(void);
 
 /* The firmware shows nothing on the overlay layer. */
-static inline bool fenykl_ovl_free(void);
-/* Shows buf (w x h of a FENYKL_PEAK_LN_W pitch, 4 B/px) scaled to to_w x to_h at to_x, to_y of the
+static inline bool fovea_ovl_free(void);
+/* Shows buf (w x h of a FOVEA_PEAK_LN_W pitch, 4 B/px) scaled to to_w x to_h at to_x, to_y of the
    display, opaque; the stock layer setup into o. The firmware's status, 0 = shown; on any other
-   the caller calls fenykl_ovl_hide. */
-static inline unsigned int fenykl_ovl_show(struct fenykl_ovl *o, uint32_t buf, uint16_t w,
+   the caller calls fovea_ovl_hide. */
+static inline unsigned int fovea_ovl_show(struct fovea_ovl *o, uint32_t buf, uint16_t w,
 					   uint16_t h, uint16_t to_x, uint16_t to_y, uint16_t to_w,
 					   uint16_t to_h);
-/* Points the shown overlay at buf; interrupts masked (fenykl_irq_save, fenykl.h). */
-static inline void fenykl_ovl_flip(uint32_t buf);
+/* Points the shown overlay at buf; interrupts masked (fovea_irq_save, fovea.h). */
+static inline void fovea_ovl_flip(uint32_t buf);
 /* Physical address of the overlay buffer the display latched. */
-static inline uint32_t fenykl_ovl_latched(void);
+static inline uint32_t fovea_ovl_latched(void);
 /* Takes the overlay down and puts the stock layer setup back: the firmware's status, 0 = ok. */
-static inline unsigned int fenykl_ovl_hide(struct fenykl_ovl *o);
+static inline unsigned int fovea_ovl_hide(struct fovea_ovl *o);
 
 #endif
 
-#include "fenykl_body.h"
+#include "fovea_body.h"
 
 #endif

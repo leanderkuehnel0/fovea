@@ -3,8 +3,8 @@
  * view on the rear LCD.
  *
  * Line pass: after a stock live-view pass returns in img_exec (main_img_hook.c, MOV_TASK), the hook
- * runs one more pass on a copy of its IMG_CTRL (fenykl_peak_line_ctrl) into a 320x240 line image;
- * the img_hw_start hook patches that pass's shadow (fenykl_peak_shadow_patch): Y LUTs all 0, edge
+ * runs one more pass on a copy of its IMG_CTRL (fovea_peak_line_ctrl) into a 320x240 line image;
+ * the img_hw_start hook patches that pass's shadow (fovea_peak_shadow_patch): Y LUTs all 0, edge
  * coring by level, gain and limits at maximum, so the image is the edge component on black. One
  * line pass per live-view pass at 30 fps (two passes span MAIN_PEAK_SPAN2_US or more), every
  * second one at 60 fps (stock 8 ms + line 9 ms fill the 16.7 ms frame); none while the previous
@@ -25,11 +25,11 @@
 #include "main_peak_mark.h"
 #include "main_trace.h"
 
-#if !FENYKL_HAS_SHOT || !FENYKL_HAS_AFC || !FENYKL_HAS_IMG_EXEC
+#if !FOVEA_HAS_SHOT || !FOVEA_HAS_AFC || !FOVEA_HAS_IMG_EXEC
 #error "peak needs the shot, afc and img_exec groups of body.h"
 #endif
 
-_Static_assert(FENYKL_PEAK_LN_W == MAIN_PEAK_PITCH, "line image pitch");
+_Static_assert(FOVEA_PEAK_LN_W == MAIN_PEAK_PITCH, "line image pitch");
 
 #define MAIN_PEAK_PRIO 3		/* MOV_TASK is 4 */
 #define MAIN_PEAK_STACK 0x2000u
@@ -44,9 +44,9 @@ _Static_assert(FENYKL_PEAK_LN_W == MAIN_PEAK_PITCH, "line image pitch");
 #define MAIN_PEAK_WATCH_EVERY 8u	/* debug level: frames per latch measurement */
 #define MAIN_PEAK_LIT_MAX 8192u
 #define MAIN_PEAK_ALIGN 256u
-#define MAIN_PEAK_LN_BYTES (FENYKL_PEAK_LN_W * FENYKL_PEAK_LN_H)
+#define MAIN_PEAK_LN_BYTES (FOVEA_PEAK_LN_W * FOVEA_PEAK_LN_H)
 #define MAIN_PEAK_OVL_BYTES (4u * MAIN_PEAK_LN_BYTES)
-#define MAIN_PEAK_BM_BYTES (4u * MAIN_PEAK_BM_WORDS(FENYKL_PEAK_LN_H))
+#define MAIN_PEAK_BM_BYTES (4u * MAIN_PEAK_BM_WORDS(FOVEA_PEAK_LN_H))
 #define MAIN_PEAK_LIST_BYTES (4u * MAIN_PEAK_LIT_MAX)
 
 enum { MAIN_PEAK_HIDDEN, MAIN_PEAK_SHOWN, MAIN_PEAK_HIDING };
@@ -113,15 +113,15 @@ struct main_peak_state {
 	uint32_t lv_div;		/* live-view passes since the last line pass */
 	struct main_peak_frame frame;
 	struct main_peak_hk hk;
-	uint32_t lv_copy[FENYKL_PEAK_CTRL_SIZE / 4];	/* the last live-view pass while hidden */
-	uint32_t ctrl[FENYKL_PEAK_CTRL_SIZE / 4];	/* the line pass */
-	uint32_t saved_shadow[FENYKL_PEAK_SHADOW_N];
-	uint16_t lut_zero[FENYKL_PEAK_LUT_N];
+	uint32_t lv_copy[FOVEA_PEAK_CTRL_SIZE / 4];	/* the last live-view pass while hidden */
+	uint32_t ctrl[FOVEA_PEAK_CTRL_SIZE / 4];	/* the line pass */
+	uint32_t saved_shadow[FOVEA_PEAK_SHADOW_N];
+	uint16_t lut_zero[FOVEA_PEAK_LUT_N];
 
 	/* task side */
-	uint32_t stock[FENYKL_PEAK_CTRL_SIZE / 4];	/* the live-view pass of the shown layout */
-	struct fenykl_peak_layout lay;
-	struct fenykl_ovl ovl;
+	uint32_t stock[FOVEA_PEAK_CTRL_SIZE / 4];	/* the live-view pass of the shown layout */
+	struct fovea_peak_layout lay;
+	struct fovea_ovl ovl;
 	uint32_t alloc, out1, ln, disp, lum, lists, bm;
 	unsigned int back;		/* the overlay buffer drawn next */
 	uint32_t n_lit[2];
@@ -136,19 +136,19 @@ struct main_peak_state {
 
 static struct main_peak_state main_peak;
 
-static FENYKL_LOG_MODULE(main_peak_log, "peak", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_peak_log, "peak", FOVEA_LOG_INFO);
 
 static const char *const main_peak_names[] = { "Off", "Low", "Medium", "High" };
 
-static void main_peak_apply(const struct fenykl_cfg_opt *o, int32_t old);
+static void main_peak_apply(const struct fovea_cfg_opt *o, int32_t old);
 
-FENYKL_CFG_ENUM(main_peak_level, "main.peak.level", "Peaking", &main_grp_image, 0, main_peak_names,
+FOVEA_CFG_ENUM(main_peak_level, "main.peak.level", "Peaking", &main_grp_image, 0, main_peak_names,
 		.on_change = main_peak_apply);
 
-static void main_peak_apply(const struct fenykl_cfg_opt *o, int32_t old)
+static void main_peak_apply(const struct fovea_cfg_opt *o, int32_t old)
 {
 	(void)o;
-	fenykl_log_info(&main_peak_log, "peaking %s (was %s)", main_peak_names[main_peak_level],
+	fovea_log_info(&main_peak_log, "peaking %s (was %s)", main_peak_names[main_peak_level],
 			main_peak_names[old]);
 }
 
@@ -163,26 +163,26 @@ static void main_peak_hw_start(void *ctrl)
 {
 	struct main_peak_state *st = &main_peak;
 
-	if (FENYKL_CORE_ID() != 0 || ctrl != (void *)st->ctrl || !st->line) {
+	if (FOVEA_CORE_ID() != 0 || ctrl != (void *)st->ctrl || !st->line) {
 		main_trace_hw_start(ctrl);	/* not our line pass */
-		FENYKL_ORIG(img_hw_start)(ctrl);
+		FOVEA_ORIG(img_hw_start)(ctrl);
 		return;
 	}
-	fenykl_peak_shadow_patch(st->saved_shadow, st->coring, st->lut_zero);
-	FENYKL_ORIG(img_hw_start)(ctrl);
-	fenykl_peak_shadow_restore(st->saved_shadow);
+	fovea_peak_shadow_patch(st->saved_shadow, st->coring, st->lut_zero);
+	FOVEA_ORIG(img_hw_start)(ctrl);
+	fovea_peak_shadow_restore(st->saved_shadow);
 }
-FENYKL_HOOK(img_hw_start, main_peak_hw_start);
+FOVEA_HOOK(img_hw_start, main_peak_hw_start);
 
 /* Takes the overlay's buffers for a line pass; false if it is not shown. */
 static bool main_peak_enter(struct main_peak_state *st)
 {
-	uint32_t psw = fenykl_irq_save();
+	uint32_t psw = fovea_irq_save();
 	bool ok = st->state == MAIN_PEAK_SHOWN && !st->in_pass;
 
 	if (ok)
 		st->in_pass = true;
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 	return ok;
 }
 
@@ -190,12 +190,12 @@ static void main_peak_line_pass(struct main_peak_state *st, const void *ctrl, ui
 {
 	uint32_t t_start, t_end, status;
 
-	memcpy(st->ctrl, ctrl, FENYKL_PEAK_CTRL_SIZE);
-	fenykl_peak_line_ctrl(st->ctrl, &st->lay, st->out1, st->ln, st->lum);
+	memcpy(st->ctrl, ctrl, FOVEA_PEAK_CTRL_SIZE);
+	fovea_peak_line_ctrl(st->ctrl, &st->lay, st->out1, st->ln, st->lum);
 	st->line = true;
-	t_start = FENYKL_TIMER_NOW();
-	status = FENYKL_ORIG(img_exec)(st->ctrl);
-	t_end = FENYKL_TIMER_NOW();
+	t_start = FOVEA_TIMER_NOW();
+	status = FOVEA_ORIG(img_exec)(st->ctrl);
+	t_end = FOVEA_TIMER_NOW();
 	st->line = false;
 	st->last_end = t_end;
 	if (status) {
@@ -206,13 +206,13 @@ static void main_peak_line_pass(struct main_peak_state *st, const void *ctrl, ui
 	}
 	st->hk.line++;
 	st->frame = (struct main_peak_frame){
-		.t_lv = t_lv, .t_start = t_start, .t_end = t_end, .out1 = fenykl_peak_out1(ctrl),
+		.t_lv = t_lv, .t_start = t_start, .t_end = t_end, .out1 = fovea_peak_out1(ctrl),
 	};
 	main_peak_barrier();
 	st->fresh = true;
 	st->in_pass = false;
 	/* The task runs above MOV_TASK: it marks from here on. */
-	if (fenykl_task_wake(st->task) < 0)
+	if (fovea_task_wake(st->task) < 0)
 		st->hk.wake_err++;
 }
 
@@ -221,31 +221,31 @@ static bool main_peak_lv(struct main_peak_state *st, const void *ctrl, uint32_t 
 			 uint32_t t_lv)
 {
 	struct main_peak_hk *s = &st->hk;
-	uint32_t us = FENYKL_TIMER_ELAPSED(t_start, t_lv), psw;
+	uint32_t us = FOVEA_TIMER_ELAPSED(t_start, t_lv), psw;
 
 	s->lv++;
 	s->lv_us_sum += us;
 	s->lv_us_max = us > s->lv_us_max ? us : s->lv_us_max;
 	st->lv_last = t_lv;
 	if (st->state == MAIN_PEAK_HIDDEN) {
-		psw = fenykl_irq_save();
-		memcpy(st->lv_copy, ctrl, FENYKL_PEAK_CTRL_SIZE);
+		psw = fovea_irq_save();
+		memcpy(st->lv_copy, ctrl, FOVEA_PEAK_CTRL_SIZE);
 		st->have_lv = true;
-		fenykl_irq_restore(psw);
+		fovea_irq_restore(psw);
 		return false;
 	}
-	st->layout_ok = fenykl_peak_same_layout(ctrl, st->stock);
+	st->layout_ok = fovea_peak_same_layout(ctrl, st->stock);
 	if (st->state != MAIN_PEAK_SHOWN || st->dead)
 		return false;
 	if (!st->layout_ok) {
 		s->skip_layout++;
 		return false;
 	}
-	if (fenykl_af_half()) {
+	if (fovea_af_half()) {
 		s->skip_af++;
 		return false;
 	}
-	if (fenykl_lv_magnified()) {
+	if (fovea_lv_magnified()) {
 		s->skip_clip++;
 		return false;
 	}
@@ -257,10 +257,10 @@ unsigned int main_peak_after(void *ctrl, unsigned int r, uint32_t t_start)
 	struct main_peak_state *st = &main_peak;
 	uint32_t t_lv, span;
 
-	if (FENYKL_CORE_ID() != 0 || !ctrl || !fenykl_peak_lv_pass(ctrl))
+	if (FOVEA_CORE_ID() != 0 || !ctrl || !fovea_peak_lv_pass(ctrl))
 		return r;
-	t_lv = FENYKL_TIMER_NOW();
-	span = FENYKL_TIMER_ELAPSED(st->lv_prev[1], t_start);
+	t_lv = FOVEA_TIMER_NOW();
+	span = FOVEA_TIMER_ELAPSED(st->lv_prev[1], t_start);
 	st->lv_prev[1] = st->lv_prev[0];
 	st->lv_prev[0] = t_start;
 	if (r) {
@@ -274,7 +274,7 @@ unsigned int main_peak_after(void *ctrl, unsigned int r, uint32_t t_start)
 		st->hk.skip_rate++;
 		return r;
 	}
-	if (FENYKL_TIMER_ELAPSED(st->last_end, t_start) < MAIN_PEAK_GAP_US || !main_peak_enter(st)) {
+	if (FOVEA_TIMER_ELAPSED(st->last_end, t_start) < MAIN_PEAK_GAP_US || !main_peak_enter(st)) {
 		st->hk.skip_busy++;
 		return r;
 	}
@@ -292,7 +292,7 @@ static uint32_t main_peak_round(uint32_t n)
 
 static void main_peak_off(struct main_peak_state *st, const char *why)
 {
-	fenykl_log_err(&main_peak_log, "%s: peaking off for this boot", why);
+	fovea_log_err(&main_peak_log, "%s: peaking off for this boot", why);
 	st->dead = true;
 }
 
@@ -306,20 +306,20 @@ static const char *main_peak_block(const struct main_peak_state *st, bool *soft)
 		return "error";
 	if (!st->have_lv)
 		return "no live-view pass yet";
-	if (FENYKL_TIMER_ELAPSED(st->lv_last, FENYKL_TIMER_NOW()) > MAIN_PEAK_LV_STALE_US)
+	if (FOVEA_TIMER_ELAPSED(st->lv_last, FOVEA_TIMER_NOW()) > MAIN_PEAK_LV_STALE_US)
 		return "no live-view pass";
-	if (!fenykl_disp_rear())
+	if (!fovea_disp_rear())
 		return "not the rear LCD";
-	if (fenykl_lv_magnified())
+	if (fovea_lv_magnified())
 		return "magnified";
-	if (!fenykl_gui_still_lv())
+	if (!fovea_gui_still_lv())
 		return "not a still live-view screen";
-	if (st->state == MAIN_PEAK_HIDDEN && !fenykl_ovl_free())
+	if (st->state == MAIN_PEAK_HIDDEN && !fovea_ovl_free())
 		return "overlay layer in use";
 	*soft = true;
 	if (st->state == MAIN_PEAK_SHOWN && !st->layout_ok)
 		return "live-view layout changed";
-	if (fenykl_af_half())
+	if (fovea_af_half())
 		return "half press";
 	return NULL;
 }
@@ -329,33 +329,33 @@ static bool main_peak_alloc(struct main_peak_state *st)
 {
 	uint32_t out1_size = main_peak_round(st->lay.out1_bytes);
 	uint32_t size = out1_size + MAIN_PEAK_LN_BYTES + 2 * MAIN_PEAK_OVL_BYTES +
-			FENYKL_PEAK_LUM_BYTES + 2 * MAIN_PEAK_LIST_BYTES + MAIN_PEAK_BM_BYTES +
+			FOVEA_PEAK_LUM_BYTES + 2 * MAIN_PEAK_LIST_BYTES + MAIN_PEAK_BM_BYTES +
 			MAIN_PEAK_ALIGN;
 	uint32_t a;
 
-	if (!fenykl_recfile_fits(size)) {
-		fenykl_log_err(&main_peak_log, "RECFILE has no free run of %u bytes", size);
+	if (!fovea_recfile_fits(size)) {
+		fovea_log_err(&main_peak_log, "RECFILE has no free run of %u bytes", size);
 		return false;
 	}
-	st->alloc = fenykl_recfile_alloc(size);
-	if (!fenykl_dram(st->alloc, size)) {
-		fenykl_log_err(&main_peak_log, "recfile_alloc(%u) returned %08x", size, st->alloc);
+	st->alloc = fovea_recfile_alloc(size);
+	if (!fovea_dram(st->alloc, size)) {
+		fovea_log_err(&main_peak_log, "recfile_alloc(%u) returned %08x", size, st->alloc);
 		st->alloc = 0;
 		return false;
 	}
-	a = (uint32_t)FENYKL_UNCACHED(main_peak_round(st->alloc));
+	a = (uint32_t)FOVEA_UNCACHED(main_peak_round(st->alloc));
 	st->out1 = a;
 	st->ln = a + out1_size;
 	st->disp = st->ln + MAIN_PEAK_LN_BYTES;
 	st->lum = st->disp + 2 * MAIN_PEAK_OVL_BYTES;
-	st->lists = fenykl_cached(st->lum + FENYKL_PEAK_LUM_BYTES);
+	st->lists = fovea_cached(st->lum + FOVEA_PEAK_LUM_BYTES);
 	st->bm = st->lists + 2 * MAIN_PEAK_LIST_BYTES;
 	return true;
 }
 
 static void main_peak_free(struct main_peak_state *st)
 {
-	fenykl_recfile_free(st->alloc);
+	fovea_recfile_free(st->alloc);
 	st->alloc = 0;
 }
 
@@ -365,10 +365,10 @@ static void main_peak_show(struct main_peak_state *st)
 	const char *why;
 	unsigned int r;
 
-	psw = fenykl_irq_save();
-	memcpy(st->stock, st->lv_copy, FENYKL_PEAK_CTRL_SIZE);
-	fenykl_irq_restore(psw);
-	why = fenykl_peak_layout(st->stock, &st->lay);
+	psw = fovea_irq_save();
+	memcpy(st->stock, st->lv_copy, FOVEA_PEAK_CTRL_SIZE);
+	fovea_irq_restore(psw);
+	why = fovea_peak_layout(st->stock, &st->lay);
 	if (why) {
 		main_peak_off(st, why);
 		return;
@@ -377,11 +377,11 @@ static void main_peak_show(struct main_peak_state *st)
 		main_peak_off(st, "no buffers");
 		return;
 	}
-	if (!fenykl_disp_lv_pos(fenykl_disp_lv(), &x, &y))
-		fenykl_log_warn(&main_peak_log, "live-view buffer %08x unknown: placed at 0,0",
-				fenykl_disp_lv());
-	memset((void *)fenykl_cached(st->disp), 0, 2 * MAIN_PEAK_OVL_BYTES);
-	fenykl_dcache_flush();
+	if (!fovea_disp_lv_pos(fovea_disp_lv(), &x, &y))
+		fovea_log_warn(&main_peak_log, "live-view buffer %08x unknown: placed at 0,0",
+				fovea_disp_lv());
+	memset((void *)fovea_cached(st->disp), 0, 2 * MAIN_PEAK_OVL_BYTES);
+	fovea_dcache_flush();
 	st->back = 1;
 	st->n_lit[0] = 0;
 	st->n_lit[1] = 0;
@@ -391,12 +391,12 @@ static void main_peak_show(struct main_peak_state *st)
 	st->soft = false;
 	st->level = main_peak_level;
 	st->coring = main_peak_lvls[st->level].coring;
-	r = fenykl_ovl_show(&st->ovl, st->disp, st->lay.ln_w, st->lay.ln_h, (uint16_t)(x + st->lay.x),
+	r = fovea_ovl_show(&st->ovl, st->disp, st->lay.ln_w, st->lay.ln_h, (uint16_t)(x + st->lay.x),
 			    (uint16_t)(y + st->lay.y), st->lay.w, st->lay.h);
 	if (r) {
-		unsigned int h = fenykl_ovl_hide(&st->ovl);
+		unsigned int h = fovea_ovl_hide(&st->ovl);
 
-		fenykl_log_err(&main_peak_log, "overlay show: status %x, hide %x", r, h);
+		fovea_log_err(&main_peak_log, "overlay show: status %x, hide %x", r, h);
 		main_peak_free(st);
 		main_peak_off(st, "overlay setup failed");
 		return;
@@ -404,21 +404,21 @@ static void main_peak_show(struct main_peak_state *st)
 	st->shows++;
 	memset(&st->ps, 0, sizeof(st->ps));
 	st->state = MAIN_PEAK_SHOWN;
-	fenykl_log_info(&main_peak_log, "show %u: %s, line %ux%u", st->shows,
+	fovea_log_info(&main_peak_log, "show %u: %s, line %ux%u", st->shows,
 			main_peak_names[st->level], st->lay.ln_w, st->lay.ln_h);
-	fenykl_log_dbg(&main_peak_log, "show: %ux%u at %u,%u", st->lay.w, st->lay.h, x + st->lay.x,
+	fovea_log_dbg(&main_peak_log, "show: %ux%u at %u,%u", st->lay.w, st->lay.h, x + st->lay.x,
 		       y + st->lay.y);
 }
 
 static void main_peak_hide(struct main_peak_state *st, const char *why)
 {
-	uint32_t psw = fenykl_irq_save();
+	uint32_t psw = fovea_irq_save();
 	unsigned int r;
 
 	st->state = MAIN_PEAK_HIDING;
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 	for (int t = 0; st->in_pass && t < MAIN_PEAK_HIDE_WAIT_MS; t += MAIN_PEAK_TICK_MS)
-		fenykl_task_sleep(MAIN_PEAK_TICK_MS);
+		fovea_task_sleep(MAIN_PEAK_TICK_MS);
 	if (st->in_pass) {
 		/* MOV_TASK is stuck in img_exec with our buffers: leave them lent and the layer up. */
 		main_peak_off(st, "line pass did not finish");
@@ -427,12 +427,12 @@ static void main_peak_hide(struct main_peak_state *st, const char *why)
 	st->fresh = false;
 	st->soft = false;
 	st->have_lv = false;		/* the next show takes the layout of a new pass */
-	r = fenykl_ovl_hide(&st->ovl);
+	r = fovea_ovl_hide(&st->ovl);
 	main_peak_free(st);
 	st->state = MAIN_PEAK_HIDDEN;
-	fenykl_log_info(&main_peak_log, "hide (%s)", why);
+	fovea_log_info(&main_peak_log, "hide (%s)", why);
 	if (r) {
-		fenykl_log_err(&main_peak_log, "overlay hide: status %x", r);
+		fovea_log_err(&main_peak_log, "overlay hide: status %x", r);
 		main_peak_off(st, "overlay teardown failed");
 	}
 }
@@ -454,9 +454,9 @@ static void main_peak_gate(struct main_peak_state *st)
 	if (soft) {
 		if (!st->soft) {
 			st->soft = true;
-			st->soft_t = FENYKL_TIMER_NOW();
+			st->soft_t = FOVEA_TIMER_NOW();
 		}
-		if (FENYKL_TIMER_ELAPSED(st->soft_t, FENYKL_TIMER_NOW()) < MAIN_PEAK_SOFT_US)
+		if (FOVEA_TIMER_ELAPSED(st->soft_t, FOVEA_TIMER_NOW()) < MAIN_PEAK_SOFT_US)
 			return;
 	}
 	main_peak_hide(st, why);
@@ -472,12 +472,12 @@ static void main_peak_add(struct main_peak_acc *a, uint32_t us)
 /* Flips the overlay to buf; false if it is being hidden (nothing written). */
 static bool main_peak_flip(struct main_peak_state *st, uint32_t buf)
 {
-	uint32_t psw = fenykl_irq_save();
+	uint32_t psw = fovea_irq_save();
 	bool ok = st->state == MAIN_PEAK_SHOWN;
 
 	if (ok)
-		fenykl_ovl_flip(buf);
-	fenykl_irq_restore(psw);
+		fovea_ovl_flip(buf);
+	fovea_irq_restore(psw);
 	return ok;
 }
 
@@ -489,19 +489,19 @@ static void main_peak_watch(struct main_peak_state *st, const struct main_peak_f
 	bool lv = false, ovl = false;
 
 	for (;;) {
-		uint32_t el = FENYKL_TIMER_ELAPSED(f->t_lv, FENYKL_TIMER_NOW());
+		uint32_t el = FOVEA_TIMER_ELAPSED(f->t_lv, FOVEA_TIMER_NOW());
 
-		if (!lv && fenykl_disp_lv_latched() - f->out1 < st->lay.out1_bytes) {
+		if (!lv && fovea_disp_lv_latched() - f->out1 < st->lay.out1_bytes) {
 			lv = true;
 			main_peak_add(&p->t[MAIN_PEAK_T_LV], el);
 		}
-		if (!ovl && fenykl_ovl_latched() == (buf & 0x3FFFFFFFu)) {
+		if (!ovl && fovea_ovl_latched() == (buf & 0x3FFFFFFFu)) {
 			ovl = true;
 			main_peak_add(&p->t[MAIN_PEAK_T_OVL], el);
 		}
 		if ((lv && ovl) || el > MAIN_PEAK_WATCH_US)
 			break;
-		fenykl_task_sleep(1);
+		fovea_task_sleep(1);
 	}
 	p->lv_missed += !lv;
 	p->ovl_missed += !ovl;
@@ -514,41 +514,41 @@ static void main_peak_frame(struct main_peak_state *st)
 	unsigned int b = st->back;
 	uint32_t buf = st->disp + b * MAIN_PEAK_OVL_BYTES, t[4];
 	struct main_peak_mark m = {
-		.ln = (const uint8_t *)fenykl_cached(st->ln), .bm = (uint32_t *)st->bm,
+		.ln = (const uint8_t *)fovea_cached(st->ln), .bm = (uint32_t *)st->bm,
 		.dst = (volatile uint32_t *)buf, .list = (uint32_t *)st->lists + b * MAIN_PEAK_LIT_MAX,
 		.w = st->lay.ln_w, .h = st->lay.ln_h, .thr = main_peak_lvls[st->level].thr,
-		.max = MAIN_PEAK_LIT_MAX, .edge = FENYKL_OVL_RED,
+		.max = MAIN_PEAK_LIT_MAX, .edge = FOVEA_OVL_RED,
 	};
 	struct main_peak_frame f;
 
 	main_peak_barrier();
 	f = st->frame;
-	t[0] = FENYKL_TIMER_NOW();
-	fenykl_dcache_flush();
+	t[0] = FOVEA_TIMER_NOW();
+	fovea_dcache_flush();
 	for (uint32_t i = 0; i < st->n_lit[b]; i++)
 		m.dst[m.list[i]] = 0;
-	t[1] = FENYKL_TIMER_NOW();
+	t[1] = FOVEA_TIMER_NOW();
 	main_peak_mark(&m);
 	main_peak_barrier();
 	st->fresh = false;
-	t[2] = FENYKL_TIMER_NOW();
+	t[2] = FOVEA_TIMER_NOW();
 	st->n_lit[b] = m.n;
 	if (!main_peak_flip(st, buf))
 		return;
-	t[3] = FENYKL_TIMER_NOW();
+	t[3] = FOVEA_TIMER_NOW();
 	st->back ^= 1u;
 	st->frames++;
-	main_peak_add(&p->t[MAIN_PEAK_T_START], FENYKL_TIMER_ELAPSED(f.t_lv, f.t_start));
-	main_peak_add(&p->t[MAIN_PEAK_T_LINE], FENYKL_TIMER_ELAPSED(f.t_start, f.t_end));
-	main_peak_add(&p->t[MAIN_PEAK_T_WAKE], FENYKL_TIMER_ELAPSED(f.t_end, t[0]));
-	main_peak_add(&p->t[MAIN_PEAK_T_CLEAR], FENYKL_TIMER_ELAPSED(t[0], t[1]));
-	main_peak_add(&p->t[MAIN_PEAK_T_MARK], FENYKL_TIMER_ELAPSED(t[1], t[2]));
-	main_peak_add(&p->t[MAIN_PEAK_T_FLIP], FENYKL_TIMER_ELAPSED(f.t_lv, t[3]));
+	main_peak_add(&p->t[MAIN_PEAK_T_START], FOVEA_TIMER_ELAPSED(f.t_lv, f.t_start));
+	main_peak_add(&p->t[MAIN_PEAK_T_LINE], FOVEA_TIMER_ELAPSED(f.t_start, f.t_end));
+	main_peak_add(&p->t[MAIN_PEAK_T_WAKE], FOVEA_TIMER_ELAPSED(f.t_end, t[0]));
+	main_peak_add(&p->t[MAIN_PEAK_T_CLEAR], FOVEA_TIMER_ELAPSED(t[0], t[1]));
+	main_peak_add(&p->t[MAIN_PEAK_T_MARK], FOVEA_TIMER_ELAPSED(t[1], t[2]));
+	main_peak_add(&p->t[MAIN_PEAK_T_FLIP], FOVEA_TIMER_ELAPSED(f.t_lv, t[3]));
 	p->frames++;
 	p->lit_sum += m.n;
 	p->lit_max = m.n > p->lit_max ? m.n : p->lit_max;
 	p->capped += m.capped;
-	if (main_peak_log.level >= FENYKL_LOG_DEBUG && ++st->watch_div % MAIN_PEAK_WATCH_EVERY == 0)
+	if (main_peak_log.level >= FOVEA_LOG_DEBUG && ++st->watch_div % MAIN_PEAK_WATCH_EVERY == 0)
 		main_peak_watch(st, &f, buf);
 }
 
@@ -557,41 +557,41 @@ static void main_peak_stats(struct main_peak_state *st)
 {
 	struct main_peak_stats *p = &st->ps;
 	struct main_peak_hk s;
-	uint32_t psw = fenykl_irq_save(), now = FENYKL_TIMER_NOW();
-	uint32_t ms = FENYKL_TIMER_ELAPSED(st->stat_t, now) / 1000;
+	uint32_t psw = fovea_irq_save(), now = FOVEA_TIMER_NOW();
+	uint32_t ms = FOVEA_TIMER_ELAPSED(st->stat_t, now) / 1000;
 
 	s = st->hk;
 	memset(&st->hk, 0, sizeof(st->hk));
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 	st->stat_t = now;
 	st->lv_total += s.lv;
 	st->line_total += s.line;
 	st->wake_err_total += s.wake_err;
 	if (s.stock_err || s.wake_err || p->capped)
-		fenykl_log_warn(&main_peak_log, "stock errors %u, wake errors %u, capped %u",
+		fovea_log_warn(&main_peak_log, "stock errors %u, wake errors %u, capped %u",
 				s.stock_err, s.wake_err, p->capped);
 	if (st->state != MAIN_PEAK_SHOWN)
 		return;
-	fenykl_log_dbg(&main_peak_log, "2s: LV %u/s, line %u, stock pass avg %u max %u us",
+	fovea_log_dbg(&main_peak_log, "2s: LV %u/s, line %u, stock pass avg %u max %u us",
 		       ms ? s.lv * 1000 / ms : 0, s.line, s.lv ? s.lv_us_sum / s.lv : 0, s.lv_us_max);
-	fenykl_log_dbg(&main_peak_log, "2s: skip rate %u busy %u half %u other %u", s.skip_rate,
+	fovea_log_dbg(&main_peak_log, "2s: skip rate %u busy %u half %u other %u", s.skip_rate,
 		       s.skip_busy, s.skip_af, s.skip_layout + s.skip_clip);
-	fenykl_log_dbg(&main_peak_log, "2s: %u frames, lit avg %u max %u", p->frames,
+	fovea_log_dbg(&main_peak_log, "2s: %u frames, lit avg %u max %u", p->frames,
 		       p->frames ? p->lit_sum / p->frames : 0, p->lit_max);
 	for (unsigned int i = 0; i < MAIN_PEAK_NT; i++) {
 		const struct main_peak_acc *a = &p->t[i];
 
 		if (a->n)
-			fenykl_log_dbg(&main_peak_log, "2s: %s avg %u max %u us (%u)",
+			fovea_log_dbg(&main_peak_log, "2s: %s avg %u max %u us (%u)",
 				       main_peak_t_name[i], a->sum / a->n, a->max, a->n);
 	}
 	if (p->lv_missed || p->ovl_missed)
-		fenykl_log_dbg(&main_peak_log, "2s: latch missed LV %u edges %u", p->lv_missed,
+		fovea_log_dbg(&main_peak_log, "2s: latch missed LV %u edges %u", p->lv_missed,
 			       p->ovl_missed);
 	memset(p, 0, sizeof(*p));
 }
 
-FENYKL_TASK(main_peak_main);
+FOVEA_TASK(main_peak_main);
 void main_peak_main(void)
 {
 	struct main_peak_state *st = &main_peak;
@@ -599,10 +599,10 @@ void main_peak_main(void)
 	for (;;) {
 		/* The hook's wakeup ends the wait after a line pass. */
 		if (!(st->state == MAIN_PEAK_SHOWN && st->fresh))
-			fenykl_task_wait(MAIN_PEAK_TICK_MS);
+			fovea_task_wait(MAIN_PEAK_TICK_MS);
 		if (st->err_status) {
 			main_peak_off(st, "line pass failed");
-			fenykl_log_err(&main_peak_log, "line pass status %x", st->err_status);
+			fovea_log_err(&main_peak_log, "line pass status %x", st->err_status);
 			st->err_status = 0;
 		}
 		main_peak_gate(st);
@@ -612,7 +612,7 @@ void main_peak_main(void)
 		}
 		if (st->state == MAIN_PEAK_SHOWN && st->fresh)
 			main_peak_frame(st);
-		if (FENYKL_TIMER_ELAPSED(st->stat_t, FENYKL_TIMER_NOW()) >= MAIN_PEAK_STAT_US)
+		if (FOVEA_TIMER_ELAPSED(st->stat_t, FOVEA_TIMER_NOW()) >= MAIN_PEAK_STAT_US)
 			main_peak_stats(st);
 	}
 }
@@ -622,35 +622,35 @@ int main_peak_start(void)
 	struct main_peak_state *st = &main_peak;
 	int r;
 
-	st->stat_t = FENYKL_TIMER_NOW();
+	st->stat_t = FOVEA_TIMER_NOW();
 	/* The hooks wake the task by id: set before the first show. */
-	st->task = fenykl_task_create("PEAK", main_peak_main_task, MAIN_PEAK_PRIO, MAIN_PEAK_STACK);
+	st->task = fovea_task_create("PEAK", main_peak_main_task, MAIN_PEAK_PRIO, MAIN_PEAK_STACK);
 	if (st->task < 0) {
-		fenykl_log_err(&main_peak_log, "task: %d, no peaking", st->task);
+		fovea_log_err(&main_peak_log, "task: %d, no peaking", st->task);
 		return st->task;
 	}
-	r = fenykl_hook_install(&fenykl_hook_img_hw_start);
+	r = fovea_hook_install(&fovea_hook_img_hw_start);
 	if (r) {
-		fenykl_log_err(&main_peak_log, "hook img_hw_start install %d: no peaking", r);
+		fovea_log_err(&main_peak_log, "hook img_hw_start install %d: no peaking", r);
 		st->dead = true;
 		return r;
 	}
-	fenykl_log_info(&main_peak_log, "task %d pri %u, peaking %s", st->task, MAIN_PEAK_PRIO,
+	fovea_log_info(&main_peak_log, "task %d pri %u, peaking %s", st->task, MAIN_PEAK_PRIO,
 			main_peak_names[main_peak_level]);
 	return 0;
 }
 
 void main_peak_set_level(unsigned int level)
 {
-	fenykl_log_set_level(&main_peak_log, level);
+	fovea_log_set_level(&main_peak_log, level);
 }
 
 void main_peak_status(void)
 {
 	const struct main_peak_state *st = &main_peak;
 
-	fenykl_log_info(&main_peak_log, "peak %s state %u%s: shows %u", main_peak_names[main_peak_level],
+	fovea_log_info(&main_peak_log, "peak %s state %u%s: shows %u", main_peak_names[main_peak_level],
 			st->state, st->dead ? " dead" : "", st->shows);
-	fenykl_log_info(&main_peak_log, "  LV %u line %u frames %u wake errors %u", st->lv_total,
+	fovea_log_info(&main_peak_log, "  LV %u line %u frames %u wake errors %u", st->lv_total,
 			st->line_total, st->frames, st->wake_err_total);
 }

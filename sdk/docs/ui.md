@@ -6,23 +6,23 @@ camera patches and draws its page in `lib/ui_<camera>.c`. Sections 1 to 6 descri
 (`ui_epl3.c`), section 7 the E-M10 II page (`ui_em10ii.c`).
 
 Status (E-PL3): camera-tested: the stock list view draws slot 0xF in super 0x0D,
-borrowed titles show and are given back (`stray 0`), and `fenykl_cfg_set` from GUI actions saves
+borrowed titles show and are given back (`stray 0`), and `fovea_cfg_set` from GUI actions saves
 (58 sets, 214 publishes, 0 failures). Simulator tests in `tests/test_sim.py` (program `ui`). Used by
 `projects/main`. Linked into every plugin, like all of `sdk/lib/`; a plugin that does not call it
 gets no byte of it (`--gc-sections`).
 
 ## 1. What it does
 
-The last row of Custom menu tab J (Eye-Fi) becomes **Fenykl**. OK or RIGHT on it opens the settings
+The last row of Custom menu tab J (Eye-Fi) becomes **Fovea**. OK or RIGHT on it opens the settings
 page: **one scrolling list of all options**, looking exactly like a stock menu list because the
 stock view draws it. The plugin draws no pixel and uses no camera asset. Options are listed by
-`fenykl_cfg_group` (sorted by `order`, equal orders in link order), each group's options in link
-order; options without a group are not shown. At most 20 options (`FENYKL_UI_OPTS_MAX`, the rows of
+`fovea_cfg_group` (sorted by `order`, equal orders in link order), each group's options in link
+order; options without a group are not shown. At most 20 options (`FOVEA_UI_OPTS_MAX`, the rows of
 the stock list slot); more is refused at install (`EOPTS`). The plugin passes nothing: the option
 table is the cfg library's.
 
 ```
-          Fenykl                          header (stock widget)
+          Fovea                          header (stock widget)
   [H]  | Peaking                 Off      7 rows per screen, gold bar, values right-aligned
   [I]  |[Peak colour             red ]    selection frame (stock image)
   [J]  | Level                 ◀55▶       INT in edit mode: arrow icons around the value
@@ -44,31 +44,31 @@ How:
   entries of the language array at UTF-16 copies of the option labels, every way out puts the
   stock pointers back (MENU, a system event, the exit action of super 0x0D; and the task tick if
   the GUI has been outside 0x0D for 3 ticks with ids still lent, logged as an error). Item 20's
-  title (tab D) carries the header "Fenykl: not saved". All 21 ids are checked against the
+  title (tab D) carries the header "Fovea: not saved". All 21 ids are checked against the
   firmware's item table at install.
-- **Header:** lang id 0x122 ("Fenykl", the overridden Eye-Fi title), or "Fenykl: not saved"
+- **Header:** lang id 0x122 ("Fovea", the overridden Eye-Fi title), or "Fovea: not saved"
   while a change is dirty and the card gate is closed (after a USB cable: until power-off) or a
   save failed since the page opened. The
   header follows at the next key (the slot is published only from GUI actions).
 - **Tab column and footer** stay as the stock J list wrote them (tabs H, I, J; "Back MENU",
   "Set OK").
-- **View check:** OK/RIGHT on the Fenykl row opens the page only when the panel object on screen
+- **View check:** OK/RIGHT on the Fovea row opens the page only when the panel object on screen
   has the menu list view's class vtable (0x6F150894) and the language table is sane; otherwise it
   logs `NOT opened: panel P vtable V ...`, counts `refused` and stays in the stock list.
 
 ## 2. API
 
-Header `sdk/include/ui.h` (the reference). Errors are `FENYKL_UI_E*` (negative).
+Header `sdk/include/ui.h` (the reference). Errors are `FOVEA_UI_E*` (negative).
 
 | Call | Context | Does |
 | --- | --- | --- |
-| `fenykl_ui_install()` | CPU0 task, after `fenykl_cfg_init` | `EBUSY` once installed; collects the list (`EOPTS`, logged); `EAGAIN` until the GUI is in live view or playback with its language; checks 31 stock words and the 21 borrowed ids (`ESTOCK`, each mismatch logged) and installs; all or nothing |
-| `fenykl_ui_tick()` | CPU0 task, ~100 ms | re-applies the row's strings after a language change; computes the "not saved" state (logged when it starts); gives back lang ids left lent outside the page |
-| `fenykl_ui_get_stats(st)` | any | counters (`struct fenykl_ui_stats`) |
-| `fenykl_ui_log` | any | the log module `ui`: INFO logs install, open, entry, exit, sets, system events; DEBUG adds every key and ignored event |
+| `fovea_ui_install()` | CPU0 task, after `fovea_cfg_init` | `EBUSY` once installed; collects the list (`EOPTS`, logged); `EAGAIN` until the GUI is in live view or playback with its language; checks 31 stock words and the 21 borrowed ids (`ESTOCK`, each mismatch logged) and installs; all or nothing |
+| `fovea_ui_tick()` | CPU0 task, ~100 ms | re-applies the row's strings after a language change; computes the "not saved" state (logged when it starts); gives back lang ids left lent outside the page |
+| `fovea_ui_get_stats(st)` | any | counters (`struct fovea_ui_stats`) |
+| `fovea_ui_log` | any | the log module `ui`: INFO logs install, open, entry, exit, sets, system events; DEBUG adds every key and ignored event |
 
-No hook. Startup: `fenykl_log_init` -> `fenykl_cfg_init` -> `fenykl_cfg_task_start` ->
-`fenykl_ui_install` every 100 ms while `EAGAIN` -> task loop with `fenykl_ui_tick`. A plugin only
+No hook. Startup: `fovea_log_init` -> `fovea_cfg_init` -> `fovea_cfg_task_start` ->
+`fovea_ui_install` every 100 ms while `EAGAIN` -> task loop with `fovea_ui_tick`. A plugin only
 declares its options and calls install and tick. `projects/main` is the
 reference user.
 
@@ -101,15 +101,15 @@ reference user.
 
 ## 4. Persistence and context
 
-Every change calls `fenykl_cfg_set` from the GUI action, in the GUI task on CPU0: the row
+Every change calls `fovea_cfg_set` from the GUI action, in the GUI task on CPU0: the row
 shows the stored value and an error is logged at once (`set ... failed`). The settings page is the only writer while it is open; the cfg library has no locks.
 **`on_change` handlers therefore run in the GUI task**: they must be cheap and must not render. The
-cfg saver task writes 2 s after the last change; `fenykl_ui_tick` computes the "not saved" header
-state from `fenykl_cfg_dirty()`, the card gate and the save counters.
+cfg saver task writes 2 s after the last change; `fovea_ui_tick` computes the "not saved" header
+state from `fovea_cfg_dirty()`, the card gate and the save counters.
 
 ## 5. Counters and log
 
-`struct fenykl_ui_stats`: `wrap_in`/`wrap_pass`/`refused` (OK/RIGHT on the Fenykl row / elsewhere
+`struct fovea_ui_stats`: `wrap_in`/`wrap_pass`/`refused` (OK/RIGHT on the Fovea row / elsewhere
 in the menu / on the row but the view check failed), `entries`, `exits`, `keys`, `backs`, `sys`,
 `ignored`, `sets`, `set_fail`, `publishes`/`publish_fail` (`gui_data_set` calls / returned 0),
 `lends`, `returns`, `lang_stray` (ids given back by the tick), `lang_reapply`, `lang_unstable`,
@@ -133,8 +133,8 @@ on the camera in a probe plugin (2026-10-21): the kind-5 row title in the stock 
 pushing a screen at depth 3, UP/DOWN/OK presses and releases reaching it, `gui_data_set` of slot
 0x38 returning 1, half press ending the menu (0x9000 -> default 0x9625, 0xAF00, screen deleted),
 all on CPU0. This library works on the camera in `projects/main` (2026-10-21 and 2026-10-23): the
-"Fenykl" row, page open, RIGHT stepping the value, MENU popping the page, half press closing the
-menu, reopen after a half press, `cfg` save to `C:\FENYKL.CF0` and reload after a power cycle; all
+"Fovea" row, page open, RIGHT stepping the value, MENU popping the page, half press closing the
+menu, reopen after a half press, `cfg` save to `C:\FOVEA.CF0` and reload after a power cycle; all
 on CPU0. Not run on the camera: dials, LEFT, several rows.
 
 - Entry: the Eye-Fi row of Custom menu tab K (Utility). The slots of `target.toml` `sdk_slots`:
@@ -142,10 +142,10 @@ on CPU0. Not run on the camera: dials, LEFT, several rows.
   row callback opens the page, the RIGHT record's swallows the key. Both return 1 ("handled"), so
   the stock On/Off pop-up, whose OK writes setting 0x193, never opens. The OK and RIGHT slots are
   replaced before the condition; any failure restores all three (`ESTOCK`, logged). The row's
-  title descriptor (`data.custom_row_eyefi` +8) becomes {kind 5, "Fenykl"}. Everything stays
+  title descriptor (`data.custom_row_eyefi` +8) becomes {kind 5, "Fovea"}. Everything stays
   installed for the boot. Install needs no GUI state: no `EAGAIN`.
 - Checked before anything is written: the menu app vtable's event and pop methods, the row's
-  setting id 0x193 and its stock title words; the slots' stock values (`fenykl_slot_replace`).
+  setting id 0x193 and its stock title words; the slots' stock values (`fovea_slot_replace`).
 - Open: the OK callback pushes a static screen {event, delete} as entry depth + 1 of the main menu
   app (`data.menu_app`), kind and group 0xF0, if the app's vtable, wanted == current depth (< 7)
   and the top screen's class (`menu_screen_vt_list0` / `_list5`) are as expected; else logged and
@@ -162,7 +162,7 @@ on CPU0. Not run on the camera: dials, LEFT, several rows.
   to `menu_app_default` (half press, mode dial: menu end) and is logged with its result.
 - Close: every way the app drops the screen calls its delete: a pending edit is dropped, the page
   is closed (`close (n)` in the log).
-- Not shown: the "not saved" state (only logged by `fenykl_ui_tick`); the arrow icons around an
+- Not shown: the "not saved" state (only logged by `fovea_ui_tick`); the arrow icons around an
   INT in edit mode (U+A050 / U+A03F) are not proven in kind-5 text.
 - Counters: `entries` (opened), `wrap_pass` (RIGHT swallowed), `refused`, `exits`,
   `keys`, `backs` (MENU pops), `sys` (events to the default handler), `ignored` (releases),

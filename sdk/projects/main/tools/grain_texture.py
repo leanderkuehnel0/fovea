@@ -1,4 +1,4 @@
-"""Grain textures for the fenykl main plugin: generates sdk/projects/main/main_grain_tex.h from a
+"""Grain textures for the fovea main plugin: generates sdk/projects/main/main_grain_tex.h from a
 scan of evenly exposed film (the grain, without the scan's own light falloff, streaks or dust).
 
 Steps:

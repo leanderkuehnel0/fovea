@@ -1,6 +1,6 @@
 /*
  * The CPU0 side of the logging library (sdk/docs/logging.md): init (size cap, boot header), the
- * flusher (drain both rings, format with fw_sprintf, append to C:\FENYKL.LOG), its task and the
+ * flusher (drain both rings, format with fw_sprintf, append to C:\FOVEA.LOG), its task and the
  * firmware console tee. Task context only: everything here may block in the file RPC.
  */
 #include "log_int.h"
@@ -20,28 +20,28 @@
 #define FLOG_FLUSH_MS 2000u	/* default flusher period */
 #define FLOG_APPEND_TRIES 3
 #define FLOG_APPEND_RETRY_MS 100u
-#define FLOG_TASK_PRIO FENYKL_LIB_TASK_PRIO
+#define FLOG_TASK_PRIO FOVEA_LIB_TASK_PRIO
 #define FLOG_TASK_STACK 0x1000u
 #define FLOG_TEE_POLL_MS 20u
 #define FLOG_IDLE_POLL_MS 100u
-#define FLOG_ERR_FILE "C:\\FENYKL.ERR"
-#if FENYKL_TARGET_EM10II
+#define FLOG_ERR_FILE "C:\\FOVEA.ERR"
+#if FOVEA_TARGET_EM10II
 #define FLOG_BOOT_CAUSE (*(volatile uint32_t *)FW_POWERON_FACTOR) /* 12 = power switch */
 #else
 #define FLOG_BOOT_CAUSE (*(volatile uint8_t *)FW_BOOT_CAUSE)
 #endif
-#define FLOG_BUILD_ID (*(const uint32_t *)(FENYKL_LOAD_BASE + 0x10u)) /* FENYKL.BIN header sum */
+#define FLOG_BUILD_ID (*(const uint32_t *)(FOVEA_LOAD_BASE + 0x10u)) /* FOVEA.BIN header sum */
 /* Firmware console capture: uart_putchar's boot capture buffer. */
 #define FLOG_TEE_BUF ((const volatile uint8_t *)FW_UART_TEE_BUF)
 #define FLOG_TEE_COUNT (*(volatile uint16_t *)FW_UART_TEE_COUNT)
 #define FLOG_TEE_STATE1 (*(volatile uint8_t *)FW_UART_TEE_STATE1)
 
-extern char fenykl_bss_end[];
+extern char fovea_bss_end[];
 
 struct flog_state flog;
 
-static FENYKL_LOG_MODULE(flog_mod, "log", FENYKL_LOG_INFO);
-static FENYKL_LOG_MODULE(flog_tee_mod, "fwcon", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(flog_mod, "log", FOVEA_LOG_INFO);
+static FOVEA_LOG_MODULE(flog_tee_mod, "fwcon", FOVEA_LOG_INFO);
 
 /* --- small helpers --- */
 
@@ -63,7 +63,7 @@ static unsigned int flog_put_dec(char *p, uint32_t v, unsigned int width, char p
 
 static bool flog_in_image(uint32_t p)
 {
-	return p >= FENYKL_LOAD_BASE && p < (uint32_t)fenykl_bss_end;
+	return p >= FOVEA_LOAD_BASE && p < (uint32_t)fovea_bss_end;
 }
 
 /*
@@ -76,7 +76,7 @@ static int flog_str_len(uint32_t p, unsigned int max)
 
 	if (!flog_in_image(p) && !(p >= FW_MAIN_CODE_START && p < FW_MAIN_CODE_END))
 		return -1;
-#if FENYKL_TARGET_EM10II
+#if FOVEA_TARGET_EM10II
 	/* sec6 is under the section-load guard until it is loaded (bit 5): no scan may reach it. */
 	if (p + max > FW_SEC6_START && !(*(volatile uint8_t *)FW_SECTION_LOADED & 0x20u))
 		return -1;
@@ -126,15 +126,15 @@ static struct flog_stamp flog_stamp_add(struct flog_stamp a, uint32_t us)
 
 static struct flog_stamp flog_stamp_of(const struct flog_stream *s, uint32_t t)
 {
-	return flog_stamp_add(s->at.ext, FENYKL_TIMER_ELAPSED(s->at.raw, t));
+	return flog_stamp_add(s->at.ext, FOVEA_TIMER_ELAPSED(s->at.raw, t));
 }
 
 /* Extends timer_now: needs a call at least once per timer wrap, which every flush makes. */
 static struct flog_stamp flog_clock(void)
 {
-	uint32_t t = FENYKL_TIMER_NOW();
+	uint32_t t = FOVEA_TIMER_NOW();
 
-	flog.clock.ext = flog_stamp_add(flog.clock.ext, FENYKL_TIMER_ELAPSED(flog.clock.raw, t));
+	flog.clock.ext = flog_stamp_add(flog.clock.ext, FOVEA_TIMER_ELAPSED(flog.clock.raw, t));
 	flog.clock.raw = t;
 	return flog.clock.ext;
 }
@@ -191,7 +191,7 @@ static void flog_line_end_str(unsigned int n)
 static void flog_note(const char *fmt, uint32_t a, uint32_t b, uint32_t c, uint32_t d,
 		      uint32_t e, uint32_t f)
 {
-	unsigned int n = flog_line_prefix(flog_clock(), FENYKL_LOG_INFO, 0, flog_mod.name);
+	unsigned int n = flog_line_prefix(flog_clock(), FOVEA_LOG_INFO, 0, flog_mod.name);
 
 	fw_sprintf(flog.line + n, fmt, a, b, c, d, e, f);
 	flog_line_end_str(n);
@@ -295,14 +295,14 @@ static bool flog_slot_sane(const struct flog_slot *r)
 {
 	uint32_t m = r->w[1];
 
-	return FLOG_META_KIND(m) <= FLOG_KIND_CONT && FLOG_META_LEVEL(m) <= FENYKL_LOG_TRACE &&
+	return FLOG_META_KIND(m) <= FLOG_KIND_CONT && FLOG_META_LEVEL(m) <= FOVEA_LOG_TRACE &&
 	       FLOG_META_LEN(m) <= FLOG_TEXT_PER_SLOT && flog_in_image(r->w[2]);
 }
 
 /* A [lost N] line for a sequence gap before record r. */
 static void flog_emit_gap(struct flog_stream *s, const struct flog_slot *r, uint32_t gap)
 {
-	unsigned int k = flog_line_prefix(flog_stamp_of(s, r->w[0]), FENYKL_LOG_WARN, s->ring,
+	unsigned int k = flog_line_prefix(flog_stamp_of(s, r->w[0]), FOVEA_LOG_WARN, s->ring,
 					  flog_mod.name);
 
 	fw_sprintf(flog.line + k, "[lost %u records, ring %u]", gap, s->ring);
@@ -392,7 +392,7 @@ static void flog_emit(struct flog_stream *s, const struct flog_slot *b, unsigned
 		      unsigned int *i)
 {
 	const struct flog_slot *r = &b[*i];
-	const struct fenykl_log_module *mod = (const struct fenykl_log_module *)r->w[2];
+	const struct fovea_log_module *mod = (const struct fovea_log_module *)r->w[2];
 	uint32_t m = r->w[1];
 	uint32_t gap = (FLOG_META_SEQ(m) - s->expect) & FLOG_SEQ_MASK;
 	unsigned int count, k;
@@ -521,7 +521,7 @@ static void flog_drain(void)
 
 static void flog_status(void)
 {
-	const struct fenykl_log_stats *st = &flog.st;
+	const struct fovea_log_stats *st = &flog.st;
 
 	flog_note("status: flushes %u, written %u+%u, lost %u+%u, overwritten %u", st->flushes,
 		  st->written[0], st->written[1], st->lost[0], st->lost[1],
@@ -537,12 +537,12 @@ static void flog_status(void)
 			  st->gate_skipped, st->gate_max_ms, 0, 0, 0, 0);
 }
 
-/* --- card gate (fenykl_card_io_allowed) --- */
+/* --- card gate (fovea_card_io_allowed) --- */
 
 /* Adds the time since the last check to the closed period. */
 static void flog_gate_time(uint32_t now)
 {
-	flog.gate_us += FENYKL_TIMER_ELAPSED(flog.gate_last, now);
+	flog.gate_us += FOVEA_TIMER_ELAPSED(flog.gate_last, now);
 	flog.gate_last = now;
 	flog.gate_ms += flog.gate_us / 1000u;
 	flog.gate_us %= 1000u;
@@ -557,8 +557,8 @@ static void flog_gate_close(uint32_t now)
 	flog.gate_us = 0;
 	flog.gate_ms = 0;
 	flog.gate_skips = 0;
-	if (!fenykl_card_usb_seen())
-		fenykl_log_warn(&flog_mod, "card gate closed (card not mounted): log on hold");
+	if (!fovea_card_usb_seen())
+		fovea_log_warn(&flog_mod, "card gate closed (card not mounted): log on hold");
 }
 
 /* Reached only when the card was not mounted: after a cable the gate never opens again. */
@@ -566,16 +566,16 @@ static void flog_gate_reopen(uint32_t now)
 {
 	flog_gate_time(now);
 	flog.gate_closed = false;
-	fenykl_log_info(&flog_mod, "card gate open again after %u ms, %u flushes skipped",
+	fovea_log_info(&flog_mod, "card gate open again after %u ms, %u flushes skipped",
 			flog.gate_ms, flog.gate_skips);
 }
 
 /* Checks the gate; a closed gate counts the flush as skipped. Logs the transitions. */
 static bool flog_gate_open(void)
 {
-	uint32_t now = FENYKL_TIMER_NOW();
+	uint32_t now = FOVEA_TIMER_NOW();
 
-	if (fenykl_card_io_allowed()) {
+	if (fovea_card_io_allowed()) {
 		if (flog.gate_closed)
 			flog_gate_reopen(now);
 		return true;
@@ -605,7 +605,7 @@ static bool flog_flush_claim(void)
 static void flog_flush_write(void)
 {
 	if (flog.pending_slow)
-		flog_note("previous flush took %u us (> %u)", flog.pending_slow, FENYKL_LOG_SLOW_US,
+		flog_note("previous flush took %u us (> %u)", flog.pending_slow, FOVEA_LOG_SLOW_US,
 			  0, 0, 0, 0);
 	flog.pending_slow = 0;
 	if (++flog.st.flushes % FLOG_STATUS_EVERY == 0)
@@ -618,11 +618,11 @@ static void flog_flush_write(void)
 /* Counts the flush that opened the file at t0; a slow one is logged by the next flush. */
 static void flog_flush_time(uint32_t t0)
 {
-	uint32_t us = FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW());
+	uint32_t us = FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW());
 
 	if (us > flog.st.flush_max_us)
 		flog.st.flush_max_us = us;
-	if (us > FENYKL_LOG_SLOW_US) {
+	if (us > FOVEA_LOG_SLOW_US) {
 		flog.st.flush_slow++;
 		flog.pending_slow = us;
 	}
@@ -630,12 +630,12 @@ static void flog_flush_time(uint32_t t0)
 
 static int flog_flush_file(void)
 {
-	uint32_t t0 = FENYKL_TIMER_NOW();
+	uint32_t t0 = FOVEA_TIMER_NOW();
 
-	flog.out_fp = fw_rpc_fopen(FENYKL_LOG_FILE, "a");
+	flog.out_fp = fw_rpc_fopen(FOVEA_LOG_FILE, "a");
 	if (!flog.out_fp) {
 		flog.st.open_fail++;
-		return FENYKL_LOG_EOPEN;
+		return FOVEA_LOG_EOPEN;
 	}
 	flog_flush_write();
 	flog_flush_time(t0);
@@ -649,7 +649,7 @@ static int flog_flush_gated(void)
 	int ret;
 
 	if (!flog_gate_open())
-		return FENYKL_LOG_ENOCARD;
+		return FOVEA_LOG_ENOCARD;
 	if (flog.init_pending) {
 		ret = flog_init_card();
 		if (ret)
@@ -678,17 +678,17 @@ static void flog_mark_fresh(void)
 	flog_stream_fresh(&flog.stream[1]);
 	flog.stream[0].fresh = flog.ring0.head;
 	flog.stream[1].fresh = flog_ring1()->head;
-	flog.fresh_at.raw = (raw - FLOG_USEC_PER_SEC) & FENYKL_TIMER_MASK;
+	flog.fresh_at.raw = (raw - FLOG_USEC_PER_SEC) & FOVEA_TIMER_MASK;
 	flog.fresh_at.ext = (struct flog_stamp){ now.s - 1, now.us };
 }
 
-int fenykl_log_flush(void)
+int fovea_log_flush(void)
 {
 	int ret;
 
 	if (!flog_flush_claim())
-		return FENYKL_LOG_EBUSY;
-	flog.last_flush = FENYKL_TIMER_NOW();
+		return FOVEA_LOG_EBUSY;
+	flog.last_flush = FOVEA_TIMER_NOW();
 	ret = flog_flush_gated();
 	flog_mark_fresh();
 	flog.busy = false;
@@ -700,7 +700,7 @@ int fenykl_log_flush(void)
 /* Bytes in the file, read through in chunks (the RPC has no stat); -1 if it cannot be opened. */
 static int flog_file_size(void)
 {
-	void *fp = fw_rpc_fopen(FENYKL_LOG_FILE, "r");
+	void *fp = fw_rpc_fopen(FOVEA_LOG_FILE, "r");
 	char *buf;
 	unsigned int chunk;
 	int size = 0, n;
@@ -729,9 +729,9 @@ static void flog_append_error(void)
 	unsigned int n = 0;
 	void *fp;
 
-	fw_sprintf(err, "fenykl log: rpc_fopen(\"%s\", \"a\") failed 3 times; "
+	fw_sprintf(err, "fovea log: rpc_fopen(\"%s\", \"a\") failed 3 times; "
 			"boot header not written, later flushes retry (build %08x)",
-		   FENYKL_LOG_FILE, FLOG_BUILD_ID);
+		   FOVEA_LOG_FILE, FLOG_BUILD_ID);
 	while (err[n])
 		n++;
 	while (n < FLOG_ERR_SIZE - 2)
@@ -746,7 +746,7 @@ static void flog_append_error(void)
 }
 
 /* Takes the configuration and starts both streams; returns timer_now of the start. */
-static uint32_t flog_init_state(const struct fenykl_log_config *cfg)
+static uint32_t flog_init_state(const struct fovea_log_config *cfg)
 {
 	uint32_t t_init;
 
@@ -754,7 +754,7 @@ static uint32_t flog_init_state(const struct fenykl_log_config *cfg)
 		flog.cfg = *cfg;
 	if (!flog.cfg.flush_ms)
 		flog.cfg.flush_ms = FLOG_FLUSH_MS;
-	t_init = FENYKL_TIMER_NOW();
+	t_init = FOVEA_TIMER_NOW();
 	flog.clock = (struct flog_time){ .raw = t_init };
 	flog.fresh_at = flog.clock;
 	flog.stream[0] = (struct flog_stream){ .at = flog.clock, .ring = 0 };
@@ -772,8 +772,8 @@ static int flog_init_cap(int *removed)
 	int size = flog_file_size();
 
 	*removed = 0;
-	if (size > (int)FENYKL_LOG_SIZE_CAP) {
-		*removed = fw_rpc_fremove(FENYKL_LOG_FILE);
+	if (size > (int)FOVEA_LOG_SIZE_CAP) {
+		*removed = fw_rpc_fremove(FOVEA_LOG_FILE);
 		if (*removed == 0) {
 			flog.st.removed_size = size;
 			size = -1;
@@ -789,11 +789,11 @@ static void *flog_init_open(int size)
 	void *fp;
 
 	if (size < 0)
-		return fw_rpc_fopen(FENYKL_LOG_FILE, "w");
+		return fw_rpc_fopen(FOVEA_LOG_FILE, "w");
 	for (int i = 0; i < FLOG_APPEND_TRIES; i++) {
 		if (i)
 			fw_OlyTaskSleep(FLOG_APPEND_RETRY_MS);
-		fp = fw_rpc_fopen(FENYKL_LOG_FILE, "a");
+		fp = fw_rpc_fopen(FOVEA_LOG_FILE, "a");
 		if (fp)
 			return fp;
 	}
@@ -806,15 +806,15 @@ static void flog_init_header(uint32_t t_init, int size, int removed)
 	static const char rule[] = "\r\n==================================================\r\n";
 
 	flog_out_put(rule, sizeof(rule) - 1);
-	flog_note("fenykl log boot: build %08x, boot cause %02x, timer %08x, file %u bytes before this boot",
+	flog_note("fovea log boot: build %08x, boot cause %02x, timer %08x, file %u bytes before this boot",
 		  FLOG_BUILD_ID, flog.st.boot_cause, t_init, flog.st.file_size, 0, 0);
 	if (flog.st.removed_size)
 		flog_note("%s was %u bytes (cap %u): deleted, started fresh",
-			  (uint32_t)FENYKL_LOG_FILE, flog.st.removed_size, FENYKL_LOG_SIZE_CAP,
+			  (uint32_t)FOVEA_LOG_FILE, flog.st.removed_size, FOVEA_LOG_SIZE_CAP,
 			  0, 0, 0);
 	else if (removed)
 		flog_note("%s is %u bytes (cap %u) but rpc_fremove returned %d: appending anyway",
-			  (uint32_t)FENYKL_LOG_FILE, size, FENYKL_LOG_SIZE_CAP, removed, 0, 0);
+			  (uint32_t)FOVEA_LOG_FILE, size, FOVEA_LOG_SIZE_CAP, removed, 0, 0);
 	flog_out_write();
 	fw_rpc_fclose(flog.out_fp);
 }
@@ -833,34 +833,34 @@ static int flog_init_card(void)
 	}
 	flog.st.open_fail++;
 	if (size < 0)
-		return FENYKL_LOG_EOPEN;
+		return FOVEA_LOG_EOPEN;
 	flog_append_error();
-	return FENYKL_LOG_EAPPEND;
+	return FOVEA_LOG_EAPPEND;
 }
 
-int fenykl_log_init(const struct fenykl_log_config *cfg)
+int fovea_log_init(const struct fovea_log_config *cfg)
 {
 	if (flog.ready)
-		return FENYKL_LOG_EBUSY;
+		return FOVEA_LOG_EBUSY;
 	flog.t_init = flog_init_state(cfg);
 	flog.last_flush = flog.t_init;
 	flog.init_pending = true;
 	flog.ready = true;
-	return fenykl_log_flush();
+	return fovea_log_flush();
 }
 
 /* --- console tee, flusher task --- */
 
 static void flog_tee_text(unsigned int level, const char *text, unsigned int len)
 {
-	fenykl_log_text(&flog_tee_mod, level, text, len);
+	fovea_log_text(&flog_tee_mod, level, text, len);
 	flog.st.tee_records++;
 	flog.st.tee_slots += flog_text_slots(len);
 }
 
 static void flog_tee_line(void)
 {
-	flog_tee_text(FENYKL_LOG_INFO, flog.tee_line, flog.tee_len);
+	flog_tee_text(FOVEA_LOG_INFO, flog.tee_line, flog.tee_len);
 	flog.tee_len = 0;
 }
 
@@ -906,7 +906,7 @@ void flog_tee_poll(void)
 
 	if (FLOG_TEE_STATE1 >= 2) {
 		if (!flog.tee_off)
-			flog_tee_text(FENYKL_LOG_WARN, off, sizeof(off) - 1);
+			flog_tee_text(FOVEA_LOG_WARN, off, sizeof(off) - 1);
 		flog.tee_off = true;
 		return;
 	}
@@ -919,7 +919,7 @@ void flog_tee_poll(void)
 		return;
 	if (flog.tee_len)
 		flog_tee_line();
-	flog_tee_text(FENYKL_LOG_WARN, lost, sizeof(lost) - 1);
+	flog_tee_text(FOVEA_LOG_WARN, lost, sizeof(lost) - 1);
 }
 
 /*
@@ -931,14 +931,14 @@ static bool flog_flush_due(void)
 	volatile struct flog_ring0 *r0 = &flog.ring0;
 	volatile struct flog_ring1 *r1 = flog_ring1();
 	uint32_t n0 = r0->head - r0->tail, n1 = r1->head - r1->tail;
-	uint32_t elapsed = FENYKL_TIMER_ELAPSED(flog.last_flush, FENYKL_TIMER_NOW());
+	uint32_t elapsed = FOVEA_TIMER_ELAPSED(flog.last_flush, FOVEA_TIMER_NOW());
 
 	if (elapsed >= flog.cfg.flush_ms * 1000u)
 		return true;
 	return !flog.gate_closed && (n0 > FLOG_RING0_RECORDS / 2 || n1 > FLOG_RING1_RECORDS / 2);
 }
 
-FENYKL_TASK(flog_flusher);
+FOVEA_TASK(flog_flusher);
 void flog_flusher(void)
 {
 	for (;;) {
@@ -946,33 +946,33 @@ void flog_flusher(void)
 		if (flog.cfg.tee)
 			flog_tee_poll();
 		if (flog_flush_due())
-			fenykl_log_flush();
+			fovea_log_flush();
 	}
 }
 
-int fenykl_log_task_start(void)
+int fovea_log_task_start(void)
 {
 	void *stack = fw_malloc(FLOG_TASK_STACK);
 	int id;
 
 	if (!stack)
-		return FENYKL_LOG_ETASK;
+		return FOVEA_LOG_ETASK;
 	id = fw_OlyTaskCreate("FYKLOG", flog_flusher_task, 2, 0, FLOG_TASK_PRIO, FLOG_TASK_STACK,
 			      stack);
 	if (id < 0) {
 		fw_free(stack);
-		return FENYKL_LOG_ETASK;
+		return FOVEA_LOG_ETASK;
 	}
 	return 0;
 }
 
-void fenykl_log_set_level(struct fenykl_log_module *mod, unsigned int level)
+void fovea_log_set_level(struct fovea_log_module *mod, unsigned int level)
 {
 	mod->level = level;
-	*(volatile uint8_t *)FENYKL_UNCACHED(&mod->level) = level;
+	*(volatile uint8_t *)FOVEA_UNCACHED(&mod->level) = level;
 }
 
-void fenykl_log_get_stats(struct fenykl_log_stats *out)
+void fovea_log_get_stats(struct fovea_log_stats *out)
 {
 	*out = flog.st;
 	out->produced[0] = flog.ring0.head;

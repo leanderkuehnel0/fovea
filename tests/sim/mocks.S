@@ -144,7 +144,7 @@ _mock_\name:
 	bne	1b
 	.endm
 
-/* int OlyTaskSleep(ticks@D0) = ticks + 1; ret [d2],8. ticks 1000 comes from a FENYKL_TASK entry
+/* int OlyTaskSleep(ticks@D0) = ticks + 1; ret [d2],8. ticks 1000 comes from a FOVEA_TASK entry
    whose function returned: end the simulation with sim_exit_code. */
 	FW	OlyTaskSleep
 	cmp	1000,d0

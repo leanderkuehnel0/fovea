@@ -15,14 +15,14 @@ freestanding, no libc, plus the GDB simulator for tests.
 | `isacheck/corpus/*.c` | C corpus exercising arithmetic, memory, control flow, ABI corners, soft float |
 | `abitest/` | C <-> firmware calling-convention bridge, run in the simulator |
 
-The calling conventions are described in the `py/fenykl/fwapi.py` module docstring.
+The calling conventions are described in the `py/fovea/fwapi.py` module docstring.
 
 ## Location
 
-The toolchain prefix is `$FENYKL_TOOLCHAIN` if set, else `toolchain/install/` in this repository.
-`fenykl toolchain path` prints it; `build.sh`, `check.sh`, `abitest/run.sh` and `fenykl plugin build`
-all use that one lookup (`py/fenykl/sdk.py`). To keep a toolchain built elsewhere, point
-`FENYKL_TOOLCHAIN` at its prefix (the directory holding `bin/mn10300-elf-gcc`) or make
+The toolchain prefix is `$FOVEA_TOOLCHAIN` if set, else `toolchain/install/` in this repository.
+`fovea toolchain path` prints it; `build.sh`, `check.sh`, `abitest/run.sh` and `fovea plugin build`
+all use that one lookup (`py/fovea/sdk.py`). To keep a toolchain built elsewhere, point
+`FOVEA_TOOLCHAIN` at its prefix (the directory holding `bin/mn10300-elf-gcc`) or make
 `toolchain/install` a symlink to it.
 
 ## Versions
@@ -71,7 +71,7 @@ several of their encodings are undefined (UDF) opcodes on MN103, which trap or d
 The check guards against such code reaching a plugin, e.g. from `-mam33`, inline asm, a changed
 `cflags` or a different GCC/libgcc, and lists valid MN103 instruction forms the stock firmware never
 uses (`fw-forms.tsv`), which have no evidence of running on this silicon. With the pinned toolchain and `cflags` it has never found
-anything (results below), so it is opt-in: `fenykl plugin build --isa-check` runs it on every
+anything (results below), so it is opt-in: `fovea plugin build --isa-check` runs it on every
 `plugin.elf`, `check.sh --isa-check` on the corpus and libgcc. It needs Ghidra
 (`GHIDRA_INSTALL_DIR`, `JAVA_HOME`) with the ghidra-mn103 extension installed, which is not part of
 this repository, and fails with an error if they are missing. No other build step needs it. Run it after changing the toolchain, `cflags` or inline asm.
@@ -98,7 +98,7 @@ as expected.
 
 ```sh
 $GHIDRA_INSTALL_DIR/support/analyzeHeadless <project-dir> epl3_v16 -process -noanalysis -readOnly \
-  -scriptPath fenykl/toolchain/isacheck -postScript MN103Forms.java fenykl/toolchain/isacheck/fw-forms.tsv
+  -scriptPath fovea/toolchain/isacheck -postScript MN103Forms.java fovea/toolchain/isacheck/fw-forms.tsv
 ```
 
 ## ABI test (`abitest/`)

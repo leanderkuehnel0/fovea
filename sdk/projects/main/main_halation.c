@@ -10,7 +10,7 @@
  * purged before (no stale lines over the sensor data) and after (the halo reaches DRAM before the
  * grain or the IPU reads it). CPU0, the REC_IMAGE task: the still's save waits for it.
  *
- * Bayer order (MAIN_HALATION_RED): the raw dump of 2026-11-09 (olympus/rawdump, 39 rows from the
+ * Bayer order (MAIN_HALATION_RED): the raw dump of 2026-11-09 (olympus/lab/runs/rawdump, 39 rows from the
  * middle of P1016324) has its two equal sites, the greens (means 188 and 190 over black), at even
  * row/odd column and odd row/even column; of the others, even row/even column (171) is R and odd
  * row/odd column (55) B: with the still's white-balance gains (R 1.52, B 2.09) that gives
@@ -29,8 +29,8 @@
 #include "main_halation.h"
 #include "main_halation_raw.h"
 
-#if !FENYKL_HAS_SHOT
-#error "main_halation needs the shot group (fenykl_dram, fenykl_cached)"
+#if !FOVEA_HAS_SHOT
+#error "main_halation needs the shot group (fovea_dram, fovea_cached)"
 #endif
 
 #define MAIN_HALATION_DIAG_N 8u
@@ -80,14 +80,14 @@ struct main_halation_state {
 static struct main_halation_state main_halation_st;
 static struct main_halation_diag main_halation_cur;	/* REC_IMAGE only: one still at a time */
 
-static FENYKL_LOG_MODULE(main_halation_log, "halation", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_halation_log, "halation", FOVEA_LOG_INFO);
 
-static void main_halation_apply_opt(const struct fenykl_cfg_opt *o, int32_t old);
+static void main_halation_apply_opt(const struct fovea_cfg_opt *o, int32_t old);
 
-FENYKL_CFG_ENUM(main_halation_level, "main.halation", "Halation", &main_grp_film, MAIN_HALATION_OFF,
+FOVEA_CFG_ENUM(main_halation_level, "main.halation", "Halation", &main_grp_film, MAIN_HALATION_OFF,
 		main_halation_names, .on_change = main_halation_apply_opt);
 
-static void main_halation_apply_opt(const struct fenykl_cfg_opt *o, int32_t old)
+static void main_halation_apply_opt(const struct fovea_cfg_opt *o, int32_t old)
 {
 	(void)o;
 	(void)old;
@@ -105,18 +105,18 @@ void main_halation_update(void)
 	if (lv > MAIN_HALATION_STRONG)
 		lv = MAIN_HALATION_OFF;
 	st->level = lv;
-	fenykl_log_info(&main_halation_log, "halation %s%s", main_halation_names[lv],
+	fovea_log_info(&main_halation_log, "halation %s%s", main_halation_names[lv],
 			look ? " (look)" : "");
 }
 
 static void main_halation_push(const struct main_halation_diag *d)
 {
 	struct main_halation_state *st = &main_halation_st;
-	uint32_t psw = fenykl_irq_save();
+	uint32_t psw = fovea_irq_save();
 
 	st->diag[st->diag_w % MAIN_HALATION_DIAG_N] = *d;
 	st->diag_w++;
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 }
 
 void main_halation_before(void *ctrl)
@@ -126,17 +126,17 @@ void main_halation_before(void *ctrl)
 	uint32_t flag, mode, raw, rows, t0;
 	unsigned int level;
 
-	if (FENYKL_CORE_ID() != 0 || !ctrl)
+	if (FOVEA_CORE_ID() != 0 || !ctrl)
 		return;
-	flag = fenykl_rd32((uint32_t)ctrl + FENYKL_IMG_CTRL_FLAG);
-	mode = fenykl_rd8((uint32_t)ctrl + FENYKL_IMG_CTRL_MODE);
-	if ((flag & FENYKL_IMG_FLAG_ENGINE2) || !(flag & MAIN_HALATION_STILL_FLAG) ||
+	flag = fovea_rd32((uint32_t)ctrl + FOVEA_IMG_CTRL_FLAG);
+	mode = fovea_rd8((uint32_t)ctrl + FOVEA_IMG_CTRL_MODE);
+	if ((flag & FOVEA_IMG_FLAG_ENGINE2) || !(flag & MAIN_HALATION_STILL_FLAG) ||
 	    (mode != 0x01 && mode != 0x00))
 		return;
-	raw = fenykl_rd32((uint32_t)ctrl);
-	rows = fenykl_rd16((uint32_t)ctrl + MAIN_HALATION_ROWS_AT) & ~1u;
+	raw = fovea_rd32((uint32_t)ctrl);
+	rows = fovea_rd16((uint32_t)ctrl + MAIN_HALATION_ROWS_AT) & ~1u;
 	level = st->level;
-	t0 = FENYKL_TIMER_NOW();
+	t0 = FOVEA_TIMER_NOW();
 	*d = (struct main_halation_diag){ .mode = mode, .raw = raw, .rows = rows,
 					  .level = (uint8_t)level };
 
@@ -146,29 +146,29 @@ void main_halation_before(void *ctrl)
 		d->what = MAIN_HALATION_SKIP_OFF;
 	} else if (rows < 1000u || rows > 4096u) {
 		d->what = MAIN_HALATION_SKIP_ROWS;
-	} else if (!raw || !fenykl_dram(raw, rows * 6144u)) {
+	} else if (!raw || !fovea_dram(raw, rows * 6144u)) {
 		d->what = MAIN_HALATION_SKIP_ADDR;
 	} else {
-		uint8_t *buf = (uint8_t *)fenykl_cached(raw);
+		uint8_t *buf = (uint8_t *)fovea_cached(raw);
 		struct main_grain_raw_fmt f;
 
-		fenykl_dcache_flush();		/* no stale lines over what the sensor wrote */
+		fovea_dcache_flush();		/* no stale lines over what the sensor wrote */
 		if (main_grain_raw_probe(buf, rows, main_halation_widths,
 					 sizeof(main_halation_widths) / sizeof(main_halation_widths[0]),
 					 &f) == MAIN_GRAIN_PACK_NONE ||
-		    !fenykl_dram(raw, rows * f.pitch) ||
+		    !fovea_dram(raw, rows * f.pitch) ||
 		    !main_halation_raw_apply(buf, &f, rows, main_halation_kr[level], MAIN_HALATION_KG,
 					     MAIN_HALATION_RED, &d->stat)) {
 			d->what = MAIN_HALATION_SKIP_FMT;
 		} else {
-			fenykl_dcache_flush();	/* the halo reaches DRAM before the grain and the IPU */
+			fovea_dcache_flush();	/* the halo reaches DRAM before the grain and the IPU */
 			d->what = MAIN_HALATION_DONE;
 		}
 		d->pack = f.pack;
 	}
 	/* the retry skip holds for the pass right after 01 only */
 	st->done_raw = mode == 0x01 && d->what == MAIN_HALATION_DONE ? raw : 0;
-	d->us = FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW());
+	d->us = FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW());
 	if (d->what == MAIN_HALATION_DONE) {
 		st->done++;
 		st->us_total += d->us;
@@ -193,7 +193,7 @@ void main_halation_tick(void)
 	if (!st->installed || w == st->diag_r)
 		return;
 	if (w - st->diag_r > MAIN_HALATION_DIAG_N) {
-		fenykl_log_info(&main_halation_log, "%u stills not logged",
+		fovea_log_info(&main_halation_log, "%u stills not logged",
 				w - st->diag_r - MAIN_HALATION_DIAG_N);
 		st->diag_r = w - MAIN_HALATION_DIAG_N;
 	}
@@ -202,20 +202,20 @@ void main_halation_tick(void)
 
 		if (d->what == MAIN_HALATION_SKIP_OFF)
 			continue;
-		fenykl_log_info(&main_halation_log, "still ucMode %02x raw %08x rows %u: %s", d->mode,
+		fovea_log_info(&main_halation_log, "still ucMode %02x raw %08x rows %u: %s", d->mode,
 				d->raw, d->rows, main_halation_what_names[d->what]);
 		if (d->what != MAIN_HALATION_DONE && d->what != MAIN_HALATION_SKIP_FMT)
 			continue;
-		fenykl_log_info(&main_halation_log, "  %s, pack %u, %u us",
+		fovea_log_info(&main_halation_log, "  %s, pack %u, %u us",
 				main_halation_names[d->level], d->pack, d->us);
-		fenykl_log_info(&main_halation_log, "  %u source cells, halo max %u, %u quads",
+		fovea_log_info(&main_halation_log, "  %u source cells, halo max %u, %u quads",
 				d->stat.src_cells, d->stat.max_d, d->stat.quads);
 	}
 }
 
 void main_halation_set_level(unsigned int level)
 {
-	fenykl_log_set_level(&main_halation_log, level);
+	fovea_log_set_level(&main_halation_log, level);
 }
 
 void main_halation_status(void)
@@ -224,6 +224,6 @@ void main_halation_status(void)
 
 	if (!st->installed)
 		return;
-	fenykl_log_info(&main_halation_log, "halation %s: %u stills, %u skipped, %u us total",
+	fovea_log_info(&main_halation_log, "halation %s: %u stills, %u skipped, %u us total",
 			main_halation_names[st->level], st->done, st->skipped, st->us_total);
 }

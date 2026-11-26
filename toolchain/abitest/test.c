@@ -20,7 +20,7 @@ static uint32_t expect_stack(const char *name, int mode, int exinf, void *entry,
 int main(void)
 {
 	static int x = 7, y = 11, sum, ctx = 4;
-	static char name[] = "FENYKL";
+	static char name[] = "FOVEA";
 	int fail = 0;
 	/* Values kept live across the calls, so GCC holds them in D2/D3/A2/A3. */
 	volatile int seed = 3;

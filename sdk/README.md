@@ -1,11 +1,11 @@
-# fenykl plugin SDK
+# fovea plugin SDK
 
-Write C, run one command, copy `FENYKL.BIN` to the card root. The boot loader (fenykl patch
-`epl3/fenykl-loader`, v3) reads `C:\FENYKL.BIN` into RAM at every normal boot, checks it and calls
+Write C, run one command, copy `FOVEA.BIN` to the card root. The boot loader (fovea patch
+`epl3/fovea-loader`, v3) reads `C:\FOVEA.BIN` into RAM at every normal boot, checks it and calls
 it. No reflashing per plugin: the firmware is flashed once.
 
 The SDK is split per camera (`arch/<camera>/`, see Layout). The main target is `epl3` (E-PL3,
-MN10300); the firmware API, ABI, payload and FENYKL.BIN sections below describe it. `em10ii` (OM-D
+MN10300); the firmware API, ABI, payload and FOVEA.BIN sections below describe it. `em10ii` (OM-D
 E-M10 Mark II v1.4, three MN10300 cores) has the runtime, `string`, `log`, `cfg`, the settings page
 (`lib/ui.c` + `lib/ui_em10ii.c`), the HUD library (`lib/hud.c` + `lib/hud_em10ii.c`), the body API's
 `batt` group, slots (data pointer words, `lib/slots.c`) and code hooks
@@ -16,22 +16,22 @@ HUD's battery percentage (runs on the camera; no Fn override) and `hello` on the
 
 | what | state |
 |---|---|
-| loader firmware (`epl3/fenykl-loader`, FNL2 header with model check, sha256 `ac1db3e8…9c32`) | **works on the camera**: stock behaviour without `FENYKL.BIN`; `hello` and `main` run |
-| broken images ignored by the loader | simulator only (`tests/test_fenykl_loader.py`) |
+| loader firmware (`epl3/fovea-loader`, FNL2 header with model check, sha256 `ac1db3e8…9c32`) | **works on the camera**: stock behaviour without `FOVEA.BIN`; `hello` and `main` run |
+| broken images ignored by the loader | simulator only (`tests/test_fovea_loader.py`) |
 | RAM holes the loader and plugins use | clean in two short camera runs; no long run |
-| callbacks (`FENYKL_CALLBACK`) | **works on the camera** through `lib/afc.c` (`projects/main`) |
-| slots (`FENYKL_SLOT_REPLACE`) | E-PL3: simulator only (`tests/test_sim.py`); E-M10 II: through the settings page below |
-| CPU1 worker (`fenykl_cpu1_*`, `cpu1_sources`) | **works on the camera**: clean start/stop in the bird detector (`projects/birddetect6`) |
+| callbacks (`FOVEA_CALLBACK`) | **works on the camera** through `lib/afc.c` (`projects/main`) |
+| slots (`FOVEA_SLOT_REPLACE`) | E-PL3: simulator only (`tests/test_sim.py`); E-M10 II: through the settings page below |
+| CPU1 worker (`fovea_cpu1_*`, `cpu1_sources`) | **works on the camera**: clean start/stop in the bird detector (`projects/birddetect6`) |
 | other thunks (`fw_OlyTaskCreate` from C, `fw_malloc`/`fw_free`, `fw_dcache_purge_all_irqsafe`, `fw_dbg_puts*`) | used on the camera by the libraries and plugins; `fw_dbg_puts*` output is invisible without the internal UART |
 | logging library (`lib/log*.c`) | **works on the camera**: init, `"a"` append, overflow counters, CPU1 ring, hook and console tee, flushes into standby. Not run: wake from standby, the 4 MiB cap. `fw_malloc` refuses more than 0x3FFC bytes |
 | configuration, HUD and settings page libraries (`lib/cfg.c`, `lib/hud.c`, `lib/ui.c` + `lib/ui_epl3.c`) | simulator (`tests/`); **on the camera** (E-PL3) through `projects/main` |
-| E-M10 II settings page (`lib/ui.c` + `lib/ui_em10ii.c`) and configuration | simulator (`tests/test_sim.py`, `ui_em10ii`); **works on the camera** in `projects/main` (2026-10-21 and 2026-10-23): "Fenykl" row, page open, RIGHT stepping the value, MENU popping the page, half press closing the menu, reopen after a half press, `cfg` save to `C:\FENYKL.CF0` and reload after a power cycle; all on CPU0. Not run: dials, LEFT, several rows |
+| E-M10 II settings page (`lib/ui.c` + `lib/ui_em10ii.c`) and configuration | simulator (`tests/test_sim.py`, `ui_em10ii`); **works on the camera** in `projects/main` (2026-10-21 and 2026-10-23): "Fovea" row, page open, RIGHT stepping the value, MENU popping the page, half press closing the menu, reopen after a half press, `cfg` save to `C:\FOVEA.CF0` and reload after a power cycle; all on CPU0. Not run: dials, LEFT, several rows |
 | event and key layers (`lib/event.c`, `lib/key.c`) | simulator (`tests/test_sim.py`); **on the camera** through `projects/main`, counters clean (`docs/key.md` 4) |
-| USB boot skip (`fenykl_usb_attached`, power-on factor 0x60551630 == 0x400) | **works on the camera**: a cable-started boot skips the plugin, a power-button boot runs it |
-| card gate at run time (`fenykl_usb_cable_present`, `fenykl_card_io_allowed`; the logging library holds its flushes) | **on the camera**: the gate closed on a cable plugged into a running E-PL3; reopening after the USB session corrupted the FAT (2026-10-19), so the gate now stays closed until power-off once a cable was seen; that rule: simulator (`tests/test_log_sim.py`, `tests/test_cfg_sim.py`) |
-| E-PL3 focus peaking (`peak` group in `arch/epl3/fenykl_body.h`, `projects/main`) | **works on the camera** in `projects/main`, tried by hand without a log check: red edges over the still live view, slight lag. Known: the overlay can stop updating after MF assist is left with a half press; no peaking in the MF assist (magnified) view |
+| USB boot skip (`fovea_usb_attached`, power-on factor 0x60551630 == 0x400) | **works on the camera**: a cable-started boot skips the plugin, a power-button boot runs it |
+| card gate at run time (`fovea_usb_cable_present`, `fovea_card_io_allowed`; the logging library holds its flushes) | **on the camera**: the gate closed on a cable plugged into a running E-PL3; reopening after the USB session corrupted the FAT (2026-10-19), so the gate now stays closed until power-off once a cable was seen; that rule: simulator (`tests/test_log_sim.py`, `tests/test_cfg_sim.py`) |
+| E-PL3 focus peaking (`peak` group in `arch/epl3/fovea_body.h`, `projects/main`) | **works on the camera** in `projects/main`, tried by hand without a log check: red edges over the still live view, slight lag. Known: the overlay can stop updating after MF assist is left with a half press; no peaking in the MF assist (magnified) view |
 | E-M10 II HUD (`lib/hud.c` + `lib/hud_em10ii.c`: INFO-screen property, LCD/EVF region, palette pick below 0x80, camera font and live-view images) | simulator (`tests/test_hud_sim.py`: text with the E-M10 II font and images, the visibility predicate, output device, palette pick); camera (a probe, 2026-10: drawing on LCD and EVF, INFO values, index 0x00 transparent in the EVF); `projects/main`'s battery percentage (2026-10-23: on the basic and histogram INFO screens, hidden in MENU, the Super Control Panel and playback) |
-| E-M10 II own contrast client (`lib/afc.c` with `arch/em10ii/fenykl_body.h`) and `projects/main`'s focus meter | **works on the camera** (2026-10-26): the read-only meter in S-AF and C-AF; in MF 4 attaches, callbacks in an ISR at 31 or 64 frames/s, every stop done, S-AF locking after MF, no error, no call on another core. Not run: a half press while attached |
+| E-M10 II own contrast client (`lib/afc.c` with `arch/em10ii/fovea_body.h`) and `projects/main`'s focus meter | **works on the camera** (2026-10-26): the read-only meter in S-AF and C-AF; in MF 4 attaches, callbacks in an ISR at 31 or 64 frames/s, every stop done, S-AF locking after MF, no error, no call on another core. Not run: a half press while attached |
 | E-M10 II pre-capture (`lib/precap_em10ii.c`, `precap` capability) and `projects/main`'s option and `PRE` tag | builds; the mechanism (injected press, hold 6, commit, cancel, fail-safes) **works on the camera** in a prototype plugin (2026-10-28: 7 silent H bursts, 46 files matching the log); the library form in `projects/main` tried by hand (2026-10-28), without a log check |
 | E-PL3 image stabilizer link (`bc_sio_tx` / `bc_sio_rx` hooks in `arch/epl3/firmware.toml`, `projects/iswatch`, `docs/ibis.md`) | static analysis; the watch's capture ring in the simulator (`tests/test_sim.py`, `iswatch_cap`); **the watch on the camera** (2026-11-25: two boots, 139 frames, none lost, no CPU1 call; IS on/off, single shots, 1 s, a burst, sleep and wake, `docs/ibis.md` 5); **the stage moved by the plugin** (2026-11-26, IS power on: one step is about 0.92 px, `docs/ibis.md` 7.3); the 4-shot capture's plan in the simulator (`iswatch_plan`) and its merge on synthetic frames, not yet on the camera |
 | E-M10 II hooks (`arch/em10ii/hooks.c`, CPU0 I-cache invalidate) | simulator (`tests/test_sim.py`, `hooks_em10ii`); the I-cache invalidate verified on the camera with a probe (2026-10); a hook probe installed its hooks on the camera (2026-10-19) and removed them cleanly, CPU0 only (2026-10-20) |
@@ -39,9 +39,9 @@ HUD's battery percentage (runs on the camera; no Fn override) and `hello` on the
 ## Development loop
 
 ```sh
-cd fenykl
-uv run fenykl plugin build sdk/projects/hello            # -> sdk/projects/hello/build/epl3/FENYKL.BIN
-uv run fenykl payload info sdk/projects/hello/build/epl3/FENYKL.BIN   # must end with "loader accepts"
+cd fovea
+uv run fovea plugin build sdk/projects/hello            # -> sdk/projects/hello/build/epl3/FOVEA.BIN
+uv run fovea payload info sdk/projects/hello/build/epl3/FOVEA.BIN   # must end with "loader accepts"
 ```
 
 `plugin build` builds every camera listed in the plugin's `plugin.toml`, each into `build/<camera>/`;
@@ -49,24 +49,24 @@ uv run fenykl payload info sdk/projects/hello/build/epl3/FENYKL.BIN   # must end
 runs the target's ISA check; it is optional and needs Ghidra with an MN10300 extension that is not
 part of this repository (see below).
 
-1. Copy `build/epl3/FENYKL.BIN` to the **card root** (not `DCOLYMP/`). The card must not hold
+1. Copy `build/epl3/FOVEA.BIN` to the **card root** (not `DCOLYMP/`). The card must not hold
    `DCOLYMP/E0869999.BIN`, and do not hold OK at power-on: that would start a firmware update.
 2. Power on. The loader waits for the card (normally a second or two), runs the payload in its own task,
    and the camera carries on.
-3. Power off, read what the payload wrote (`C:\FENYKL.LOG` by convention) on a PC.
-4. Next iteration: rebuild, overwrite `FENYKL.BIN`, repeat. Nothing is flashed.
+3. Power off, read what the payload wrote (`C:\FOVEA.LOG` by convention) on a PC.
+4. Next iteration: rebuild, overwrite `FOVEA.BIN`, repeat. Nothing is flashed.
 
 **If a payload crashes or hangs the camera:** power off (battery out if needed), remove the card, delete
-or rename `FENYKL.BIN` on a PC. Without the file the camera boots like stock. If it does not boot even
+or rename `FOVEA.BIN` on a PC. Without the file the camera boots like stock. If it does not boot even
 without the card, use the recovery card (`DCOLYMP/E0869999.BIN` = stock 1.6 or the loader build, hold OK
 at power-on; `README.md`); the card updater runs before the loader. Read the payload rules below
 first: removing the card does not undo anything a payload saved to flash, EEPROM or settings.
 
-**Never run a USB/PC firmware update with `FENYKL.BIN` on the card** (the payload would run while flash
+**Never run a USB/PC firmware update with `FOVEA.BIN` on the card** (the payload would run while flash
 is written).
 
-`plugin build` for `epl3` needs the toolchain from `toolchain/build.sh`, found in `$FENYKL_TOOLCHAIN`
-or else `toolchain/install/` (`fenykl toolchain path` prints which; `toolchain/README.md`). The
+`plugin build` for `epl3` needs the toolchain from `toolchain/build.sh`, found in `$FOVEA_TOOLCHAIN`
+or else `toolchain/install/` (`fovea toolchain path` prints which; `toolchain/README.md`). The
 optional ISA check (`--isa-check`; `toolchain/README.md` explains what it protects against) also needs
 `GHIDRA_INSTALL_DIR` and `JAVA_HOME` set, with the ghidra-mn103 extension installed; that extension
 is not part of this repository. Nothing else needs Ghidra. Ghidra may
@@ -85,29 +85,29 @@ targets = ["epl3"]
 One of the source files defines `plugin_main`:
 
 ```c
-#include <fenykl.h>
+#include <fovea.h>
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
-	fw_dbg_puts("[hello] fenykl payload running\n");
+	fw_dbg_puts("[hello] fovea payload running\n");
 	fw_OlyTaskSleep(1000);
 }
 ```
 
-`plugin_main` runs once in the loader's `FENYKL` task (priority 11, 16 KiB stack) after `.bss` has been
+`plugin_main` runs once in the loader's `FOVEA` task (priority 11, 16 KiB stack) after `.bss` has been
 cleared, except on a boot started by the USB cable (next section). Returning ends the task; the camera
-carries on as stock. `fenykl.h` provides:
+carries on as stock. `fovea.h` provides:
 
 | item | meaning |
 |---|---|
-| `fw_<name>()` | firmware functions from the target's `firmware.toml` (generated `fenykl_fw.h`; each prototype carries its address, evidence level and where it was read) |
-| `FENYKL_LOAD_BASE`, `FENYKL_REGION_END` | `load` and `load + max_size` from `target.toml`; epl3: 0x6EA70000, 0x6EAEA000 |
-| `FENYKL_TASK(fn);` | declares `void fn(void)` and defines the task entry `fn_task` to pass to `fw_OlyTaskCreate` (see below); epl3 `fenykl_target.h` |
-| `FENYKL_UNCACHED(p)` | uncached alias of a DRAM address (`(p & 0x3FFFFFFF) \| 0x80000000`); epl3 `fenykl_target.h` |
-| `fenykl_rd8/16/32(a)`, `fenykl_wr8/16/32(a, v)`, `fenykl_dram_ptr(a, align)` | volatile reads and writes of firmware memory; `fenykl_dram_ptr`: `a` lies in the cached DRAM window (`firmware.toml` `dram_start`..`dram_end`) or its uncached alias and is aligned |
-| `FENYKL_TIMER_NOW()`, `FENYKL_TIMER_ELAPSED(from, to)` | the free-running 1 MHz timer (30 bit, both cores) and the wrap-safe difference of two readings |
-| `fenykl_task_sleep`, `fenykl_fopen`, `fenykl_fwrite`, `fenykl_fclose`, `fenykl_sprintf`, `FENYKL_ORIG(name)` | the same firmware services under SDK names (every target has them), for plugins that name no `fw_` symbol (Body API) |
-| `fenykl_irq_save`, `_restore`, `fenykl_task_create`, `_wait`, `_wake` | task and interrupt helpers (E-PL3 so far; `fenykl_task_wait` returns early on `fenykl_task_wake`, `fenykl_task_sleep` does not) |
+| `fw_<name>()` | firmware functions from the target's `firmware.toml` (generated `fovea_fw.h`; each prototype carries its address, evidence level and where it was read) |
+| `FOVEA_LOAD_BASE`, `FOVEA_REGION_END` | `load` and `load + max_size` from `target.toml`; epl3: 0x6EA70000, 0x6EAEA000 |
+| `FOVEA_TASK(fn);` | declares `void fn(void)` and defines the task entry `fn_task` to pass to `fw_OlyTaskCreate` (see below); epl3 `fovea_target.h` |
+| `FOVEA_UNCACHED(p)` | uncached alias of a DRAM address (`(p & 0x3FFFFFFF) \| 0x80000000`); epl3 `fovea_target.h` |
+| `fovea_rd8/16/32(a)`, `fovea_wr8/16/32(a, v)`, `fovea_dram_ptr(a, align)` | volatile reads and writes of firmware memory; `fovea_dram_ptr`: `a` lies in the cached DRAM window (`firmware.toml` `dram_start`..`dram_end`) or its uncached alias and is aligned |
+| `FOVEA_TIMER_NOW()`, `FOVEA_TIMER_ELAPSED(from, to)` | the free-running 1 MHz timer (30 bit, both cores) and the wrap-safe difference of two readings |
+| `fovea_task_sleep`, `fovea_fopen`, `fovea_fwrite`, `fovea_fclose`, `fovea_sprintf`, `FOVEA_ORIG(name)` | the same firmware services under SDK names (every target has them), for plugins that name no `fw_` symbol (Body API) |
+| `fovea_irq_save`, `_restore`, `fovea_task_create`, `_wait`, `_wake` | task and interrupt helpers (E-PL3 so far; `fovea_task_wait` returns early on `fovea_task_wake`, `fovea_task_sleep` does not) |
 | `memcpy`, `memmove`, `memset`, `memcmp` | linked in (GCC emits calls to them even with `-ffreestanding`) |
 
 There is no libc: no `printf`, `malloc` comes from the firmware (`fw_malloc`/`fw_free`), formatted text
@@ -116,9 +116,9 @@ via `fw_sprintf` into a buffer. `float`/`double` work through libgcc soft-float 
 
 ### Startup and USB boots
 
-`crt0.S` -> `lib/start.c` `fenykl_start`: clear `.bss`, then, unless `plugin.toml` sets
-`run_on_usb = true`, ask the target's `fenykl_usb_attached()`; if the camera was switched on by
-plugging in the USB cable it prints `[fenykl] USB boot, plugin skipped` to the UART (`fw_dbg_puts`,
+`crt0.S` -> `lib/start.c` `fovea_start`: clear `.bss`, then, unless `plugin.toml` sets
+`run_on_usb = true`, ask the target's `fovea_usb_attached()`; if the camera was switched on by
+plugging in the USB cable it prints `[fovea] USB boot, plugin skipped` to the UART (`fw_dbg_puts`,
 nothing on the card) and returns: no `plugin_main`, no file I/O, hooks or tasks. Otherwise it calls
 `plugin_main`.
 
@@ -134,7 +134,7 @@ The epl3 signal (`arch/epl3/usb.c`), static analysis only:
 | `ui_key_gio_init` 0x6E7121D5 (from 0x6E70EEA8, also in `usr_start_tasks`) maps the index through the table 0x6E914248 {0x1000001, 0xC, 0, 0x1506, **0x400**, 0x121C, 0x1000003, 0x1000003, 0x1000002, 0x1000001} into the power-on factor word **0x60551630** (index >= 10 -> 0x1000001, the power key path); getter 0x6E70FEF6 | [verified] decompile, table bytes |
 | 0x400 is the GIO key "UsbC" (key kind 1, map 0x6E914270 next to 0xC "Powr", 0x1506 "MdaC", 0x121C "LpSw") | [verified] key code; physical meaning from the debug name [inferred] |
 | the firmware treats factor 0x400 as a USB boot itself: `usr_start_tasks` sleeps 1000 ticks when it is 0x400 (0x6E70949D) and tests `ui_key_get_state(0x400)` for other boots; `OlyHfwPower::getWakeupIssue` 0x6EBD95A4 maps 0x400 to wakeup issue 3; 0x6E8702C4 posts it as event 0x2000400 | [verified] decompile |
-| valid at plugin start: both writes happen in `usr_start_tasks` before it starts USTART1, whose end starts the FENYKL task. The only other writer is `ui_key_poweron_factor` 0x6E71031E after a standby wake (`[pwr_standby]:end` 0x6E735E1D), not at boot; `api_system_Clear_PowerON_Factor` clears the register, not the word | [verified] decompile, scan of 0x60551630 |
+| valid at plugin start: both writes happen in `usr_start_tasks` before it starts USTART1, whose end starts the FOVEA task. The only other writer is `ui_key_poweron_factor` 0x6E71031E after a standby wake (`[pwr_standby]:end` 0x6E735E1D), not at boot; `api_system_Clear_PowerON_Factor` clears the register, not the word | [verified] decompile, scan of 0x60551630 |
 
 Limits: it detects a boot **started by the cable**. Switching the camera on with the power button while
 the cable is already plugged in gives factor 0x1000001 (or 0xC), and the plugin runs. Connecting the cable
@@ -144,18 +144,18 @@ A plugin that wants to run on USB boots too (for example to talk to the PC over 
 the card) sets `run_on_usb = true` in `plugin.toml`.
 
 **If the check misfires** (a false positive skips every plugin on normal boots): nothing is written and
-the camera behaves as stock, so it is safe; `hello` shows it (no `FENYKL.LOG` after a power-button boot).
+the camera behaves as stock, so it is safe; `hello` shows it (no `FOVEA.LOG` after a power-button boot).
 Work around it with `run_on_usb = true` in the plugin and report it.
 
 **Camera test** (proves both paths with `projects/hello`; the card is reached over USB only):
 
-1. Install: with the camera off, plug in the cable (this boot runs whatever `FENYKL.BIN` is on the card;
-   for this one boot make sure that is `hello` or nothing). On the PC delete `FENYKL.LOG`, copy the new
-   `hello` `build/epl3/FENYKL.BIN` to the card root, eject, unplug.
+1. Install: with the camera off, plug in the cable (this boot runs whatever `FOVEA.BIN` is on the card;
+   for this one boot make sure that is `hello` or nothing). On the PC delete `FOVEA.LOG`, copy the new
+   `hello` `build/epl3/FOVEA.BIN` to the card root, eject, unplug.
 2. USB path: with the camera off, plug in the cable, wait 10 s, unplug, plug in again (the PC rereads
-   the card). Expected: no `FENYKL.LOG`. Unplug.
+   the card). Expected: no `FOVEA.LOG`. Unplug.
 3. Normal path: switch on with the power button (no cable), wait 10 s, switch off. Plug in the cable.
-   Expected: `FENYKL.LOG` with `fenykl hello` (written by step 3, not by this USB boot).
+   Expected: `FOVEA.LOG` with `fovea hello` (written by step 3, not by this USB boot).
 
 #### Cable at run time: the card gate
 
@@ -165,28 +165,28 @@ running. In Storage mode the PC's sector reads and writes go through the same fi
 the PC owns the card corrupts the FAT [static analysis]. Two target
 functions (`arch/epl3/usb.c`, CPU0 task context, not CPU1; linked only when used):
 
-- `fenykl_usb_cable_present()`: `fw_ui_key_get_state(0x400) == 0`, the test the firmware itself
+- `fovea_usb_cable_present()`: `fw_ui_key_get_state(0x400) == 0`, the test the firmware itself
   uses (`pcsub_is_usb_connected` 0x6EE194E8). The key state is set by the GIO interrupt, before USB
   enumeration and long before the PC can mount the card. A function call, not a RAM read: the byte and
   bit of 0x400 in the key state bytes (0x605519BC/BD) are not established.
-- `fenykl_card_mounted()`: `fat_mounted[0] == 1` (`data.fat_mounted` in `firmware.toml`).
+- `fovea_card_mounted()`: `fat_mounted[0] == 1` (`data.fat_mounted` in `firmware.toml`).
 
-The gate itself is shared (`lib/card.c`, CPU0 task context): `fenykl_card_io_allowed()` is false
+The gate itself is shared (`lib/card.c`, CPU0 task context): `fovea_card_io_allowed()` is false
 while the card is not mounted, and **from the first check that sees a cable (or a boot started by the
-cable, `fenykl_usb_attached`) until power-off**; `fenykl_card_usb_seen()` tells that case apart.
+cable, `fovea_usb_attached`) until power-off**; `fovea_card_usb_seen()` tells that case apart.
 
 Why not reopen after the cable is pulled: on the E-PL3 (2026-10-19) the gate closed for a USB session
-in which the PC deleted `FENYKL.LOG`, wrote a new `FENYKL.BIN` and unmounted the card cleanly. After
+in which the PC deleted `FOVEA.LOG`, wrote a new `FOVEA.BIN` and unmounted the card cleanly. After
 the cable was pulled `fat_mounted[0]` read 1 again, the gate reopened and the logging library wrote
-`FENYKL.LOG`. The camera wrote back its FAT state from before the session: `fsck.fat` found the
-directory entry of `FENYKL.BIN` pointing at a cluster the FAT marks free (chain length 0) and the
+`FOVEA.LOG`. The camera wrote back its FAT state from before the session: `fsck.fat` found the
+directory entry of `FOVEA.BIN` pointing at a cluster the FAT marks free (chain length 0) and the
 dirty bit set. `fat_mounted[0] == 1` does not mean the camera re-read the card after the PC changed
 it. Records and dirty config values stay in RAM until power-off; the next boot writes nothing of them.
 
 This also covers a camera switched on with the power button while the cable is in (the boot check
 above lets the plugin run).
 
-**Rule: a plugin that does its own file writes checks `fenykl_card_io_allowed()` before each
+**Rule: a plugin that does its own file writes checks `fovea_card_io_allowed()` before each
 open/write/close batch, skips the batch (keeps or drops the data in RAM) while it is false, and never
 keeps a file open.** Once it was false because of a cable it stays false until power-off. The remaining window is one batch (milliseconds) against the second or more the
 PC needs to enumerate and mount the card. The logging library does this for its flushes
@@ -212,8 +212,8 @@ is gone. The stay-closed rule is simulator-tested only.
 A plugin meant for several cameras names no firmware symbol (`fw_*`, `FW_*`) itself: it uses the
 library APIs, the services above and `body.h`, whose functions read the camera's state (GUI, lens,
 battery, the firmware's AF statistics, display and OSD buffers, the `img_exec` pass layout). The API
-is the same everywhere; each camera implements it in `arch/<camera>/fenykl_body.h` (static inline).
-Every group but the GUI predicates is a capability in `target.toml`, so `FENYKL_HAS_<NAME>` gates the
+is the same everywhere; each camera implements it in `arch/<camera>/fovea_body.h` (static inline).
+Every group but the GUI predicates is a capability in `target.toml`, so `FOVEA_HAS_<NAME>` gates the
 plugin code that uses it, and `plugin.toml` builds the files that need it only where it exists:
 
 ```toml
@@ -228,20 +228,20 @@ cpu1_unproven = ["img_exec"]
 
 | capability | API | E-PL3 source |
 |---|---|---|
-| (all) | `fenykl_gui_live_view`, `fenykl_gui_playback` | `gui_super` |
-| `lens` | `fenykl_lens_attached`, `_focus_mm`, `_focal_mm`, `_av`, `_iris_av` | `lens_attached`, `lens_obj_dst`, `lens_focal_length_now`, prop 0xA03A, `av_effect` |
-| `batt` | `fenykl_batt_read`, `fenykl_power_src`, `fenykl_power_src_batt` | `bchk_ad_read` under semaphore 5, `power_src(_check)` (E-M10 II: `batt_vbat`, the 1 Hz check's stored value, and `power_src(_check)`) |
-| `afc` | also `fenykl_af_mf`, `_half`, `_target_area`, `_all_targets`, `_grid`; the contrast driver protocol for `lib/afc.c`: `fenykl_cnt_*`, `FENYKL_CNT_*` | `take_focus`, `trg_snapshot`, props 0x88B2/0x84D1, `take_fcs_af_mode2fcs`, fcs's contrast context and DMA buffer, the driver's client slots (E-M10 II: `trg_half`, the `fcs_*` grid words, fcs's fc buffer, the driver's client list `cnt_unit`) |
-| `shot` | `fenykl_disp_*`, `fenykl_osd_*`, `fenykl_frames_*`, `fenykl_recfile_*`, `fenykl_dram`, `fenykl_cached`, `FENYKL_DISP_*`, `FENYKL_OSD_*`, `FENYKL_FRAMES_*` | `mov_img1_shadow`, `mov_disp_flip_tbl`, display registers, `disp_img3_*`, `frame_palette`, `gpi_*`, `osd_shadow`, `osd_palettes`, `recfile_*` |
-| `img_exec` | `FENYKL_IMG_*` (IMG_CTRL, IMG_PARAM offsets), `fenykl_img_mode_class` | img_mode_class's table |
-| `peak` | `fenykl_peak_*` (line pass after a live-view pass, its shadow patch), `fenykl_ovl_*` (an alpha overlay layer), `fenykl_disp_rear`, `fenykl_lv_magnified`, `fenykl_gui_still_lv`, `fenykl_disp_lv_latched` | IMG_CTRL output offsets, `img_ctx_e2`, `img_lut_dirty`, `disp_img2_*`, `disp_hold_state`, `disp_upd_*`, `disp_layer_en`, `api_disp_Disp_LayerCustom`, `camtop_state`, `disp_dev`, `tslp_tsk`, `OlyTaskWakeup` |
+| (all) | `fovea_gui_live_view`, `fovea_gui_playback` | `gui_super` |
+| `lens` | `fovea_lens_attached`, `_focus_mm`, `_focal_mm`, `_av`, `_iris_av` | `lens_attached`, `lens_obj_dst`, `lens_focal_length_now`, prop 0xA03A, `av_effect` |
+| `batt` | `fovea_batt_read`, `fovea_power_src`, `fovea_power_src_batt` | `bchk_ad_read` under semaphore 5, `power_src(_check)` (E-M10 II: `batt_vbat`, the 1 Hz check's stored value, and `power_src(_check)`) |
+| `afc` | also `fovea_af_mf`, `_half`, `_target_area`, `_all_targets`, `_grid`; the contrast driver protocol for `lib/afc.c`: `fovea_cnt_*`, `FOVEA_CNT_*` | `take_focus`, `trg_snapshot`, props 0x88B2/0x84D1, `take_fcs_af_mode2fcs`, fcs's contrast context and DMA buffer, the driver's client slots (E-M10 II: `trg_half`, the `fcs_*` grid words, fcs's fc buffer, the driver's client list `cnt_unit`) |
+| `shot` | `fovea_disp_*`, `fovea_osd_*`, `fovea_frames_*`, `fovea_recfile_*`, `fovea_dram`, `fovea_cached`, `FOVEA_DISP_*`, `FOVEA_OSD_*`, `FOVEA_FRAMES_*` | `mov_img1_shadow`, `mov_disp_flip_tbl`, display registers, `disp_img3_*`, `frame_palette`, `gpi_*`, `osd_shadow`, `osd_palettes`, `recfile_*` |
+| `img_exec` | `FOVEA_IMG_*` (IMG_CTRL, IMG_PARAM offsets), `fovea_img_mode_class` | img_mode_class's table |
+| `peak` | `fovea_peak_*` (line pass after a live-view pass, its shadow patch), `fovea_ovl_*` (an alpha overlay layer), `fovea_disp_rear`, `fovea_lv_magnified`, `fovea_gui_still_lv`, `fovea_disp_lv_latched` | IMG_CTRL output offsets, `img_ctx_e2`, `img_lut_dirty`, `disp_img2_*`, `disp_hold_state`, `disp_upd_*`, `disp_layer_en`, `api_disp_Disp_LayerCustom`, `camtop_state`, `disp_dev`, `tslp_tsk`, `OlyTaskWakeup` |
 
 `projects/main` is written this way (`tests/test_plugin_build.py` fails on any `fw_`/`FW_` name in it);
 `hello` and the bird detector keep using the firmware directly. The test sees main's own files only: SDK headers main
-includes still carry target values (`fenykl.h`'s `FENYKL_TIMER_NOW` reads `FW_TIMER_NOW`, `hud.h`'s
-`FENYKL_HUD_*` canvas, states and palette indices are per camera). The `afc` capability covers both
+includes still carry target values (`fovea.h`'s `FOVEA_TIMER_NOW` reads `FW_TIMER_NOW`, `hud.h`'s
+`FOVEA_HUD_*` canvas, states and palette indices are per camera). The `afc` capability covers both
 the own contrast client (`lib/afc.c`, with the body's request, contrast_setting, event, DMA buffer,
-foreign-client and live-view layouts: `fenykl_cnt_*`) and the firmware client's reads (`fenykl_af_*`);
+foreign-client and live-view layouts: `fovea_cnt_*`) and the firmware client's reads (`fovea_af_*`);
 the E-PL3 and the E-M10 II implement it. The `shot`, `img_exec` and `peak` groups mirror the E-PL3's
 encodings and will be reshaped when a second camera implements them.
 
@@ -253,7 +253,7 @@ Output you can read goes into a file on the card. The pattern proven on the came
 ```c
 static char text[256];
 
-void *fp = fw_rpc_fopen("C:\\FENYKL.LOG", "w");    /* 0 if the card is not mounted or busy */
+void *fp = fw_rpc_fopen("C:\\FOVEA.LOG", "w");    /* 0 if the card is not mounted or busy */
 if (fp) {
 	fw_sprintf(text, "value %08x\r\n", value);
 	fw_rpc_fwrite(text, 1, length(text), fp);
@@ -262,21 +262,21 @@ if (fp) {
 ```
 
 - Open, write, close per batch; never keep a file open (the card may be unmounted for USB, or pulled).
-- Check `fenykl_card_io_allowed()` before each batch and skip it while false: a USB cable plugged in
+- Check `fovea_card_io_allowed()` before each batch and skip it while false: a USB cable plugged in
   at run time hands the card to the PC, and the gate stays closed until power-off after it (Startup
   and USB boots, card gate).
 - **Extensions have three characters.** The firmware's name conversion (in `f_open`'s directory
   lookup, 0x6E7BADEA) collects the characters of a name without its dot and, when fewer than 11
-  came, moves the last three into the extension field. `C:\FENYKL.LOG` becomes `FENYKL  LOG`, but
+  came, moves the last three into the extension field. `C:\FOVEA.LOG` becomes `FOVEA   LOG`, but
   `C:\GAME.GB` becomes `GAM     EGB` and is not found [verified: disassembly; camera 2026-11-11:
-  `GAME.GB` and `FENYKL.GB` on the card never opened for reading, `FENYKL.BIN`, `.CF0` and `.LOG`
+  `GAME.GB` and `FOVEA.GB` on the card never opened for reading, `FOVEA.BIN`, `.CF0` and `.LOG`
   did, from the loader's task and from a created one]. A file whose extension is shorter can be
   named by padding the path with spaces: `"C:\\GAME.GB "` gives `GAME    GB `, the entry a PC
   writes for `GAME.GB` [disassembly; camera 2026-11-12: `projects/gbemu` opened `"C:\\GAME.GB "`
   and `C:\GAME.ROM`, the plain `C:\GAME.GB` still did not].
 - Mode `"w"` is the one proven on the camera, but it does **not truncate**: it overwrites from the start
   and an older, longer file keeps its tail (seen 2026-10-13: one probe's log followed by the rest
-  of an earlier, longer log). Delete `FENYKL.LOG` on the PC before a run, or end the log with a clear marker.
+  of an earlier, longer log). Delete `FOVEA.LOG` on the PC before a run, or end the log with a clear marker.
   `"a"` (append) exists in the firmware's mode table but has not been tried.
 - Use `\r\n` line ends if you read the log on Windows; `fw_sprintf` forwards at most 8 variadic words
   and the build refuses a call with more (split a long line into calls appending to the buffer).
@@ -285,16 +285,16 @@ if (fp) {
   test card.
 
 Or use the **logging library** (`sdk/docs/logging.md`, linked into every plugin):
-`#include "log.h"`, `fenykl_log_info(&module, "fmt %u", x)` from any task, hook or CPU1 worker
-(ISR context by design, untested); a flusher task appends to `C:\FENYKL.LOG` (one file across
+`#include "log.h"`, `fovea_log_info(&module, "fmt %u", x)` from any task, hook or CPU1 worker
+(ISR context by design, untested); a flusher task appends to `C:\FOVEA.LOG` (one file across
 boots, boot header, 4 MiB cap at init).
 `projects/main` uses it.
 
 Persistent options: the **configuration library** (`sdk/docs/config.md`, linked into every plugin),
-`#include "cfg.h"`, `FENYKL_CFG_BOOL/INT/ENUM` declarations, `C:\FENYKL.CF0`/`CF1` with CRC and sequence number, a
+`#include "cfg.h"`, `FOVEA_CFG_BOOL/INT/ENUM` declarations, `C:\FOVEA.CF0`/`CF1` with CRC and sequence number, a
 debounced saver task. `projects/main` uses it.
 
-Settings page: the **ui library** (`sdk/docs/ui.md`), `#include "ui.h"`; the "Fenykl" row of Custom
+Settings page: the **ui library** (`sdk/docs/ui.md`), `#include "ui.h"`; the "Fovea" row of Custom
 menu tab J opens one scrolling list of every grouped cfg option (at most 20), drawn by the camera's
 own menu list view. `projects/main` uses it.
 
@@ -302,7 +302,7 @@ own menu list view. `projects/main` uses it.
 
 `firmware.toml` declares each firmware function a plugin can call as `fw_<name>`: its address,
 signature, evidence, the cores that may call it and, in `note`, where they were read. The generated
-`fenykl_fw.h` repeats them above each prototype. Commonly used:
+`fovea_fw.h` repeats them above each prototype. Commonly used:
 
 - console: `fw_dbg_puts`, `fw_dbg_puts_hex`, `fw_sprintf`
 - tasks: `fw_OlyTaskSleep`, `fw_OlyTaskCreate`, `fw_OlyTaskStart`, `fw_OlyTaskStop`,
@@ -352,7 +352,7 @@ calling it from a `cpu1_sources` file is a compile error (CPU1).
 
 Firmware addresses the SDK uses as values (globals, tables, MMIO registers, address-range bounds) are
 `[data.<name>]` tables in `firmware.toml`, not constants in the C files. Each becomes
-`#define FW_<NAME> 0x...u` in `fenykl_fw.h`, so the libraries and `arch/<camera>/fenykl_body.h` name
+`#define FW_<NAME> 0x...u` in `fovea_fw.h`, so the libraries and `arch/<camera>/fovea_body.h` name
 the address and each camera's `firmware.toml` supplies it:
 
 ```toml
@@ -369,13 +369,13 @@ note = "gui_sm super state (0x02 every live-view screen, 0x03 menu, 0x06 playbac
 ```
 
 The layout behind an address stays in C (a struct, or offsets next to the code that reads them).
-`FENYKL_CORE_ID()`, `FENYKL_UNCACHED()` and the other memory-map macros are in `fenykl_target.h`. The
+`FOVEA_CORE_ID()`, `FOVEA_UNCACHED()` and the other memory-map macros are in `fovea_target.h`. The
 bird detector (`projects/birddetect6`, E-PL3-only) keeps its addresses inline.
 
 ### Tasks
 
 ```c
-FENYKL_TASK(worker);
+FOVEA_TASK(worker);
 void worker(void) { for (;;) { /* work */ fw_OlyTaskSleep(100); } }
 
 void plugin_main(uint32_t base, uint32_t size)
@@ -410,38 +410,38 @@ cpu1_unproven = ["cw_updateDisplay"]   # required to build a target whose CPU1 s
 ```
 
 ```c
-#include <fenykl.h>
+#include <fovea.h>
 
 /* The handler has the hook's C signature (fw_hook_cw_updateDisplay_fn). It may change the
-   arguments, call the original via FENYKL_ORIG(<name>)(...) (fw_orig_<name>), change the result,
+   arguments, call the original via FOVEA_ORIG(<name>)(...) (fw_orig_<name>), change the result,
    or skip the original. */
 static void on_update(int show_front)
 {
-	FENYKL_ORIG(cw_updateDisplay)(show_front);   /* transparent wrap */
+	FOVEA_ORIG(cw_updateDisplay)(show_front);   /* transparent wrap */
 }
-FENYKL_HOOK(cw_updateDisplay, on_update);
+FOVEA_HOOK(cw_updateDisplay, on_update);
 
 void plugin_main(uint32_t base, uint32_t size)
 {
-	int r = fenykl_hook_install(&fenykl_hook_cw_updateDisplay);   /* 0 = patched; <0 = not touched */
+	int r = fovea_hook_install(&fovea_hook_cw_updateDisplay);   /* 0 = patched; <0 = not touched */
 	/* ... */
-	fenykl_hook_remove(&fenykl_hook_cw_updateDisplay);            /* restores the original bytes */
+	fovea_hook_remove(&fovea_hook_cw_updateDisplay);            /* restores the original bytes */
 }
 ```
 
 **SDK hooks.** Some entries are bound by the SDK library itself: `target.toml` lists them in
 `sdk_hooks`, the generator emits their stubs for every plugin, and a `plugin.toml` that lists one in
-`hooks` is refused at build time (binding it with `FENYKL_HOOK` anyway fails to link: duplicate
-`fenykl_hookwrap_<name>`). On the E-PL3 that is `appevent_post`, the event layer
-(`docs/event.md`): plugins register event handlers with `fenykl_event_add` and call
-`fenykl_event_install` instead of hooking it; key handlers sit on top (`docs/key.md`,
-`fenykl_key_add`, `fenykl_key_install`). A plugin that never calls the library gets no byte of
+`hooks` is refused at build time (binding it with `FOVEA_HOOK` anyway fails to link: duplicate
+`fovea_hookwrap_<name>`). On the E-PL3 that is `appevent_post`, the event layer
+(`docs/event.md`): plugins register event handlers with `fovea_event_add` and call
+`fovea_event_install` instead of hooking it; key handlers sit on top (`docs/key.md`,
+`fovea_key_add`, `fovea_key_install`). A plugin that never calls the library gets no byte of
 the stub (`--gc-sections`).
 
-`fenykl_hook_install` / `..._remove` mask interrupts, write the patch through the uncached alias,
+`fovea_hook_install` / `..._remove` mask interrupts, write the patch through the uncached alias,
 verify the entry bytes before and after, refresh the I-cache, and are idempotent. They return 0, or
-`FENYKL_HOOK_EBYTES` (-1, the entry is not the expected stock bytes — nothing was written) or
-`FENYKL_HOOK_EVERIFY` (-2). Call them from a task, never from inside a hook. Nothing is patched until
+`FOVEA_HOOK_EBYTES` (-1, the entry is not the expected stock bytes — nothing was written) or
+`FOVEA_HOOK_EVERIFY` (-2). Call them from a task, never from inside a hook. Nothing is patched until
 `install`; returning from `plugin_main` does **not** remove a hook, so `remove` it (or leave it
 resident for the boot) explicitly.
 
@@ -455,10 +455,10 @@ Rules and limits:
 - **E-M10 II** (`arch/em10ii/hooks.c`, three cores; `cpu1` scope "unproven" covers CPU1 and CPU2). The
   install masks CPU0's interrupts and dispatch (`irq_lock(0)`), writes the D-cache back
   (`dcache_flush_all`), checks and writes the entry through the uncached alias, writes the D-cache back
-  again and invalidates CPU0's I-cache (`fenykl_icache_invalidate`: CHCTR 0x8070 ICEN off, wait for
+  again and invalidates CPU0's I-cache (`fovea_icache_invalidate`: CHCTR 0x8070 ICEN off, wait for
   ICBUSY clear, ICINV, wait, entry value back; explicit values, the INV bits are never written back as
-  read; both waits bounded to 20000 reads). If the readback differs (`FENYKL_HOOK_EVERIFY`) or the
-  invalidate times out (`FENYKL_HOOK_EICACHE`, -3), the old bytes are put back. ICBUSY (bit 2) is inferred
+  read; both waits bounded to 20000 reads). If the readback differs (`FOVEA_HOOK_EVERIFY`) or the
+  invalidate times out (`FOVEA_HOOK_EICACHE`, -3), the old bytes are put back. ICBUSY (bit 2) is inferred
   from the E-PL3 cache driver and was verified on the camera with a probe (2026-10). CPU1/CPU2 are not invalidated: a hook may target a function they can run only if
   (a) the target's 5 patched bytes lie in one aligned 8-byte block (one I-cache line; `firmware.toml`
   hook tables are checked by `tests/test_fwapi.py`), so a core with a stale line runs the complete
@@ -467,7 +467,7 @@ Rules and limits:
   so a stale line holding the jump still works after a remove. A CPU0 task preempted between two
   instructions inside the 5 bytes would resume in the middle of the jump: prefer entries without an
   instruction boundary there (`cw_updateDisplay`); `appevent_post` has two (+1, +3).
-  `fenykl_code_patch(addr, from, to, n)` (`fenykl_target.h`) is the same write for any n code bytes
+  `fovea_code_patch(addr, from, to, n)` (`fovea_target.h`) is the same write for any n code bytes
   (only the bytes that differ are stored); `tests/sim/hooks_em10ii` covers it on one byte.
 - The generator **refuses** at build time: non-`call` entries, variadic targets, a `relocate` span
   shorter than the jump or not ending on an instruction boundary, and any entry instruction with
@@ -518,25 +518,25 @@ Declared on the E-M10 II:
 **SDK slots.** These three slots are the settings page's (`lib/ui_em10ii.c`): `target.toml` lists
 them in `sdk_slots`, the generator emits their descriptors for every plugin, and a `plugin.toml` that
 lists one in `slots` is refused at build time. A probe may still replace them with
-`FENYKL_SLOT_REPLACE` if it does not install the settings page. An SDK hook or slot whose CPU1 scope is
+`FOVEA_SLOT_REPLACE` if it does not install the settings page. An SDK hook or slot whose CPU1 scope is
 unproven needs `target.toml`'s acknowledgement, `sdk_cpu1_unproven` (the counterpart of a plugin's
 `cpu1_unproven`); the build fails without it.
 
-The C API (`fenykl.h`):
+The C API (`fovea.h`):
 
-- `FENYKL_CALLBACK(sig, fn)` at file scope, after `fn`, emits the stub for `fn`. The build fails if
-  `fn` does not have the signature `fw_cb_<sig>_fn`. `FENYKL_CB(sig, fn)` is then the firmware-callable
+- `FOVEA_CALLBACK(sig, fn)` at file scope, after `fn`, emits the stub for `fn`. The build fails if
+  `fn` does not have the signature `fw_cb_<sig>_fn`. `FOVEA_CB(sig, fn)` is then the firmware-callable
   address (`uint32_t`), for a slot or as an argument to a firmware function.
 - `fw_call_<sig>(addr, args...)` calls a firmware function pointer with the convention of `sig`.
 - For each slot listed in `plugin.toml` `slots`:
-  - `FENYKL_SLOT_REPLACE(slot, fn)` stores `FENYKL_CB(<its sig>, fn)`. It works only if the word
+  - `FOVEA_SLOT_REPLACE(slot, fn)` stores `FOVEA_CB(<its sig>, fn)`. It works only if the word
     still holds `expected`. Binding `fn` to another signature is a compile error.
-  - `fenykl_slot_restore(&fenykl_slot_<slot>)` puts `expected` back, but only if the word still holds
+  - `fovea_slot_restore(&fovea_slot_<slot>)` puts `expected` back, but only if the word still holds
     the replacement.
   - `fw_orig_<slot>(args...)` calls the stock value (not generated for an empty slot).
 - Both return 0 on success or if already in that state. Otherwise they return
-  `FENYKL_SLOT_EVALUE` (-1: the word did not hold the expected value, nothing was written),
-  `FENYKL_SLOT_EVERIFY` (-2) or `FENYKL_SLOT_EBUSY` (-3: already replaced by something else). Call
+  `FOVEA_SLOT_EVALUE` (-1: the word did not hold the expected value, nothing was written),
+  `FOVEA_SLOT_EVERIFY` (-2) or `FOVEA_SLOT_EBUSY` (-3: already replaced by something else). Call
   them from a task.
 
 ```toml
@@ -553,11 +553,11 @@ static void on_change(unsigned id)
 	changes++;
 	fw_orig_usrset_change_cb(id);                   /* the stock callback */
 }
-FENYKL_CALLBACK(usrset_change_cb, on_change);
+FOVEA_CALLBACK(usrset_change_cb, on_change);
 
-	int r = FENYKL_SLOT_REPLACE(usrset_change_cb, on_change);   /* in a task */
+	int r = FOVEA_SLOT_REPLACE(usrset_change_cb, on_change);   /* in a task */
 	/* ... */
-	fenykl_slot_restore(&fenykl_slot_usrset_change_cb);
+	fovea_slot_restore(&fovea_slot_usrset_change_cb);
 ```
 
 A slot write is a compare-and-swap of one aligned word, with interrupts masked on the calling core.
@@ -593,35 +593,35 @@ plugin can run one worker there by borrowing the dormant CPU1 task 0x1002 (SCHEA
 lives in the same image, in the files `plugin.toml` lists:
 
 ```toml
-cpu1_sources = ["worker.c"]   # built with -DFENYKL_CPU1: CPU0-only firmware calls do not compile
+cpu1_sources = ["worker.c"]   # built with -DFOVEA_CPU1: CPU0-only firmware calls do not compile
 ```
 
 ```c
 /* worker.c (CPU1) */
 struct state { uint32_t beats; };
-extern struct state st;                     /* FENYKL_SHARED struct state st; in a CPU0 file */
-FENYKL_CPU1_WORKER(worker);                 /* defines the task entry worker_cpu1 */
+extern struct state st;                     /* FOVEA_SHARED struct state st; in a CPU0 file */
+FOVEA_CPU1_WORKER(worker);                 /* defines the task entry worker_cpu1 */
 void worker(void *arg)
 {
-	while (!fenykl_cpu1_stop_requested()) {
+	while (!fovea_cpu1_stop_requested()) {
 		/* one bounded chunk of work, then block */
-		FENYKL_SHARED_PTR(st)->beats++;
+		FOVEA_SHARED_PTR(st)->beats++;
 		fw_OlyTaskSleep(1);
 	}
 }
 
-/* control.c (CPU0), in a FENYKL_TASK created with priority 12 */
-int r = fenykl_cpu1_start(worker_cpu1, 0);  /* 0 or FENYKL_CPU1_ETCB/EBUSY */
+/* control.c (CPU0), in a FOVEA_TASK created with priority 12 */
+int r = fovea_cpu1_start(worker_cpu1, 0);  /* 0 or FOVEA_CPU1_ETCB/EBUSY */
 ...
-r = fenykl_cpu1_stop(1000);                 /* 0 = worker returned, task dormant (0x10) again */
+r = fovea_cpu1_stop(1000);                 /* 0 = worker returned, task dormant (0x10) again */
 ```
 
-`fenykl_cpu1_start` checks task 0x1002's TCB first (id, dormant state 0x10, stock entry 0x6E70D51A,
+`fovea_cpu1_start` checks task 0x1002's TCB first (id, dormant state 0x10, stock entry 0x6E70D51A,
 priority 12 and stack 0x800, or exactly what an earlier start of this plugin wrote) and refuses
 without writing anything otherwise. It then gives the task the entry, `arg` (D0 of the worker),
 priority 15 and an 8 KiB stack of the runtime, and starts it through `fw_OlyTaskStart`.
-`fenykl_cpu1_stop` sets the shared stop flag and waits for the task to become dormant. After
-`timeout_ticks` it ends the task with `fw_OlyTaskStop` (`FENYKL_CPU1_ETIMEOUT`).
+`fovea_cpu1_stop` sets the shared stop flag and waits for the task to become dormant. After
+`timeout_ticks` it ends the task with `fw_OlyTaskStop` (`FOVEA_CPU1_ETIMEOUT`).
 
 Rules:
 
@@ -634,9 +634,9 @@ Rules:
   the spin could starve the watchdog task PER_WDT (11).
 - **CPU1-safe calls only.** The build enforces it for `fw_*` (column CPU1). No file I/O, `malloc` or
   task creation on CPU1. The worker reports through shared memory and a CPU0 task logs.
-- **Shared data is uncached.** The cores have no cache coherency. Data both use is `FENYKL_SHARED`
+- **Shared data is uncached.** The cores have no cache coherency. Data both use is `FOVEA_SHARED`
   (section `.shared`, whole 64-byte lines, zeroed by the loader through the uncached alias). Both
-  sides access it only through `FENYKL_SHARED_PTR(var)`. Never touch it through its plain name. The
+  sides access it only through `FOVEA_SHARED_PTR(var)`. Never touch it through its plain name. The
   worker's other data and its stack are CPU1-private: CPU0 must not touch them after the start.
   Neither may they share a 64-byte line with CPU0 data (a write-back of one core's copy of the line
   undoes the other core's writes): give the first object after each boundary between the two in
@@ -644,8 +644,8 @@ Rules:
 - **Not while recording a movie.** CPU1 runs the AVCHD encoder then. Hooks on CPU1 code are not
   supported yet.
 
-`fenykl plugin build` and `fenykl payload pack` print the `.shared` placement, and so does
-`fenykl payload info FENYKL.BIN --elf plugin.elf`. `projects/birddetect6/` is the CPU1
+`fovea plugin build` and `fovea payload pack` print the `.shared` placement, and so does
+`fovea payload info FOVEA.BIN --elf plugin.elf`. `projects/birddetect6/` is the CPU1
 example: `birddetect6.c` starts and stops the worker, `worker.c` runs on CPU1.
 
 ## ABI rules
@@ -657,14 +657,14 @@ example: `birddetect6.c` starts and stops the worker, `worker.c` runs on CPU1.
 - **Never CALL C code with a non-empty register list or frame** (e.g. from a firmware patch): use
   `call x,[],0` or `calls`, from a stub that provides 12 bytes (return slot and GCC's home area for
   D0/D1), as `arch/epl3/crt0.S` does.
-- Callbacks from the firmware into C need a reverse entry stub, `FENYKL_CALLBACK` (Callbacks and
+- Callbacks from the firmware into C need a reverse entry stub, `FOVEA_CALLBACK` (Callbacks and
   slots), even with integer arguments only: a `calls` caller provides no GCC home area.
 - Struct and 64-bit arguments to firmware functions are not characterised.
 - Do not use `-mrelax`, `-mam33` or any CPU option; the build uses `toolchain/cflags` unchanged.
 
 ## Payload rules
 
-- **Block, never spin.** `FENYKL` runs at priority 11, like the watchdog task PER_WDT. A busy loop
+- **Block, never spin.** `FOVEA` runs at priority 11, like the watchdog task PER_WDT. A busy loop
   starves it and the watchdog resets the camera. Wait with `fw_OlyTaskSleep` (or a queue/semaphore
   wait), also in your own tasks. Recovery from a bad payload: remove the card or delete the file.
 - **Nothing persistent.** Removing the card undoes only what does not persist. A payload runs with full
@@ -676,7 +676,7 @@ example: `birddetect6.c` starts and stops the worker, `worker.c` runs on CPU1.
   header); the link fails if they do not fit. The loader stack follows at 0x6EAEA000..0x6EAEE000.
   Bigger buffers: `fw_malloc`, at most 0x3FFC bytes per call (larger requests return NULL).
 - **Caches:** buffers handed to file or DMA code should be uncached addresses
-  (`FENYKL_UNCACHED(buf)`); read results back through the uncached alias, or call
+  (`FOVEA_UNCACHED(buf)`); read results back through the uncached alias, or call
   `fw_dcache_purge_all_irqsafe()` first.
 - **No interrupt context, no long work in callbacks:** the payload runs as a normal task after
   USTART1 has finished.
@@ -690,32 +690,32 @@ example: `birddetect6.c` starts and stops the worker, `worker.c` runs on CPU1.
 
 ## What the build does
 
-`fenykl plugin build DIR [--target CAMERA] [-o OUTDIR]` (default `DIR/build`), for each camera in
+`fovea plugin build DIR [--target CAMERA] [-o OUTDIR]` (default `DIR/build`), for each camera in
 `DIR/plugin.toml` (or only `CAMERA`), into `OUTDIR/<camera>/`, with the files of `arch/<camera>/`:
 
-1. generates `gen/fenykl_fw.h`, `gen/fw_thunks.S`, `gen/fw_symbols.ld` from `firmware.toml`
+1. generates `gen/fovea_fw.h`, `gen/fw_thunks.S`, `gen/fw_symbols.ld` from `firmware.toml`
    (function addresses are link-time symbols, as an assembler `.equ` would encode the CALLs wrongly;
    `[data]` addresses are `FW_<NAME>` constants in the header);
 2. compiles `crt0.S`, `arch/<camera>/*.c`, the `lib/*.c` files of its capabilities (a
    `lib/<name>_<camera>.c` only for that camera), the thunks and `DIR/*.c`, `DIR/*.S` (less those under a `[capabilities.<name>]` the camera lacks) with the target's `cflags`
-   (epl3: `toolchain/cflags`), `-D FENYKL_LOAD_BASE/FENYKL_REGION_END` from `target.toml`,
-   `-DFENYKL_RUN_ON_USB=0|1` from `plugin.toml` `run_on_usb`, `-DFENYKL_TARGET_<CAMERA>=1` and
-   `-DFENYKL_HAS_<CAPABILITY>=1` for each of the target's `capabilities`, and
+   (epl3: `toolchain/cflags`), `-D FOVEA_LOAD_BASE/FOVEA_REGION_END` from `target.toml`,
+   `-DFOVEA_RUN_ON_USB=0|1` from `plugin.toml` `run_on_usb`, `-DFOVEA_TARGET_<CAMERA>=1` and
+   `-DFOVEA_HAS_<CAPABILITY>=1` for each of the target's `capabilities`, and
    `include/`, `arch/<camera>/` on the include path; the files in `cpu1_sources` also get
-   `-DFENYKL_CPU1`; the `lib/*.c` files get `-DFENYKL_PLUGIN_CPU1=0|1` (whether the plugin has
+   `-DFOVEA_CPU1`; the `lib/*.c` files get `-DFOVEA_PLUGIN_CPU1=0|1` (whether the plugin has
    `cpu1_sources`);
 3. links with `link.ld` (`--gc-sections`, which drops the library code a plugin does not use,
    `--orphan-handling=error`, map file `plugin.map`);
 4. with `--isa-check`, runs the target's `isa_check` (epl3: `toolchain/isacheck/check_isa.py`) on
    `plugin.elf` and fails on any error;
-5. packs `FENYKL.BIN` (`fenykl payload pack plugin.elf FENYKL.BIN` does only this step; it finds the
+5. packs `FOVEA.BIN` (`fovea payload pack plugin.elf FOVEA.BIN` does only this step; it finds the
    camera by the ELF's link address).
 
 A Python command rather than a Makefile: the generator and the packer are Python anyway, the build is
 a fixed sequence over a handful of files (well under a second, plus the ISA check if asked for), and it is tested
-like the rest of fenykl.
+like the rest of fovea.
 
-### FENYKL.BIN
+### FOVEA.BIN
 
 ```
 0x00 u32     magic  0x324C4E46 ("FNL2")
@@ -731,7 +731,7 @@ The format is the same for every camera; `load`, the size limit and `model` are 
 (`load`, `max_size`, `model` in `target.toml`). The loader rejects a file whose model field is not
 exactly its own camera's (all 8 bytes, padding included), so a payload built for another camera never
 runs. The loader reads at most 0x7A000 bytes and calls `load + entry` with `calls`, D0 = load base,
-D1 = image size. `fenykl payload info` finds the camera by the header's `model`, shows the header and
+D1 = image size. `fovea payload info` finds the camera by the header's `model`, shows the header and
 applies that loader's checks in the loader's order (`payload.check_image`). The old `FNL1` format
 (0x14-byte header, no model; loaders flashed before 2026-10-15) is rejected by its magic: rebuild the
 payload. Loaders older than this format reject `FNL2` files as well.
@@ -740,14 +740,14 @@ payload. Loaders older than this format reject `FNL2` files as well.
 
 | path | purpose |
 |---|---|
-| `include/fenykl.h` | SDK header, camera-independent; includes `fenykl_fw.h` and `fenykl_target.h` |
+| `include/fovea.h` | SDK header, camera-independent; includes `fovea_fw.h` and `fovea_target.h` |
 | `include/log.h`, `include/cfg.h`, `include/event.h`, `include/key.h`, `include/hud.h`, `include/ui.h`, `include/shot.h`, `include/precap.h` | logging, configuration, event layer, key layer, HUD, settings page, screenshot and pre-capture library APIs |
-| `include/body.h` | body API: camera state by capability, implemented per camera in `arch/<camera>/fenykl_body.h` (Body API) |
+| `include/body.h` | body API: camera state by capability, implemented per camera in `arch/<camera>/fovea_body.h` (Body API) |
 | `lib/` | SDK library, linked into every plugin (`--gc-sections` drops what is unused) |
-| `lib/start.c` | clears `.bss`, skips a USB boot (`fenykl_usb_attached`, `run_on_usb`), calls `plugin_main` |
+| `lib/start.c` | clears `.bss`, skips a USB boot (`fovea_usb_attached`, `run_on_usb`), calls `plugin_main` |
 | `lib/string.c` | `memcpy`, `memmove`, `memset`, `memcmp` |
-| `lib/slots.c` | `fenykl_slot_replace` / `..._restore`, the word written with the D-cache written back before and after (`fenykl_dcache_flush`) |
-| `lib/card.c` | card gate `fenykl_card_io_allowed`: closed while the card is not mounted and until power-off once a cable was seen |
+| `lib/slots.c` | `fovea_slot_replace` / `..._restore`, the word written with the D-cache written back before and after (`fovea_dcache_flush`) |
+| `lib/card.c` | card gate `fovea_card_io_allowed`: closed while the card is not mounted and until power-off once a cable was seen |
 | `lib/log.c`, `lib/log_rec.c`, `lib/log_int.h` | logging library: `log_rec.c` record writers (CPU1 code, both cores), `log.c` flusher, init, tee; design `docs/logging.md` |
 | `docs/logging.md` | logging library reference |
 | `lib/cfg.c` | configuration library: load, parser, save, saver task; doc `docs/config.md` |
@@ -758,20 +758,20 @@ payload. Loaders older than this format reject `FNL2` files as well.
 | `lib/shot.c`, `lib/shot_pix.c`, `lib/shot_int.h` | screenshot library: the panel (live view and OSD layers) to `C:\SHOTnnnn.PPM` in strips, `shot_pix.c` the firmware-free pixel work; doc `docs/shot.md` |
 | `lib/precap_em10ii.c` | pre-capture, E-M10 II only (silent sequential H): injected full press, frames held in the Base sequence's slot wrappers, commit and cancel, slot install and restore, fail-safes; doc `docs/precap.md` |
 | `lib/ui.c`, `lib/ui_int.h` | settings page library, option core: one list of the cfg options, key and dial semantics, value text, and the page lifecycle both bodies share (open and close bookkeeping, install start, stock word check, "not saved" state); doc `docs/ui.md` |
-| `lib/ui_epl3.c` | its E-PL3 page: Custom J "Fenykl" row, super state 0x0D, drawn by the stock menu list view from GUI data slot 0xF |
-| `lib/ui_em10ii.c` | its E-M10 II page: Custom K Eye-Fi row as "Fenykl" (`sdk_slots`), a screen pushed on the main menu app, drawn by the stock Custom list view from GUI data slot 0x38 |
-| `arch/epl3/target.toml` | model (FENYKL.BIN header), toolchain, cflags file, ISA check, ELF machine, payload `load` and `max_size`, `sdk_hooks`, `sdk_slots`, `sdk_cpu1_unproven`, `capabilities`, `[stock]` firmware identity, `[assets]` GUI asset layout of the stock image |
+| `lib/ui_epl3.c` | its E-PL3 page: Custom J "Fovea" row, super state 0x0D, drawn by the stock menu list view from GUI data slot 0xF |
+| `lib/ui_em10ii.c` | its E-M10 II page: Custom K Eye-Fi row as "Fovea" (`sdk_slots`), a screen pushed on the main menu app, drawn by the stock Custom list view from GUI data slot 0x38 |
+| `arch/epl3/target.toml` | model (FOVEA.BIN header), toolchain, cflags file, ISA check, ELF machine, payload `load` and `max_size`, `sdk_hooks`, `sdk_slots`, `sdk_cpu1_unproven`, `capabilities`, `[stock]` firmware identity, `[assets]` GUI asset layout of the stock image |
 | `arch/epl3/loader/` | the camera's boot loader patch: `loader.S`, `loader.ld`, `loader.lst`, `patch.toml` (pinned bytes) |
 | `arch/epl3/firmware.toml` | hand-curated firmware API: functions, hooks, callbacks, slots, data addresses |
 | `arch/epl3/link.ld` | payload linker script (must agree with `load`/`max_size`; packing checks it) |
-| `arch/epl3/crt0.S` | entry `_start`: frame for C, calls `fenykl_start` |
-| `arch/epl3/fenykl_body.h` | the E-PL3 body API (`include/body.h`) on `firmware.toml` data and functions |
-| `arch/epl3/fenykl_target.h` | `FENYKL_UNCACHED`, `FENYKL_TASK`, `struct fenykl_slot`, the CPU1 API (`FENYKL_SHARED`, `FENYKL_CPU1_WORKER`) |
-| `arch/epl3/hooks.c` | `fenykl_hook_install` / `..._remove` (compiled into every plugin) |
-| `arch/epl3/cpu1.c` | `fenykl_cpu1_start` / `..._stop`, the worker stack and the shared stop flag (compiled into every plugin) |
-| `arch/epl3/usb.c` | `fenykl_usb_attached`: power-on factor (`data.poweron_factor`) == 0x400; `fenykl_usb_cable_present`, `fenykl_card_mounted` for the card gate (compiled into every plugin) |
+| `arch/epl3/crt0.S` | entry `_start`: frame for C, calls `fovea_start` |
+| `arch/epl3/fovea_body.h` | the E-PL3 body API (`include/body.h`) on `firmware.toml` data and functions |
+| `arch/epl3/fovea_target.h` | `FOVEA_UNCACHED`, `FOVEA_TASK`, `struct fovea_slot`, the CPU1 API (`FOVEA_SHARED`, `FOVEA_CPU1_WORKER`) |
+| `arch/epl3/hooks.c` | `fovea_hook_install` / `..._remove` (compiled into every plugin) |
+| `arch/epl3/cpu1.c` | `fovea_cpu1_start` / `..._stop`, the worker stack and the shared stop flag (compiled into every plugin) |
+| `arch/epl3/usb.c` | `fovea_usb_attached`: power-on factor (`data.poweron_factor`) == 0x400; `fovea_usb_cable_present`, `fovea_card_mounted` for the card gate (compiled into every plugin) |
 | `projects/*/plugin.toml` | cameras the example is written for (`birddetect6`: `epl3`; `hello`, `main`: both) |
-| `arch/em10ii/` | E-M10 II: `target.toml` (with `[assets]`; the image table spans two resource slots), `firmware.toml`, `loader/`, `crt0.S`, `link.ld` (0x60DA501C, 0x67000 incl. header), `fenykl_target.h` (`FENYKL_LIB_TASK_PRIO` 55, `fenykl_dcache_flush`, `struct fenykl_slot`, the I-cache API), `fenykl_body.h` (the GUI group of `include/body.h`), `usb.c` (card gate), `hooks.c` (hook install/remove, code byte patch, CPU0 I-cache invalidate) |
+| `arch/em10ii/` | E-M10 II: `target.toml` (with `[assets]`; the image table spans two resource slots), `firmware.toml`, `loader/`, `crt0.S`, `link.ld` (0x60DA501C, 0x67000 incl. header), `fovea_target.h` (`FOVEA_LIB_TASK_PRIO` 55, `fovea_dcache_flush`, `struct fovea_slot`, the I-cache API), `fovea_body.h` (the GUI group of `include/body.h`), `usb.c` (card gate), `hooks.c` (hook install/remove, code byte patch, CPU0 I-cache invalidate) |
 | `projects/` | the example plugins, indexed in `projects/README.md` |
 
 ### Adding a camera
@@ -779,29 +779,29 @@ payload. Loaders older than this format reject `FNL2` files as well.
 1. Create `arch/<camera>/` with the five files above; `<camera>` is the short id (`epl3`, ...).
    `load` must differ from every other target's (`payload info`/`pack` identify the camera by it).
 2. A different CPU also needs its toolchain (`toolchain = "<prefix>"`), its own `crt0.S`,
-   `FENYKL_TASK`, `hooks.c` and a thunk/hook generator: `py/fenykl/fwapi.py` only knows MN10300 GCC->Panasonic thunks.
+   `FOVEA_TASK`, `hooks.c` and a thunk/hook generator: `py/fovea/fwapi.py` only knows MN10300 GCC->Panasonic thunks.
    Omit `isa_check` if there is none.
-3. Implement `int fenykl_usb_attached(void)` (`include/fenykl.h`) in `arch/<camera>/`; it returns
-   0 if the camera cannot tell a boot started by the USB cable. Implement `fenykl_usb_cable_present`
-   and `fenykl_card_mounted` there too: the shared card gate (`lib/card.c`) is built on them.
+3. Implement `int fovea_usb_attached(void)` (`include/fovea.h`) in `arch/<camera>/`; it returns
+   0 if the camera cannot tell a boot started by the USB cable. Implement `fovea_usb_cable_present`
+   and `fovea_card_mounted` there too: the shared card gate (`lib/card.c`) is built on them.
 4. List the SDK features it supports in `capabilities` (`target.toml`). Each becomes
-   `FENYKL_HAS_<NAME>=1` in every compile, next to `FENYKL_TARGET_<CAMERA>=1`. epl3 has `cpu1` (the
+   `FOVEA_HAS_<NAME>=1` in every compile, next to `FOVEA_TARGET_<CAMERA>=1`. epl3 has `cpu1` (the
    CPU1 worker runtime, `cpu1.c`); a plugin with `cpu1_sources` does not build for a camera without it.
    `event`, `key`, `hud`, `ui`, `afc`, `shot` and `precap` select library files (`LIB_CAPABILITIES`
-   in `py/fenykl/plugin.py`): without them `lib/event.c`, `key.c` (its key map is the E-PL3's),
+   in `py/fovea/plugin.py`): without them `lib/event.c`, `key.c` (its key map is the E-PL3's),
    `hud.c`, `ui.c`, `afc.c` + `afc_sm.c`, `shot.c` + `shot_pix.c`, `precap_em10ii.c` are not
    built. `ui` also needs the camera's page, `lib/ui_<camera>.c`.
    `afc`, `lens`, `batt`, `shot` and `img_exec` are groups of `include/body.h`: list one once
-   `arch/<camera>/fenykl_body.h` implements it (the file must exist, with the GUI predicates, before
+   `arch/<camera>/fovea_body.h` implements it (the file must exist, with the GUI predicates, before
    a plugin including `body.h` builds). Plugin files under `[capabilities.<name>]` follow them.
 5. Give `firmware.toml` a `[data.<name>]` entry for every `FW_<NAME>` the libraries and
-   `arch/<camera>/fenykl_body.h` use (the build fails on a missing one), and `target.toml` an `[assets]` table if
-   `fenykl assets dump` should read its stock image.
+   `arch/<camera>/fovea_body.h` use (the build fails on a missing one), and `target.toml` an `[assets]` table if
+   `fovea assets dump` should read its stock image.
 6. Add `<camera>` to the `targets` of the plugins that were written for it.
 
 Tests: `tests/test_payload.py` (format, packing, loader checks), `tests/test_fwapi.py` (argument
 placement, declaration checks), `tests/test_sim.py` + `tests/sim/` (in `mn10300-elf-run`:
-crt0 entry contract, `.bss` clearing, every thunk and `FENYKL_TASK` against one mock per ABI shape at
+crt0 entry contract, `.bss` clearing, every thunk and `FOVEA_TASK` against one mock per ABI shape at
 the real firmware addresses; hook stub/trampoline/call-original, argument and result modification, callee-saved
 registers and SP, stack arguments, install/remove restoring the bytes; callbacks, slots, the
 CPU1 worker's API contract, USB boot skip and `run_on_usb`), `tests/test_log_sim.py` + `tests/sim/log/` (logging
@@ -810,7 +810,7 @@ library: rings, overflow, cross-core refill, formatting, size cap), `tests/test_
 
 ## Firmware tools
 
-The `fenykl` CLI also inspects, unpacks and patches the firmware itself.
+The `fovea` CLI also inspects, unpacks and patches the firmware itself.
 
 ### Tests
 
@@ -826,20 +826,20 @@ Every command that reads a `.BIN` also accepts the `.BIN.lzma` files the stock
 firmwares are stored as.
 
 ```sh
-fenykl info FILE.BIN              # size, sha256, known target, per-block header fields and checksums
-fenykl unpack FILE.BIN OUTDIR     # one unscrambled body per block + manifest.json
-fenykl pack DIR OUT.BIN           # inverse of unpack, checksums recomputed
-fenykl patch list                 # registered patches (<camera>/fenykl-loader: the FENYKL.BIN boot loader)
-fenykl patch apply PATCH... --output OUT.BIN [--input STOCK.BIN]  # default input: firmware/
-fenykl plugin build DIR [--target CAMERA] [-o OUTDIR] [--isa-check]  # C plugin -> OUTDIR/CAMERA/FENYKL.BIN per camera in DIR/plugin.toml
-fenykl payload pack PAYLOAD.ELF FENYKL.BIN
-fenykl payload info FENYKL.BIN    # FNL2 header, camera, and whether its boot loader would accept it
-fenykl assets dump [FILE.BIN] [-t CAMERA] [-o DIR]  # built-in fonts, icons, GUI images as PNGs
+fovea info FILE.BIN              # size, sha256, known target, per-block header fields and checksums
+fovea unpack FILE.BIN OUTDIR     # one unscrambled body per block + manifest.json
+fovea pack DIR OUT.BIN           # inverse of unpack, checksums recomputed
+fovea patch list                 # registered patches (<camera>/fovea-loader: the FOVEA.BIN boot loader)
+fovea patch apply PATCH... --output OUT.BIN [--input STOCK.BIN]  # default input: firmware/
+fovea plugin build DIR [--target CAMERA] [-o OUTDIR] [--isa-check]  # C plugin -> OUTDIR/CAMERA/FOVEA.BIN per camera in DIR/plugin.toml
+fovea payload pack PAYLOAD.ELF FOVEA.BIN
+fovea payload info FOVEA.BIN    # FNL2 header, camera, and whether its boot loader would accept it
+fovea assets dump [FILE.BIN] [-t CAMERA] [-o DIR]  # built-in fonts, icons, GUI images as PNGs
 ```
 
 ### Firmware assets
 
-`fenykl assets dump` decodes the GUI graphics built into a stock firmware, so plugins can reuse
+`fovea assets dump` decodes the GUI graphics built into a stock firmware, so plugins can reuse
 them. Without `FILE.BIN` it reads the stock image of `-t CAMERA` (default `epl3`; `em10ii`) from
 `firmware/`; any other image is identified by sha256 and rejected unless its camera's `target.toml`
 has an `[assets]` layout (E-PL3 v1.6, E-M10 II v1.4). Output, by default in
@@ -860,12 +860,12 @@ own copy instead of embedding one. Glyph addresses are valid only while that lan
 selected; the font resource is reloaded on a language change.
 
 **The output is copyrighted firmware content: never commit it.** The bitmap formats, tables and
-palettes are decoded by `py/fenykl/assets.py`; the per-firmware addresses are the `[assets]` table
+palettes are decoded by `py/fovea/assets.py`; the per-firmware addresses are the `[assets]` table
 of `sdk/arch/<camera>/target.toml`.
 
 ### Patches
 
-A patch targets one exact stock firmware (`fenykl.firmware.Target`: model,
+A patch targets one exact stock firmware (`fovea.firmware.Target`: model,
 version, file name, sha256 and size of the decompressed `.BIN` and the real load address of each
 block once known, from the `[stock]` table of `sdk/arch/<camera>/target.toml`).
 `patch apply`:
@@ -877,28 +877,28 @@ block once known, from the `[stock]` table of `sdk/arch/<camera>/target.toml`).
 4. writes the edits into the unscrambled block bodies, repacks with fresh
    checksums, and verifies that the output unpacks to exactly the patched blocks.
 
-Patches are `Patch` objects in `py/fenykl/patching.py`, registered in `PATCHES`. An edit is a
+Patches are `Patch` objects in `py/fovea/patching.py`, registered in `PATCHES`. An edit is a
 `ByteEdit(block, offset, original_sha256, replacement)`: the block by kind name as printed by
-`fenykl info` (`main-code-01`, `main-lang`, ...), the offset into the unscrambled body.
+`fovea info` (`main-code-01`, `main-lang`, ...), the offset into the unscrambled body.
 
-The only patch is the FENYKL.BIN boot loader, one per camera, registered as `<camera>/fenykl-loader`
-(e.g. `epl3/fenykl-loader`). Everything camera-specific about it is in `sdk/arch/<camera>/`:
+The only patch is the FOVEA.BIN boot loader, one per camera, registered as `<camera>/fovea-loader`
+(e.g. `epl3/fovea-loader`). Everything camera-specific about it is in `sdk/arch/<camera>/`:
 `loader/loader.S`, `loader/loader.ld` and `loader/loader.lst` (source, linker script with the hook site,
 cave and firmware symbols, disassembly), `loader/patch.toml` (description and the pinned edits: block,
 run address, sha256 of the stock bytes, replacement bytes), and `target.toml` (`model` checked by the loader in the
-FENYKL.BIN header, payload `load`/`max_size`, `[stock]` firmware identity and block load addresses).
+FOVEA.BIN header, payload `load`/`max_size`, `[stock]` firmware identity and block load addresses).
 A second camera is a new `sdk/arch/<camera>/` with these files; no Python changes. Its loader test
-(`tests/test_fenykl_loader.py` and the simulator harness in `tests/loader_sim/`) is E-PL3-specific.
+(`tests/test_fovea_loader.py` and the simulator harness in `tests/loader_sim/`) is E-PL3-specific.
 
 ### Python layout
 
 ```
-py/fenykl/
-  cli.py            fenykl command
+py/fovea/
+  cli.py            fovea command
   firmware.py       .BIN block format, (un)scrambling, checksums, (un)packing, unpacked
                     directory format, known stock firmwares (sdk/arch/*/target.toml [stock])
-  patching.py       ByteEdit, Patch, apply_patches, the per-camera fenykl-loader patches
-  payload.py        FENYKL.BIN format, ELF packing, loader checks
+  patching.py       ByteEdit, Patch, apply_patches, the per-camera fovea-loader patches
+  payload.py        FOVEA.BIN format, ELF packing, loader checks
   sdk.py            SDK cameras (sdk/arch/<camera>/target.toml)
   fwapi.py          firmware.toml -> C header, MN10300 thunks, address symbols
   plugin.py         plugin build (plugin.toml, per camera)

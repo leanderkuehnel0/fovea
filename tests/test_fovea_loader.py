@@ -1,4 +1,4 @@
-"""The FENYKL.BIN boot loader patches (sdk/arch/<camera>/loader/, py/fenykl/patching.py).
+"""The FOVEA.BIN boot loader patches (sdk/arch/<camera>/loader/, py/fovea/patching.py).
 
 For every camera with a loader: the pinned bytes must be what the source assembles to; every CALL in
 the stub must use the register list and frame of the firmware's own call sites; the patch must change
@@ -21,16 +21,16 @@ from pathlib import Path
 import pytest
 from conftest import needs_toolchain, stock_image
 
-from fenykl import cli, payload, sdk
-from fenykl.firmware import TARGETS, unpack_firmware
-from fenykl.patching import PATCHES, Patch, apply_patches
+from fovea import cli, payload, sdk
+from fovea.firmware import TARGETS, unpack_firmware
+from fovea.patching import PATCHES, Patch, apply_patches
 
 
 @dataclass(frozen=True)
 class Loader:
     name: str
     sha256: str
-    """sha256 of `fenykl patch apply <name>/fenykl-loader` on the stock image."""
+    """sha256 of `fovea patch apply <name>/fovea-loader` on the stock image."""
     private: frozenset[str]
     """loader.ld symbols that firmware.toml does not export to plugins."""
 
@@ -44,7 +44,7 @@ class Loader:
 
     @property
     def patch(self) -> Patch:
-        return PATCHES[f"{self.name}/fenykl-loader"]
+        return PATCHES[f"{self.name}/fovea-loader"]
 
     @property
     def base(self) -> int:
@@ -52,15 +52,15 @@ class Loader:
 
 
 LOADERS = {
-    # README.md: the loader firmware with the FNL2 header (model check), reads C:\FENYKL.BIN.
+    # README.md: the loader firmware with the FNL2 header (model check), reads C:\FOVEA.BIN.
     "epl3": Loader(
         "epl3",
-        "ac1db3e8cc54a1f41c4daba261a5058c228f94640548a53ba4be7d93ad509c32",
+        "c1f2bd955542b1a3bf52c52ab5ef74f4195122cb1cdf4da27373c077fc04ca18",
         frozenset({"OlyTaskSelfEnd"}),
     ),
     "em10ii": Loader(
         "em10ii",
-        "6eb1bb10ea34bf58142e6f6554d76d75ca9915fe151a8d83a205b5d4e2a9f371",
+        "6d71c5d852b4582d299c278f3f831f6d8d3d784456b8f9ecff723de7984cf044",
         frozenset({"task_self_end"}),
     ),
 }
@@ -207,7 +207,7 @@ def test_loader_firmware_matches_the_pinned_build(loader, tmp_path):
     output = tmp_path / "loader.BIN"
 
     cli.main(
-        ["patch", "apply", f"{loader.name}/fenykl-loader", "--output", str(output)]
+        ["patch", "apply", f"{loader.name}/fovea-loader", "--output", str(output)]
     )
 
     assert hashlib.sha256(output.read_bytes()).hexdigest() == loader.sha256
@@ -248,7 +248,7 @@ def _flip(field: bytes, index: int) -> bytes:
 def file_cases(
     test_payload: bytes, target: sdk.SdkTarget
 ) -> dict[str, tuple[bytes, bool]]:
-    """FENYKL.BIN contents a mounted card can hold: name -> (file, accepted by the loader)."""
+    """FOVEA.BIN contents a mounted card can hold: name -> (file, accepted by the loader)."""
     good = _image(test_payload, target)
     size = len(good)
     model = payload.model_field(target.model)
@@ -391,7 +391,7 @@ def test_loader_in_simulator(name, sim_objects, tmp_path):
     scenario = scenarios(payload_bin.read_bytes())[name]
     assert (payload.check_image(scenario.file) is None) == scenario.accepted
 
-    file = tmp_path / "FENYKL.BIN"
+    file = tmp_path / "FOVEA.BIN"
     file.write_bytes(scenario.file)
     source = tmp_path / "scenario.S"
     source.write_text(_scenario_source(scenario, file))
@@ -617,7 +617,7 @@ def test_em10ii_loader_in_simulator(name, em10ii_sim_objects, tmp_path):
     ).model == payload.model_field(EM10II.model)
     assert accepted == scenario.accepted
 
-    file = tmp_path / "FENYKL.BIN"
+    file = tmp_path / "FOVEA.BIN"
     file.write_bytes(scenario.file)
     source = tmp_path / "scenario.S"
     source.write_text(_em10ii_scenario_source(scenario, file))

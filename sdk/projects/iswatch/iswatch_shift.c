@@ -35,7 +35,7 @@
  * so it never overlaps a command and the camera's re-centre moves the stage there. The plugin then
  * sends nothing of its own during the burst and leaves the IS power to the camera.
  */
-#include <fenykl.h>
+#include <fovea.h>
 #include <key.h>
 #include <log.h>
 #include "iswatch_plan.h"
@@ -145,16 +145,16 @@ static struct {
 	unsigned int captures;
 	uint32_t t_press;
 } isw_retail;
-FENYKL_SHARED uint32_t isw_bc_cpu1;	/* bc_command calls on CPU1 (passed through) */
+FOVEA_SHARED uint32_t isw_bc_cpu1;	/* bc_command calls on CPU1 (passed through) */
 
-static FENYKL_LOG_MODULE(isw_shlog, "isshift", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(isw_shlog, "isshift", FOVEA_LOG_INFO);
 
 /* No BC command in flight (nothing being sent or received, no command waiting for its message)
    and the shutter button up (a full press makes the camera send its own command). */
 static bool isw_bc_idle(void)
 {
-	return !fenykl_rd32(FW_BC_SSC_ACTIVE) && !fenykl_rd32(FW_BC_SSC_WAIT) &&
-	       !fenykl_rd32(FW_BC_SSC_WAIT + 8u) && fenykl_rd8(FW_TRG_SNAPSHOT) == ISW_TRG_RELEASED;
+	return !fovea_rd32(FW_BC_SSC_ACTIVE) && !fovea_rd32(FW_BC_SSC_WAIT) &&
+	       !fovea_rd32(FW_BC_SSC_WAIT + 8u) && fovea_rd8(FW_TRG_SNAPSHOT) == ISW_TRG_RELEASED;
 }
 
 /* One command through bc_command, once the driver is idle (bc_command's waiter is global);
@@ -165,11 +165,11 @@ static unsigned int isw_bc(unsigned int cmd, unsigned int n, const uint8_t *tags
 
 	while (!isw_bc_idle()) {
 		if (waited >= ISW_IDLE_WAIT_MS) {
-			fenykl_log_err(&isw_shlog, "BC driver busy or shutter pressed for %u ms: command %02x not sent",
+			fovea_log_err(&isw_shlog, "BC driver busy or shutter pressed for %u ms: command %02x not sent",
 				       waited, cmd);
 			return ISW_BC_BUSY;
 		}
-		fenykl_task_sleep(10);
+		fovea_task_sleep(10);
 		waited += 10u;
 	}
 	memset(&isw_req, 0, sizeof isw_req);
@@ -203,7 +203,7 @@ static unsigned int isw_power(unsigned int on)
 		isw_sh.own_power--;	/* nothing was sent */
 	else if (on)
 		isw_sh.powered = true;
-	fenykl_log_info(&isw_shlog, "IS power %s (1C %02x): status %x", on ? "on" : "off", on, s);
+	fovea_log_info(&isw_shlog, "IS power %s (1C %02x): status %x", on ? "on" : "off", on, s);
 	return s;
 }
 
@@ -215,7 +215,7 @@ static int isw_power_off(void)
 		return 0;
 	isw_sh.powered = false;
 	if (isw_sh.camera_is) {
-		fenykl_log_info(&isw_shlog, "IS power left to the camera");
+		fovea_log_info(&isw_shlog, "IS power left to the camera");
 		return 0;
 	}
 	return isw_power(0) ? -1 : 0;
@@ -229,13 +229,13 @@ static int isw_set_and_centre(uint8_t tag, int16_t value)
 	unsigned int s = isw_bc(0x23, 1, &t, &v), st;
 
 	if (s) {
-		fenykl_log_err(&isw_shlog, "setprm %02x = %d: status %x", tag, value, s);
+		fovea_log_err(&isw_shlog, "setprm %02x = %d: status %x", tag, value, s);
 		return -1;
 	}
 	s = isw_bc(ISW_CMD_CENTRE, 0, 0, 0);
 	st = isw_req.status;
 	if (s || st) {
-		fenykl_log_err(&isw_shlog, "move to the centre: status %x, MCU %x", s, st);
+		fovea_log_err(&isw_shlog, "move to the centre: status %x, MCU %x", s, st);
 		return -1;
 	}
 	return 0;
@@ -249,13 +249,13 @@ static int isw_centres(int16_t v1, int16_t v2)
 	unsigned int s = isw_bc(0x23, 2, tags, v), st;
 
 	if (s) {
-		fenykl_log_err(&isw_shlog, "setprm centres %d/%d: status %x", v1, v2, s);
+		fovea_log_err(&isw_shlog, "setprm centres %d/%d: status %x", v1, v2, s);
 		return -1;
 	}
 	s = isw_bc(ISW_CMD_CENTRE, 0, 0, 0);
 	st = isw_req.status;
 	if (s || st) {
-		fenykl_log_err(&isw_shlog, "move to the centre: status %x, MCU %x", s, st);
+		fovea_log_err(&isw_shlog, "move to the centre: status %x, MCU %x", s, st);
 		return -1;
 	}
 	return 0;
@@ -272,7 +272,7 @@ static int isw_do_settle(void)
 	    isw_centres(isw_sh.c1, isw_sh.c2))
 		return -1;
 	s = isw_pos(&p1, &p2);
-	fenykl_log_info(&isw_shlog, "settled (down %d and back): positions %d/%d (status %x)", ISW_SETTLE,
+	fovea_log_info(&isw_shlog, "settled (down %d and back): positions %d/%d (status %x)", ISW_SETTLE,
 			p1, p2, s);
 	return 0;
 }
@@ -284,32 +284,32 @@ static int isw_do_init(void)
 	unsigned int s = isw_bc(0x24, 5, tags, v);
 
 	if (s) {
-		fenykl_log_err(&isw_shlog, "getprm: status %x", s);
+		fovea_log_err(&isw_shlog, "getprm: status %x", s);
 		return -1;
 	}
-	fenykl_log_info(&isw_shlog, "axes %x, centres %d/%d", v[0], (int16_t)v[1], (int16_t)v[2]);
-	fenykl_log_info(&isw_shlog, "positions %d/%d", (int16_t)v[3], (int16_t)v[4]);
+	fovea_log_info(&isw_shlog, "axes %x, centres %d/%d", v[0], (int16_t)v[1], (int16_t)v[2]);
+	fovea_log_info(&isw_shlog, "positions %d/%d", (int16_t)v[3], (int16_t)v[4]);
 	if (v[0] != ISW_AXES_BOTH) {
-		fenykl_log_err(&isw_shlog, "not both axes enabled: experiment off");
+		fovea_log_err(&isw_shlog, "not both axes enabled: experiment off");
 		return -1;
 	}
 	for (unsigned int i = 1; i <= 2; i++)
 		if ((int16_t)v[i] < ISW_CENTRE_MIN || (int16_t)v[i] > ISW_CENTRE_MAX) {
-			fenykl_log_err(&isw_shlog, "centre %d outside %d..%d: experiment off",
+			fovea_log_err(&isw_shlog, "centre %d outside %d..%d: experiment off",
 				       (int16_t)v[i], ISW_CENTRE_MIN, ISW_CENTRE_MAX);
 			return -1;
 		}
 	isw_sh.c1 = (int16_t)v[1];
 	isw_sh.c2 = (int16_t)v[2];
 	if (isw_sh.camera_is && !isw_retail.on) {
-		fenykl_log_err(&isw_shlog, "camera's IS active: experiment off");
+		fovea_log_err(&isw_shlog, "camera's IS active: experiment off");
 		return -1;
 	}
 	isw_sh.dirty = true;	/* a failure from here on restores and powers off */
 	if (!isw_sh.plan->burst) {	/* with IS on (burst) the power is the camera's */
 		if (isw_power(1))
 			return -1;
-		fenykl_task_sleep(ISW_POWER_SETTLE_MS);
+		fovea_task_sleep(ISW_POWER_SETTLE_MS);
 	}
 	return isw_do_settle();
 }
@@ -325,10 +325,10 @@ static int isw_do_move(unsigned int i)
 	if (isw_set_and_centre(m.tag, m.value))
 		return -1;
 	s = isw_pos(&p1, &p2);
-	fenykl_log_info(&isw_shlog, "move %u: tag %02x = %d, positions %d", i + 1, m.tag, m.value, p1);
-	fenykl_log_info(&isw_shlog, "   axis 2 position %d (status %x)", p2, s);
+	fovea_log_info(&isw_shlog, "move %u: tag %02x = %d, positions %d", i + 1, m.tag, m.value, p1);
+	fovea_log_info(&isw_shlog, "   axis 2 position %d (status %x)", p2, s);
 	if (i + 1u == isw_sh.plan->moves && isw_power_off())
-		fenykl_log_err(&isw_shlog, "power off failed: power the camera off and on");
+		fovea_log_err(&isw_shlog, "power off failed: power the camera off and on");
 	return 0;
 }
 
@@ -343,14 +343,14 @@ static int isw_do_restore(void)
 		return -1;
 	}
 	s = isw_pos(&p1, &p2);
-	fenykl_log_info(&isw_shlog, "centres restored to %d/%d, positions %d/%d", isw_sh.c1, isw_sh.c2,
+	fovea_log_info(&isw_shlog, "centres restored to %d/%d, positions %d/%d", isw_sh.c1, isw_sh.c2,
 			p1, p2);
 	return s || isw_power_off() ? -1 : 0;
 }
 
 static bool isw_ring_empty(void)
 {
-	return fenykl_rd32(FW_KEY_RING_WR) == fenykl_rd32(FW_KEY_RING_RD);
+	return fovea_rd32(FW_KEY_RING_WR) == fovea_rd32(FW_KEY_RING_RD);
 }
 
 /* One level of a shutter key through the key ring once it is empty, then until the key task shows
@@ -361,25 +361,25 @@ static int isw_key(unsigned int code, unsigned int level, unsigned int want)
 
 	while (!isw_ring_empty()) {
 		if (waited >= ISW_KEY_WAIT_MS) {
-			fenykl_log_err(&isw_shlog, "key ring busy for %u ms: %x level %u not injected", waited,
+			fovea_log_err(&isw_shlog, "key ring busy for %u ms: %x level %u not injected", waited,
 				       code, level);
 			return -1;
 		}
-		fenykl_task_sleep(10);
+		fovea_task_sleep(10);
 		waited += 10u;
 	}
 	r = fw_ui_key_inject_level(code, level);
 	if (r) {
-		fenykl_log_err(&isw_shlog, "inject %x level %u: %x", code, level, r);
+		fovea_log_err(&isw_shlog, "inject %x level %u: %x", code, level, r);
 		return -1;
 	}
-	for (waited = 0; fenykl_rd8(FW_TRG_SNAPSHOT) != want; waited += 10u) {
+	for (waited = 0; fovea_rd8(FW_TRG_SNAPSHOT) != want; waited += 10u) {
 		if (waited >= ISW_KEY_WAIT_MS) {
-			fenykl_log_err(&isw_shlog, "trigger %02x, not %02x, after %x level %u",
-				       fenykl_rd8(FW_TRG_SNAPSHOT), want, code, level);
+			fovea_log_err(&isw_shlog, "trigger %02x, not %02x, after %x level %u",
+				       fovea_rd8(FW_TRG_SNAPSHOT), want, code, level);
 			return -1;
 		}
-		fenykl_task_sleep(10);
+		fovea_task_sleep(10);
 	}
 	return 0;
 }
@@ -388,42 +388,42 @@ static int isw_key(unsigned int code, unsigned int level, unsigned int want)
    button holds down (trg_shadow) is left to it. 0 if the snapshot shows the keys up. */
 static int isw_keys_up(void)
 {
-	unsigned int t = fenykl_rd8(FW_TRG_SNAPSHOT), real = fenykl_rd8(FW_TRG_SHADOW);
+	unsigned int t = fovea_rd8(FW_TRG_SNAPSHOT), real = fovea_rd8(FW_TRG_SHADOW);
 	int r = 0;
 
 	if (!(t & 0x02u) && (real & 0x02u)) {
 		r |= isw_key(ISW_KEY_FULL, ISW_LVL_RELEASE, t | 0x02u);
-		t = fenykl_rd8(FW_TRG_SNAPSHOT);
+		t = fovea_rd8(FW_TRG_SNAPSHOT);
 	}
 	if (!(t & 0x01u) && (real & 0x01u))
 		r |= isw_key(ISW_KEY_HALF, ISW_LVL_RELEASE, t | 0x01u);
-	return r || fenykl_rd8(FW_TRG_SNAPSHOT) != ISW_TRG_RELEASED ? -1 : 0;
+	return r || fovea_rd8(FW_TRG_SNAPSHOT) != ISW_TRG_RELEASED ? -1 : 0;
 }
 
 /* Takes one picture: half press, full press and the release, as on the shutter button. */
 static int isw_do_fire(void)
 {
-	unsigned int t = fenykl_rd8(FW_TRG_SNAPSHOT), real = fenykl_rd8(FW_TRG_SHADOW);
+	unsigned int t = fovea_rd8(FW_TRG_SNAPSHOT), real = fovea_rd8(FW_TRG_SHADOW);
 	int r = -1;
 
 	if (t != ISW_TRG_RELEASED || real != ISW_TRG_RELEASED) {
-		fenykl_log_err(&isw_shlog, "shutter button in use (trigger %02x, real %02x): not fired", t, real);
+		fovea_log_err(&isw_shlog, "shutter button in use (trigger %02x, real %02x): not fired", t, real);
 		return -1;
 	}
 	if (!isw_key(ISW_KEY_HALF, ISW_LVL_PRESS, ISW_TRG_HALF)) {
-		fenykl_task_sleep(ISW_HALF_MS);
+		fovea_task_sleep(ISW_HALF_MS);
 		if (!isw_key(ISW_KEY_FULL, ISW_LVL_PRESS, ISW_TRG_FULL)) {
-			fenykl_task_sleep(ISW_FULL_MS);
+			fovea_task_sleep(ISW_FULL_MS);
 			r = 0;
 		}
 	}
 	if (isw_keys_up()) {
-		fenykl_log_err(&isw_shlog, "shutter keys not released (trigger %02x): press and release the shutter button",
-			       fenykl_rd8(FW_TRG_SNAPSHOT));
+		fovea_log_err(&isw_shlog, "shutter keys not released (trigger %02x): press and release the shutter button",
+			       fovea_rd8(FW_TRG_SNAPSHOT));
 		return -1;
 	}
 	if (!r)
-		fenykl_log_info(&isw_shlog, "fired shot %u (half, full, released)", isw_sh.fired);
+		fovea_log_info(&isw_shlog, "fired shot %u (half, full, released)", isw_sh.fired);
 	return r;
 }
 
@@ -433,12 +433,12 @@ static unsigned isw_on_bc_command(void *req)
 {
 	int k;
 
-	if (FENYKL_CORE_ID() != 0) {
-		(*FENYKL_SHARED_PTR(isw_bc_cpu1))++;
-		return FENYKL_ORIG(bc_command)(req);
+	if (FOVEA_CORE_ID() != 0) {
+		(*FOVEA_SHARED_PTR(isw_bc_cpu1))++;
+		return FOVEA_ORIG(bc_command)(req);
 	}
 	if (!isw_burst.armed || req == &isw_req)
-		return FENYKL_ORIG(bc_command)(req);
+		return FOVEA_ORIG(bc_command)(req);
 	k = isw_burst_next(isw_sh.plan, isw_burst.done, ((const volatile uint8_t *)req)[8]);
 	if (k >= 0) {
 		int16_t v1, v2;
@@ -451,14 +451,14 @@ static unsigned isw_on_bc_command(void *req)
 			isw_hreq.n = 2;
 			isw_hreq.tags = isw_htags;
 			isw_hreq.vals = isw_hvals;
-			if (FENYKL_ORIG(bc_command)(&isw_hreq))
+			if (FOVEA_ORIG(bc_command)(&isw_hreq))
 				isw_burst.failed++;
 		}
 		isw_burst.done = (unsigned int)k + 1u;
 	}
-	return FENYKL_ORIG(bc_command)(req);
+	return FOVEA_ORIG(bc_command)(req);
 }
-FENYKL_HOOK(bc_command, isw_on_bc_command);
+FOVEA_HOOK(bc_command, isw_on_bc_command);
 
 /* One burst: half press, then the full press held while the camera takes frames and the hook sets
    a plan move before each of its re-centres; released once every move is set (the last puts the
@@ -466,24 +466,24 @@ FENYKL_HOOK(bc_command, isw_on_bc_command);
    drive), or when they stopped coming. */
 static int isw_do_burst(void)
 {
-	unsigned int t = fenykl_rd8(FW_TRG_SNAPSHOT), real = fenykl_rd8(FW_TRG_SHADOW), done = 0, last = 0;
+	unsigned int t = fovea_rd8(FW_TRG_SNAPSHOT), real = fovea_rd8(FW_TRG_SHADOW), done = 0, last = 0;
 	uint32_t t0, tl, now;
 	int r = -1;
 
 	if (t != ISW_TRG_RELEASED || real != ISW_TRG_RELEASED) {
-		fenykl_log_err(&isw_shlog, "shutter button in use (trigger %02x, real %02x): no burst", t, real);
+		fovea_log_err(&isw_shlog, "shutter button in use (trigger %02x, real %02x): no burst", t, real);
 		return -1;
 	}
 	isw_burst.done = 0;
 	isw_burst.failed = 0;
 	isw_burst.armed = true;
 	if (!isw_key(ISW_KEY_HALF, ISW_LVL_PRESS, ISW_TRG_HALF)) {
-		fenykl_task_sleep(ISW_HALF_MS);
+		fovea_task_sleep(ISW_HALF_MS);
 		if (!isw_key(ISW_KEY_FULL, ISW_LVL_PRESS, ISW_TRG_FULL)) {
-			t0 = tl = FENYKL_TIMER_NOW();
+			t0 = tl = FOVEA_TIMER_NOW();
 			for (;;) {
-				fenykl_task_sleep(10);
-				now = FENYKL_TIMER_NOW();
+				fovea_task_sleep(10);
+				now = FOVEA_TIMER_NOW();
 				done = isw_burst.done;
 				if (done != last) {
 					last = done;
@@ -493,13 +493,13 @@ static int isw_do_burst(void)
 					r = 0;
 					break;
 				}
-				if (!done && FENYKL_TIMER_ELAPSED(t0, now) >= ISW_BURST_FIRST_US) {
-					fenykl_log_err(&isw_shlog, "no re-centre %u s after the full press: IS must be on (I.S.1), the drive sequential",
+				if (!done && FOVEA_TIMER_ELAPSED(t0, now) >= ISW_BURST_FIRST_US) {
+					fovea_log_err(&isw_shlog, "no re-centre %u s after the full press: IS must be on (I.S.1), the drive sequential",
 						       ISW_BURST_FIRST_US / 1000000u);
 					break;
 				}
-				if (done && FENYKL_TIMER_ELAPSED(tl, now) >= ISW_BURST_STALL_US) {
-					fenykl_log_err(&isw_shlog, "burst stopped after %u of %u moves", done,
+				if (done && FOVEA_TIMER_ELAPSED(tl, now) >= ISW_BURST_STALL_US) {
+					fovea_log_err(&isw_shlog, "burst stopped after %u of %u moves", done,
 						       isw_sh.plan->moves);
 					break;
 				}
@@ -508,16 +508,16 @@ static int isw_do_burst(void)
 	}
 	isw_burst.armed = false;
 	if (isw_keys_up()) {
-		fenykl_log_err(&isw_shlog, "shutter keys not released (trigger %02x): press and release the shutter button",
-			       fenykl_rd8(FW_TRG_SNAPSHOT));
+		fovea_log_err(&isw_shlog, "shutter keys not released (trigger %02x): press and release the shutter button",
+			       fovea_rd8(FW_TRG_SNAPSHOT));
 		return -1;
 	}
-	fenykl_log_info(&isw_shlog, "burst released: %u of %u moves set, %u setprm failed, %u CPU1 calls",
-			isw_burst.done, isw_sh.plan->moves, isw_burst.failed, *FENYKL_SHARED_PTR(isw_bc_cpu1));
+	fovea_log_info(&isw_shlog, "burst released: %u of %u moves set, %u setprm failed, %u CPU1 calls",
+			isw_burst.done, isw_sh.plan->moves, isw_burst.failed, *FOVEA_SHARED_PTR(isw_bc_cpu1));
 	return r || isw_burst.failed ? -1 : 0;
 }
 
-FENYKL_TASK(isw_worker);
+FOVEA_TASK(isw_worker);
 void isw_worker(void)
 {
 	for (;;) {
@@ -525,7 +525,7 @@ void isw_worker(void)
 		int r;
 
 		if (req == ISW_REQ_NONE) {
-			fenykl_task_sleep(20);
+			fovea_task_sleep(20);
 			continue;
 		}
 		r = req == ISW_REQ_INIT	   ? isw_do_init()
@@ -550,30 +550,30 @@ static bool isw_card_file(const char *name)
 }
 
 /* Retail mode: a short Fn press in live view starts a capture; a long one keeps the stock Fn. */
-static bool isw_fn_claim(enum fenykl_key key, uint16_t gui, void *arg)
+static bool isw_fn_claim(enum fovea_key key, uint16_t gui, void *arg)
 {
 	(void)key;
 	(void)gui;
 	(void)arg;
-	return fenykl_gui_live_view();
+	return fovea_gui_live_view();
 }
 
-static void isw_fn_on(const struct fenykl_key_event *ev, void *arg)
+static void isw_fn_on(const struct fovea_key_event *ev, void *arg)
 {
 	(void)arg;
-	if (ev->kind == FENYKL_KEY_SHORT)
+	if (ev->kind == FOVEA_KEY_SHORT)
 		isw_retail.req++;
 }
 
-static struct fenykl_key_handler isw_fn_key = {
-	.name = "pxshift", .keys = FENYKL_KEY_BIT(FENYKL_KEY_FN), .claim = isw_fn_claim,
+static struct fovea_key_handler isw_fn_key = {
+	.name = "pxshift", .keys = FOVEA_KEY_BIT(FOVEA_KEY_FN), .claim = isw_fn_claim,
 	.on = isw_fn_on, .long_stock = true, .enabled = true,
 };
 
 void isw_shift_poll(void)
 {
 	if (isw_retail.on)
-		fenykl_key_tick();
+		fovea_key_tick();
 }
 
 bool isw_shift_quiet(void)
@@ -585,7 +585,7 @@ bool isw_shift_start(uint32_t now)
 {
 	int id;
 
-	if (!fenykl_card_io_allowed())
+	if (!fovea_card_io_allowed())
 		return false;
 	if (isw_card_file(ISW_RETAIL_FILE)) {
 		isw_sh.plan = &isw_plan_burst8;
@@ -601,46 +601,46 @@ bool isw_shift_start(uint32_t now)
 	else
 		return false;
 	if (isw_sh.plan->burst) {
-		int r = fenykl_hook_install(&fenykl_hook_bc_command);
+		int r = fovea_hook_install(&fovea_hook_bc_command);
 
 		if (r) {
-			fenykl_log_err(&isw_shlog, "bc_command hook not installed (%d): burst capture off", r);
+			fovea_log_err(&isw_shlog, "bc_command hook not installed (%d): burst capture off", r);
 			isw_retail.on = false;
 			return false;
 		}
 	}
 	if (isw_retail.on) {
-		int r = fenykl_key_add(&isw_fn_key);
+		int r = fovea_key_add(&isw_fn_key);
 
 		if (!r)
-			r = fenykl_key_install();
+			r = fovea_key_install();
 		if (r) {
-			fenykl_log_err(&isw_shlog, "Fn key not installed (%d): retail mode off", r);
+			fovea_log_err(&isw_shlog, "Fn key not installed (%d): retail mode off", r);
 			isw_retail.on = false;
 			return false;
 		}
 	}
-	id = fenykl_task_create("ISSHIFT", isw_worker_task, ISW_WORKER_PRIO, ISW_WORKER_STACK);
+	id = fovea_task_create("ISSHIFT", isw_worker_task, ISW_WORKER_PRIO, ISW_WORKER_STACK);
 	if (id < 0) {
-		fenykl_log_err(&isw_shlog, "worker task not created (%d): experiment off", id);
+		fovea_log_err(&isw_shlog, "worker task not created (%d): experiment off", id);
 		return false;
 	}
 	isw_sh.state = ISW_SH_INIT;
 	isw_sh.t0 = now;
 	if (isw_retail.on)
-		fenykl_log_info(&isw_shlog, "pixel-shift retail mode on (%s): IS on (I.S.1), sequential drive; a short Fn press in live view, %u s later a burst of %u frames",
+		fovea_log_info(&isw_shlog, "pixel-shift retail mode on (%s): IS on (I.S.1), sequential drive; a short Fn press in live view, %u s later a burst of %u frames",
 				ISW_RETAIL_FILE, ISW_RETAIL_DELAY_US / 1000000u, isw_plan_burst8.shots);
 	else if (isw_sh.plan == &isw_plan_burst16)
-		fenykl_log_info(&isw_shlog, "burst capture on (%s): IS must be on (I.S.1), sequential drive; %u frames, grid of %d/%d steps",
+		fovea_log_info(&isw_shlog, "burst capture on (%s): IS must be on (I.S.1), sequential drive; %u frames, grid of %d/%d steps",
 				ISW_BURST_FILE, isw_plan_burst16.shots, ISW_GRID1, ISW_GRID2);
 	else if (isw_sh.plan == &isw_plan_pixel16)
-		fenykl_log_info(&isw_shlog, "pixel-shift capture on (%s): IS must be off; %u shots fired by the plugin, grid of %d/%d steps",
+		fovea_log_info(&isw_shlog, "pixel-shift capture on (%s): IS must be off; %u shots fired by the plugin, grid of %d/%d steps",
 				ISW_PIX16_FILE, isw_plan_pixel16.shots, ISW_GRID1, ISW_GRID2);
 	else if (isw_sh.plan == &isw_plan_pixel)
-		fenykl_log_info(&isw_shlog, "pixel-shift capture on (%s): IS must be off; %u shots fired by the plugin, offsets +%d/+%d steps",
+		fovea_log_info(&isw_shlog, "pixel-shift capture on (%s): IS must be off; %u shots fired by the plugin, offsets +%d/+%d steps",
 				ISW_PIXEL_FILE, isw_plan_pixel.shots, ISW_PIXEL1, ISW_PIXEL2);
 	else
-		fenykl_log_info(&isw_shlog, "shift experiment on (%s): IS must be off; %u moves of %d steps",
+		fovea_log_info(&isw_shlog, "shift experiment on (%s): IS must be off; %u moves of %d steps",
 				ISW_SHIFT_FILE, isw_plan_shift.moves, ISW_SHIFT);
 	return true;
 }
@@ -655,7 +655,7 @@ void isw_shift_frame(const struct isw_frame *f)
 		isw_sh.shots++;
 		isw_sh.shot_end = true;
 		isw_sh.in_shot = false;
-		fenykl_log_info(&isw_shlog, "shot %u ended", isw_sh.shots);
+		fovea_log_info(&isw_shlog, "shot %u ended", isw_sh.shots);
 	}
 	if (isw_is_cmd(f, ISW_CMD_CORRECT)) {
 		if (!isw_sh.plan->burst)
@@ -668,7 +668,7 @@ void isw_shift_frame(const struct isw_frame *f)
 			isw_sh.seen_power++;
 		} else {
 			isw_sh.camera_is = true;
-			fenykl_log_info(&isw_shlog, "camera sent 1C %02x (IS turned on or off, or sleep)", f->b[2]);
+			fovea_log_info(&isw_shlog, "camera sent 1C %02x (IS turned on or off, or sleep)", f->b[2]);
 		}
 	}
 }
@@ -687,9 +687,9 @@ static void isw_finished(uint32_t now)
 	isw_sh.pending = ISW_REQ_NONE;
 	if (done == ISW_REQ_RESTORE) {
 		if (isw_sh.result)
-			fenykl_log_err(&isw_shlog, "restore failed: power the camera off and on");
+			fovea_log_err(&isw_shlog, "restore failed: power the camera off and on");
 		else if (isw_sh.plan->burst)
-			fenykl_log_info(&isw_shlog, "burst capture %u done: %u frames exposed, %u moves set; merge the first %u",
+			fovea_log_info(&isw_shlog, "burst capture %u done: %u frames exposed, %u moves set; merge the first %u",
 					isw_retail.captures, isw_burst.exposures, isw_burst.done, isw_sh.plan->shots);
 		isw_sh.state = isw_retail.on && !isw_sh.result ? ISW_SH_READY : ISW_SH_DONE;
 		return;
@@ -702,12 +702,12 @@ static void isw_finished(uint32_t now)
 		/* every move set or not: once the camera is done, make sure the stock centres are back */
 		isw_sh.state = ISW_SH_RESTORE;
 		if (isw_sh.result)
-			fenykl_log_err(&isw_shlog, "burst stopped, restoring");
+			fovea_log_err(&isw_shlog, "burst stopped, restoring");
 		return;
 	}
 	if (isw_sh.result) {
 		isw_sh.state = isw_sh.dirty ? ISW_SH_RESTORE : ISW_SH_DONE;
-		fenykl_log_err(&isw_shlog, "stopped%s", isw_sh.dirty ? ", restoring" : "");
+		fovea_log_err(&isw_shlog, "stopped%s", isw_sh.dirty ? ", restoring" : "");
 		return;
 	}
 	if (done == ISW_REQ_FIRE)
@@ -715,7 +715,7 @@ static void isw_finished(uint32_t now)
 	isw_sh.t_ready = now;
 	if (done == ISW_REQ_INIT && isw_retail.on) {
 		isw_sh.state = ISW_SH_READY;
-		fenykl_log_info(&isw_shlog, "ready: short-press Fn in live view for a %u-frame pixel-shift burst",
+		fovea_log_info(&isw_shlog, "ready: short-press Fn in live view for a %u-frame pixel-shift burst",
 				isw_sh.plan->shots);
 		return;
 	}
@@ -723,27 +723,27 @@ static void isw_finished(uint32_t now)
 		isw_sh.shot_end = false;
 		isw_sh.state = ISW_SH_WAIT;
 		if (isw_sh.plan->burst)
-			fenykl_log_info(&isw_shlog, "ready: the plugin starts a burst of %u frames in %u s: keep clear of the camera",
+			fovea_log_info(&isw_shlog, "ready: the plugin starts a burst of %u frames in %u s: keep clear of the camera",
 					isw_sh.plan->shots, ISW_FIRE_FIRST_US / 1000000u);
 		else if (isw_sh.plan->fire)
-			fenykl_log_info(&isw_shlog, "ready: the plugin fires shot 1 of %u in %u s: keep clear of the camera",
+			fovea_log_info(&isw_shlog, "ready: the plugin fires shot 1 of %u in %u s: keep clear of the camera",
 					isw_sh.plan->shots, ISW_FIRE_FIRST_US / 1000000u);
 		else
-			fenykl_log_info(&isw_shlog, "ready: take shot 1 of %u", isw_sh.plan->shots);
+			fovea_log_info(&isw_shlog, "ready: take shot 1 of %u", isw_sh.plan->shots);
 		return;
 	}
 	isw_sh.move++;
 	if (isw_sh.move >= isw_sh.plan->moves) {
 		isw_sh.state = ISW_SH_DONE;
 		if (isw_sh.plan->shots > isw_sh.plan->moves)
-			fenykl_log_info(&isw_shlog, "plan done (stock centres back): take the last shot, %u (optional)",
+			fovea_log_info(&isw_shlog, "plan done (stock centres back): take the last shot, %u (optional)",
 					isw_sh.plan->shots);
 		else
-			fenykl_log_info(&isw_shlog, "capture done: %u shots, stock centres back", isw_sh.plan->shots);
+			fovea_log_info(&isw_shlog, "capture done: %u shots, stock centres back", isw_sh.plan->shots);
 		return;
 	}
 	if (!isw_sh.plan->fire)
-		fenykl_log_info(&isw_shlog, "take shot %u of %u", isw_sh.move + 1u, isw_sh.plan->shots);
+		fovea_log_info(&isw_shlog, "take shot %u of %u", isw_sh.move + 1u, isw_sh.plan->shots);
 }
 
 /* A plan with fire in WAIT: the next shot once the stage is ready and the link quiet; a stop if a
@@ -753,15 +753,15 @@ static void isw_fire_tick(uint32_t now, bool quiet)
 	if (isw_sh.fired < isw_sh.shots)
 		isw_sh.fired = isw_sh.shots;	/* the user took one too: do not repeat it */
 	if (isw_sh.fired > isw_sh.shots) {
-		if (FENYKL_TIMER_ELAPSED(isw_sh.t_fired, now) >= ISW_SHOT_WAIT_US) {
+		if (FOVEA_TIMER_ELAPSED(isw_sh.t_fired, now) >= ISW_SHOT_WAIT_US) {
 			isw_sh.state = isw_sh.dirty ? ISW_SH_RESTORE : ISW_SH_DONE;
-			fenykl_log_err(&isw_shlog, "shot %u fired but not taken within %u s: stopped%s", isw_sh.fired,
+			fovea_log_err(&isw_shlog, "shot %u fired but not taken within %u s: stopped%s", isw_sh.fired,
 				       ISW_SHOT_WAIT_US / 1000000u, isw_sh.dirty ? ", restoring" : "");
 		}
 		return;
 	}
 	if (isw_sh.fired >= isw_sh.plan->shots || isw_sh.shot_end || !quiet ||
-	    FENYKL_TIMER_ELAPSED(isw_sh.t_ready, now) < (isw_sh.fired ? ISW_FIRE_GAP_US : ISW_FIRE_FIRST_US))
+	    FOVEA_TIMER_ELAPSED(isw_sh.t_ready, now) < (isw_sh.fired ? ISW_FIRE_GAP_US : ISW_FIRE_FIRST_US))
 		return;
 	isw_sh.fired++;
 	isw_sh.t_fired = now;
@@ -782,22 +782,22 @@ void isw_shift_tick(uint32_t now, uint32_t quiet_us, uint32_t trg)
 		isw_sh.camera_is = false;	/* sleep and wake, IS on and off: the retail mode carries on */
 		if (isw_retail.req != isw_retail.seen && isw_sh.state != ISW_SH_READY) {
 			isw_retail.seen = isw_retail.req;
-			fenykl_log_info(&isw_shlog, "Fn ignored: a capture is running");
+			fovea_log_info(&isw_shlog, "Fn ignored: a capture is running");
 		}
 	}
 	if (isw_sh.camera_is && (isw_sh.state == ISW_SH_INIT || isw_sh.state == ISW_SH_WAIT)) {
 		isw_sh.state = isw_sh.dirty ? ISW_SH_RESTORE : ISW_SH_DONE;
-		fenykl_log_err(&isw_shlog, "camera's IS active (correction or 1C seen): experiment stopped%s",
+		fovea_log_err(&isw_shlog, "camera's IS active (correction or 1C seen): experiment stopped%s",
 			       isw_sh.dirty ? ", restoring" : "");
 	}
 	switch (isw_sh.state) {
 	case ISW_SH_INIT:
-		if (quiet && FENYKL_TIMER_ELAPSED(isw_sh.t0, now) >= ISW_START_US)
+		if (quiet && FOVEA_TIMER_ELAPSED(isw_sh.t0, now) >= ISW_START_US)
 			isw_issue(ISW_REQ_INIT);
 		break;
 	case ISW_SH_WAIT:
 		if (isw_sh.plan->burst) {
-			if (!isw_sh.fired && quiet_fast && FENYKL_TIMER_ELAPSED(isw_sh.t_ready, now) >= ISW_FIRE_FIRST_US) {
+			if (!isw_sh.fired && quiet_fast && FOVEA_TIMER_ELAPSED(isw_sh.t_ready, now) >= ISW_FIRE_FIRST_US) {
 				isw_sh.fired = 1;
 				isw_burst.exposures = 0;
 				isw_burst.counting = true;
@@ -819,13 +819,13 @@ void isw_shift_tick(uint32_t now, uint32_t quiet_us, uint32_t trg)
 			isw_retail.seen = isw_retail.req;
 			isw_retail.t_press = now;
 			isw_retail.captures++;
-			fenykl_log_info(&isw_shlog, "Fn: capture %u starts in %u s", isw_retail.captures,
+			fovea_log_info(&isw_shlog, "Fn: capture %u starts in %u s", isw_retail.captures,
 					ISW_RETAIL_DELAY_US / 1000000u);
 			isw_issue(ISW_REQ_SETTLE);
 		}
 		break;
 	case ISW_SH_ARMED:
-		if (quiet_fast && FENYKL_TIMER_ELAPSED(isw_retail.t_press, now) >= ISW_RETAIL_DELAY_US) {
+		if (quiet_fast && FOVEA_TIMER_ELAPSED(isw_retail.t_press, now) >= ISW_RETAIL_DELAY_US) {
 			isw_burst.exposures = 0;
 			isw_burst.counting = true;
 			isw_issue(ISW_REQ_BURST);

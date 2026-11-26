@@ -1,4 +1,4 @@
-"""FENYKL.BIN payload images.
+"""FOVEA.BIN payload images.
 
 ```
 0x00 u32     magic  0x324C4E46 ("FNL2")
@@ -175,7 +175,7 @@ def elf_section(elf: bytes, name: str) -> tuple[int, int] | None:
 
 
 def describe_shared(elf: bytes) -> str | None:
-    """The placement of .shared (FENYKL_SHARED data), None if the payload has none."""
+    """The placement of .shared (FOVEA_SHARED data), None if the payload has none."""
     section = elf_section(elf, ".shared")
     if section is None or section[1] == 0:
         return None
@@ -188,7 +188,7 @@ def describe_shared(elf: bytes) -> str | None:
 
 
 def pack_elf(elf: bytes) -> bytes:
-    """Build a FENYKL.BIN image from a payload ELF linked with a target's link.ld.
+    """Build a FOVEA.BIN image from a payload ELF linked with a target's link.ld.
 
     The target is the one whose load address + HEADER_SIZE is the first segment's address.
     """
@@ -221,7 +221,7 @@ def pack_elf(elf: bytes) -> bytes:
 
 
 def describe(data: bytes, elf: bytes | None = None) -> str:
-    """Header and loader verdict of a FENYKL.BIN; with its ELF also the .shared placement."""
+    """Header and loader verdict of a FOVEA.BIN; with its ELF also the .shared placement."""
     h = parse_header(data)
     problem = check_image(data)
     if h.magic == OLD_MAGIC:

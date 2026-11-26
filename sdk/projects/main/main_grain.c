@@ -18,7 +18,7 @@
  *
  * Two cores (camera 2026-11-10: 8.5 to 9.2 s a still on CPU0 alone): while the option is on, a
  * CPU1 worker (main_grain_cpu1.c) runs, started and stopped by the task main_grain_ctl (priority
- * 12, as fenykl_cpu1_start asks). The hook hands it the lower rows and grains the upper ones
+ * 12, as fovea_cpu1_start asks). The hook hands it the lower rows and grains the upper ones
  * itself; the protocol and the cache rules are in main_grain_cpu1.h. Without the worker, or when
  * it does not take the request by the time CPU0 is through its own rows, CPU0 grains everything.
  * CPU1's share of the rows follows the two cores' measured speeds from still to still.
@@ -30,8 +30,8 @@
 #include "main_grain_tex.h"
 #include "main_film.h"
 
-#if !FENYKL_HAS_SHOT
-#error "main_grain needs the shot group (fenykl_dram, fenykl_cached)"
+#if !FOVEA_HAS_SHOT
+#error "main_grain needs the shot group (fovea_dram, fovea_cached)"
 #endif
 
 #define MAIN_GRAIN_DIAG_N 8u
@@ -47,7 +47,7 @@
 #define MAIN_GRAIN_CTL_STACK 0x1000u
 /*
  * Raw dump (diagnostic): after the first still of a boot the plugin task writes MAIN_GRAIN_DUMP_HEAD
- * bytes from the raw image's start and MAIN_GRAIN_DUMP_MID from its middle row to C:\FENYKL.RAW,
+ * bytes from the raw image's start and MAIN_GRAIN_DUMP_MID from its middle row to C:\FOVEA.RAW,
  * after a 64-byte text header, so the layout can be read off the camera. Same size every time:
  * "w" does not truncate, but overwrites the old dump exactly.
  */
@@ -124,7 +124,7 @@ struct main_grain_state {
 	volatile bool cpu1_on;		/* the worker was started: the hook may post (main_grain_ctl) */
 	volatile bool cpu1_fail;	/* a start failed or a request timed out: CPU0 alone from now */
 	volatile bool busy;		/* the hook is in a still: no worker stop */
-	volatile int32_t ctl_r;		/* the last fenykl_cpu1_start/stop result */
+	volatile int32_t ctl_r;		/* the last fovea_cpu1_start/stop result */
 	volatile uint32_t ctl_starts, ctl_stops;
 	uint32_t ctl_logged;
 	uint32_t seq;			/* the last request */
@@ -136,19 +136,19 @@ static struct main_grain_state main_grain_st = {
 	.seed = 0x2545F491u, .share = MAIN_GRAIN_CPU1_SHARE,
 };
 static int16_t main_grain_nk[MAIN_GRAIN_RAW_LINE];	/* CPU0's line buffer */
-FENYKL_SHARED struct main_grain_job main_grain_job;
+FOVEA_SHARED struct main_grain_job main_grain_job;
 static struct main_grain_diag main_grain_cur;	/* REC_IMAGE only: one still at a time */
 
-static FENYKL_LOG_MODULE(main_grain_log, "grain", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_grain_log, "grain", FOVEA_LOG_INFO);
 
-static void main_grain_apply_opt(const struct fenykl_cfg_opt *o, int32_t old);
+static void main_grain_apply_opt(const struct fovea_cfg_opt *o, int32_t old);
 
-FENYKL_CFG_ENUM(main_grain_level, "main.grain.level", "Film grain", &main_grp_film,
+FOVEA_CFG_ENUM(main_grain_level, "main.grain.level", "Film grain", &main_grp_film,
 		MAIN_GRAIN_OFF, main_grain_names, .on_change = main_grain_apply_opt);
-FENYKL_CFG_ENUM(main_grain_size, "main.grain.size", "Grain size", &main_grp_film, 0,
+FOVEA_CFG_ENUM(main_grain_size, "main.grain.size", "Grain size", &main_grp_film, 0,
 		main_grain_size_names, .on_change = main_grain_apply_opt);
 
-static void main_grain_apply_opt(const struct fenykl_cfg_opt *o, int32_t old)
+static void main_grain_apply_opt(const struct fovea_cfg_opt *o, int32_t old)
 {
 	(void)o;
 	(void)old;
@@ -169,18 +169,18 @@ void main_grain_update(void)
 		lv = MAIN_GRAIN_OFF;
 	st->coarse = size >= 0 ? size == 1 : main_grain_size == 1;
 	st->level = lv;
-	fenykl_log_info(&main_grain_log, "film grain %s%s, %s", main_grain_names[lv],
+	fovea_log_info(&main_grain_log, "film grain %s%s, %s", main_grain_names[lv],
 			look ? " (look)" : "", main_grain_size_names[st->coarse]);
 }
 
 static void main_grain_push(const struct main_grain_diag *d)
 {
 	struct main_grain_state *st = &main_grain_st;
-	uint32_t psw = fenykl_irq_save();
+	uint32_t psw = fovea_irq_save();
 
 	st->diag[st->diag_w % MAIN_GRAIN_DIAG_N] = *d;
 	st->diag_w++;
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 }
 
 /*
@@ -190,7 +190,7 @@ static void main_grain_push(const struct main_grain_diag *d)
 static uint32_t main_grain_post(struct main_grain_state *st, struct main_grain_diag *d, uint8_t *buf,
 				uint32_t rows, uint32_t k, const int8_t *tex)
 {
-	volatile struct main_grain_job *j = FENYKL_SHARED_PTR(main_grain_job);
+	volatile struct main_grain_job *j = FOVEA_SHARED_PTR(main_grain_job);
 	uint32_t split = (rows * (1000u - st->share) / 1000u) & ~1u;
 
 	if (!st->cpu1_on || st->cpu1_fail || !j->ready || split < 2u || split + 2u > rows)
@@ -199,7 +199,7 @@ static uint32_t main_grain_post(struct main_grain_state *st, struct main_grain_d
 		d->cpu1 = MAIN_GRAIN_CPU1_ALIGN;
 		return rows;
 	}
-	fenykl_dcache_flush();	/* the table reaches DRAM; no line of CPU1's rows stays here */
+	fovea_dcache_flush();	/* the table reaches DRAM; no line of CPU1's rows stays here */
 	j->buf = (uint32_t)buf;
 	j->y0 = split;
 	j->y1 = rows;
@@ -221,8 +221,8 @@ static uint32_t main_grain_post(struct main_grain_state *st, struct main_grain_d
 /* After CPU0's rows: true when CPU1 did (or holds) its rows, false when CPU0 has to do them. */
 static bool main_grain_join(struct main_grain_state *st, struct main_grain_diag *d)
 {
-	volatile struct main_grain_job *j = FENYKL_SHARED_PTR(main_grain_job);
-	uint32_t seq = st->seq, t0 = FENYKL_TIMER_NOW();
+	volatile struct main_grain_job *j = FOVEA_SHARED_PTR(main_grain_job);
+	uint32_t seq = st->seq, t0 = FOVEA_TIMER_NOW();
 
 	if (j->taken != seq) {
 		j->cancel = seq;	/* written before taken is read again: main_grain_cpu1.h */
@@ -233,13 +233,13 @@ static bool main_grain_join(struct main_grain_state *st, struct main_grain_diag 
 		}
 	}
 	while (j->done != seq) {
-		if (FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW()) > MAIN_GRAIN_CPU1_WAIT_US) {
+		if (FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW()) > MAIN_GRAIN_CPU1_WAIT_US) {
 			d->cpu1 = MAIN_GRAIN_CPU1_TIMEOUT;
 			st->cpu1_fail = true;
 			return true;	/* CPU1 may still write there: CPU0 keeps out */
 		}
 	}
-	d->wait_us = FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW());
+	d->wait_us = FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW());
 	if (j->result != MAIN_GRAIN_JOB_DONE) {
 		d->cpu1 = MAIN_GRAIN_CPU1_LATE;
 		st->late++;
@@ -278,10 +278,10 @@ static void main_grain_run(struct main_grain_state *st, struct main_grain_diag *
 		return;
 	st->busy = true;	/* before cpu1_on is read: main_grain_ctl */
 	d->split = main_grain_post(st, d, buf, rows, k, tex);
-	t0 = FENYKL_TIMER_NOW();
+	t0 = FOVEA_TIMER_NOW();
 	main_grain_raw_rows(buf, &d->fmt, 0, d->split, MAIN_GRAIN_BLACK, k, tex, MAIN_GRAIN_TEX,
 			    st->seed, main_grain_nk);
-	d->us0 = FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW());
+	d->us0 = FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW());
 	if (d->split < rows) {
 		if (!main_grain_join(st, d))
 			main_grain_raw_rows(buf, &d->fmt, d->split, rows, MAIN_GRAIN_BLACK, k, tex,
@@ -299,18 +299,18 @@ void main_grain_before(void *ctrl)
 	uint32_t flag, mode, raw, rows, t0;
 	unsigned int level, coarse;
 
-	if (FENYKL_CORE_ID() != 0 || !ctrl)
+	if (FOVEA_CORE_ID() != 0 || !ctrl)
 		return;
-	flag = fenykl_rd32((uint32_t)ctrl + FENYKL_IMG_CTRL_FLAG);
-	mode = fenykl_rd8((uint32_t)ctrl + FENYKL_IMG_CTRL_MODE);
-	if ((flag & FENYKL_IMG_FLAG_ENGINE2) || !(flag & MAIN_GRAIN_STILL_FLAG) ||
+	flag = fovea_rd32((uint32_t)ctrl + FOVEA_IMG_CTRL_FLAG);
+	mode = fovea_rd8((uint32_t)ctrl + FOVEA_IMG_CTRL_MODE);
+	if ((flag & FOVEA_IMG_FLAG_ENGINE2) || !(flag & MAIN_GRAIN_STILL_FLAG) ||
 	    (mode != 0x01 && mode != 0x00))
 		return;
-	raw = fenykl_rd32((uint32_t)ctrl);
-	rows = fenykl_rd16((uint32_t)ctrl + MAIN_GRAIN_ROWS_AT) & ~1u;
+	raw = fovea_rd32((uint32_t)ctrl);
+	rows = fovea_rd16((uint32_t)ctrl + MAIN_GRAIN_ROWS_AT) & ~1u;
 	level = st->level;
 	coarse = st->coarse;
-	t0 = FENYKL_TIMER_NOW();
+	t0 = FOVEA_TIMER_NOW();
 	*d = (struct main_grain_diag){ .mode = mode, .raw = raw, .rows = rows, .t_ms = t0 / 1000u,
 				       .level = (uint8_t)level, .coarse = (uint8_t)coarse };
 
@@ -320,28 +320,28 @@ void main_grain_before(void *ctrl)
 		d->what = MAIN_GRAIN_SKIP_OFF;
 	} else if (rows < 1000u || rows > 4096u) {
 		d->what = MAIN_GRAIN_SKIP_ROWS;
-	} else if (!raw || !fenykl_dram(raw, rows * 6144u)) {
+	} else if (!raw || !fovea_dram(raw, rows * 6144u)) {
 		d->what = MAIN_GRAIN_SKIP_ADDR;
 	} else {
-		uint8_t *buf = (uint8_t *)fenykl_cached(raw);
+		uint8_t *buf = (uint8_t *)fovea_cached(raw);
 
-		fenykl_dcache_flush();		/* no stale lines over what the sensor wrote */
+		fovea_dcache_flush();		/* no stale lines over what the sensor wrote */
 		if (main_grain_raw_probe(buf, rows, main_grain_widths,
 					 sizeof(main_grain_widths) / sizeof(main_grain_widths[0]),
 					 &d->fmt) == MAIN_GRAIN_PACK_NONE ||
-		    !fenykl_dram(raw, rows * d->fmt.pitch)) {
+		    !fovea_dram(raw, rows * d->fmt.pitch)) {
 			d->what = MAIN_GRAIN_SKIP_FMT;
 		} else {
 			/* a new texture placement each still */
 			st->seed = st->seed * 1664525u + 1013904223u + t0;
 			main_grain_run(st, d, buf, rows, level, coarse);
-			fenykl_dcache_flush();	/* the grain reaches DRAM before the IPU reads */
+			fovea_dcache_flush();	/* the grain reaches DRAM before the IPU reads */
 			d->what = MAIN_GRAIN_DONE;
 		}
 	}
 	/* the retry skip holds for the pass right after 01 only */
 	st->grained_raw = mode == 0x01 && d->what == MAIN_GRAIN_DONE ? raw : 0;
-	d->us = FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW());
+	d->us = FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW());
 	if (d->what == MAIN_GRAIN_DONE) {
 		st->done++;
 		st->us_total += d->us;
@@ -349,7 +349,7 @@ void main_grain_before(void *ctrl)
 		st->skipped++;
 	}
 	if (MAIN_GRAIN_DUMP && !st->dumped && !st->dump_raw && raw && d->what != MAIN_GRAIN_SKIP_RETRY &&
-	    rows >= 1000u && rows <= 4096u && fenykl_dram(raw, rows * 6144u)) {
+	    rows >= 1000u && rows <= 4096u && fovea_dram(raw, rows * 6144u)) {
 		st->dump_rows = rows;
 		st->dump_raw = raw;
 	}
@@ -359,8 +359,8 @@ void main_grain_before(void *ctrl)
 /* Plugin task: the raw dump of the first still (MAIN_GRAIN_DUMP). */
 static void main_grain_dump(struct main_grain_state *st)
 {
-	uint32_t raw = st->dump_raw, rows = st->dump_rows, mid, t0 = FENYKL_TIMER_NOW();
-	const uint8_t *buf = (const uint8_t *)fenykl_cached(raw);
+	uint32_t raw = st->dump_raw, rows = st->dump_rows, mid, t0 = FOVEA_TIMER_NOW();
+	const uint8_t *buf = (const uint8_t *)fovea_cached(raw);
 	char head[64];
 	void *fp;
 	int ok = 1;
@@ -369,44 +369,44 @@ static void main_grain_dump(struct main_grain_state *st)
 	mid = (rows / 2u * 6144u) & ~0xFFFu;
 	for (unsigned int i = 0; i < sizeof(head); i++)
 		head[i] = ' ';
-	fenykl_sprintf(head, "FENYKL RAW %08x rows %u head %x mid %x len %x", raw, rows,
+	fovea_sprintf(head, "FOVEA RAW %08x rows %u head %x mid %x len %x", raw, rows,
 		       MAIN_GRAIN_DUMP_HEAD, mid, MAIN_GRAIN_DUMP_MID);
 	head[63] = '\n';
-	fenykl_dcache_flush();
-	fp = fenykl_fopen("C:\\FENYKL.RAW", "w");
+	fovea_dcache_flush();
+	fp = fovea_fopen("C:\\FOVEA.RAW", "w");
 	if (!fp) {
-		fenykl_log_info(&main_grain_log, "raw dump: open failed");
+		fovea_log_info(&main_grain_log, "raw dump: open failed");
 		return;
 	}
-	ok &= fenykl_fwrite(head, 1, sizeof(head), fp) == (int)sizeof(head);
+	ok &= fovea_fwrite(head, 1, sizeof(head), fp) == (int)sizeof(head);
 	for (uint32_t o = 0; o < MAIN_GRAIN_DUMP_HEAD && ok; o += MAIN_GRAIN_DUMP_CHUNK)
-		ok &= fenykl_fwrite(buf + o, 1, MAIN_GRAIN_DUMP_CHUNK, fp) ==
+		ok &= fovea_fwrite(buf + o, 1, MAIN_GRAIN_DUMP_CHUNK, fp) ==
 		      (int)MAIN_GRAIN_DUMP_CHUNK;
 	for (uint32_t o = 0; o < MAIN_GRAIN_DUMP_MID && ok; o += MAIN_GRAIN_DUMP_CHUNK)
-		ok &= fenykl_fwrite(buf + mid + o, 1, MAIN_GRAIN_DUMP_CHUNK, fp) ==
+		ok &= fovea_fwrite(buf + mid + o, 1, MAIN_GRAIN_DUMP_CHUNK, fp) ==
 		      (int)MAIN_GRAIN_DUMP_CHUNK;
-	fenykl_fclose(fp);
-	fenykl_log_info(&main_grain_log, "raw dump of %08x (mid %x): %s, %u ms", raw, mid,
+	fovea_fclose(fp);
+	fovea_log_info(&main_grain_log, "raw dump of %08x (mid %x): %s, %u ms", raw, mid,
 			ok ? "written" : "short write",
-			FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW()) / 1000u);
+			FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW()) / 1000u);
 }
 
 /*
- * The worker's keeper, priority 12 (fenykl_cpu1_start and _stop spin on CPU0, never above the
+ * The worker's keeper, priority 12 (fovea_cpu1_start and _stop spin on CPU0, never above the
  * watchdog task's 11): the worker runs while the option is on. It is not stopped under a still:
  * cpu1_on goes first, then the hook's busy is waited out.
  */
-FENYKL_TASK(main_grain_ctl);
+FOVEA_TASK(main_grain_ctl);
 void main_grain_ctl(void)
 {
 	struct main_grain_state *st = &main_grain_st;
 
-	fenykl_task_sleep(MAIN_GRAIN_CTL_BOOT_MS);
-	for (;; fenykl_task_sleep(MAIN_GRAIN_CTL_MS)) {
+	fovea_task_sleep(MAIN_GRAIN_CTL_BOOT_MS);
+	for (;; fovea_task_sleep(MAIN_GRAIN_CTL_MS)) {
 		bool want = st->level != MAIN_GRAIN_OFF && !st->cpu1_fail;
 
 		if (want && !st->cpu1_on) {
-			st->ctl_r = fenykl_cpu1_start(main_grain_worker_cpu1, 0);
+			st->ctl_r = fovea_cpu1_start(main_grain_worker_cpu1, 0);
 			st->ctl_starts++;
 			if (st->ctl_r)
 				st->cpu1_fail = true;	/* the TCB is not ours to take: CPU0 alone */
@@ -415,8 +415,8 @@ void main_grain_ctl(void)
 		} else if (!want && st->cpu1_on) {
 			st->cpu1_on = false;
 			while (st->busy)
-				fenykl_task_sleep(MAIN_GRAIN_CTL_MS);
-			st->ctl_r = fenykl_cpu1_stop(1000);
+				fovea_task_sleep(MAIN_GRAIN_CTL_MS);
+			st->ctl_r = fovea_cpu1_stop(1000);
 			st->ctl_stops++;
 		}
 	}
@@ -428,8 +428,8 @@ void main_grain_start(void)
 
 	main_grain_update();
 	main_grain_st.installed = true;
-	r = fenykl_task_create("FGRAIN", main_grain_ctl_task, 12, MAIN_GRAIN_CTL_STACK);
-	fenykl_log_info(&main_grain_log, "task FGRAIN pri 12: %d", r);
+	r = fovea_task_create("FGRAIN", main_grain_ctl_task, 12, MAIN_GRAIN_CTL_STACK);
+	fovea_log_info(&main_grain_log, "task FGRAIN pri 12: %d", r);
 	if (r < 0)
 		main_grain_st.cpu1_fail = true;
 }
@@ -446,13 +446,13 @@ void main_grain_tick(void)
 		main_grain_dump(st);
 	if (st->ctl_logged != st->ctl_starts + st->ctl_stops) {
 		st->ctl_logged = st->ctl_starts + st->ctl_stops;
-		fenykl_log_info(&main_grain_log, "cpu1 worker %s: %d (starts %u stops %u)",
+		fovea_log_info(&main_grain_log, "cpu1 worker %s: %d (starts %u stops %u)",
 				st->cpu1_on ? "on" : "off", st->ctl_r, st->ctl_starts, st->ctl_stops);
 	}
 	if (w == st->diag_r)
 		return;
 	if (w - st->diag_r > MAIN_GRAIN_DIAG_N) {
-		fenykl_log_info(&main_grain_log, "%u stills not logged",
+		fovea_log_info(&main_grain_log, "%u stills not logged",
 				w - st->diag_r - MAIN_GRAIN_DIAG_N);
 		st->diag_r = w - MAIN_GRAIN_DIAG_N;
 	}
@@ -460,32 +460,32 @@ void main_grain_tick(void)
 		const struct main_grain_diag *d = &st->diag[st->diag_r % MAIN_GRAIN_DIAG_N];
 		const struct main_grain_raw_fmt *f = &d->fmt;
 
-		fenykl_log_info(&main_grain_log, "still ucMode %02x raw %08x rows %u: %s",
+		fovea_log_info(&main_grain_log, "still ucMode %02x raw %08x rows %u: %s",
 				d->mode, d->raw, d->rows, main_grain_what_names[d->what]);
-		fenykl_log_info(&main_grain_log, "  %s %s, %u us", main_grain_names[d->level],
+		fovea_log_info(&main_grain_log, "  %s %s, %u us", main_grain_names[d->level],
 				main_grain_size_names[d->coarse], d->us);
 		if (d->what == MAIN_GRAIN_DONE) {
-			fenykl_log_info(&main_grain_log, "  cpu0 rows %u in %u us, cpu1 %s",
+			fovea_log_info(&main_grain_log, "  cpu0 rows %u in %u us, cpu1 %s",
 					d->split, d->us0, main_grain_cpu1_names[d->cpu1]);
 			if (d->cpu1 == MAIN_GRAIN_CPU1_DONE)
-				fenykl_log_info(&main_grain_log,
+				fovea_log_info(&main_grain_log,
 						"  cpu1 rows %u in %u us, %u sleeps, cpu0 waited %u us",
 						d->rows - d->split, d->us1, d->sleeps, d->wait_us);
 		}
 		if (d->what != MAIN_GRAIN_DONE && d->what != MAIN_GRAIN_SKIP_FMT)
 			continue;
-		fenykl_log_info(&main_grain_log, "  layout %s w %u pitch %u mean %u",
+		fovea_log_info(&main_grain_log, "  layout %s w %u pitch %u mean %u",
 				main_grain_pack_names[f->pack < MAIN_GRAIN_PACK_N ? f->pack : 0],
 				f->w, f->pitch, f->mean);
-		fenykl_log_info(&main_grain_log, "  s2 L12 %u B12 %u L16 %u", f->s2[1], f->s2[2],
+		fovea_log_info(&main_grain_log, "  s2 L12 %u B12 %u L16 %u", f->s2[1], f->s2[2],
 				f->s2[3]);
-		fenykl_log_info(&main_grain_log, "  v2 best %u next %u", f->v2_best, f->v2_next);
+		fovea_log_info(&main_grain_log, "  v2 best %u next %u", f->v2_best, f->v2_next);
 	}
 }
 
 void main_grain_set_level(unsigned int level)
 {
-	fenykl_log_set_level(&main_grain_log, level);
+	fovea_log_set_level(&main_grain_log, level);
 }
 
 void main_grain_status(void)
@@ -494,11 +494,11 @@ void main_grain_status(void)
 
 	if (!st->installed)
 		return;
-	fenykl_log_info(&main_grain_log, "grain %s: %u stills, %u skipped, %u us total",
+	fovea_log_info(&main_grain_log, "grain %s: %u stills, %u skipped, %u us total",
 			main_grain_names[st->level], st->done, st->skipped, st->us_total);
-	fenykl_log_info(&main_grain_log, "  cpu1 %s%s: %u stills on both, %u late",
+	fovea_log_info(&main_grain_log, "  cpu1 %s%s: %u stills on both, %u late",
 			st->cpu1_on ? "on" : "off", st->cpu1_fail ? " (failed)" : "", st->two,
 			st->late);
-	fenykl_log_info(&main_grain_log, "  cpu1 share %u, beats %u", st->share,
-			FENYKL_SHARED_PTR(main_grain_job)->beats);
+	fovea_log_info(&main_grain_log, "  cpu1 share %u, beats %u", st->share,
+			FOVEA_SHARED_PTR(main_grain_job)->beats);
 }

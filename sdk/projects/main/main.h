@@ -13,7 +13,7 @@
 /* A feature: one module with its own state struct, options and log module. */
 struct main_feat {
 	const char *name;
-	struct fenykl_log_module *log;	/* level follows main.log.level */
+	struct fovea_log_module *log;	/* level follows main.log.level */
 	unsigned int period;		/* ticks between tick calls */
 	int (*start)(void);		/* after the HUD is up: adds its elements; 0 ok */
 	void (*tick)(void);		/* plugin task, every period * MAIN_TICK_MS */
@@ -24,7 +24,7 @@ struct main_feat {
 #define MAIN_TICK_MS 50
 #define MAIN_SLOW 2u			/* ticks: the 100 ms period of the libraries and text blocks */
 
-extern const struct fenykl_cfg_group main_grp_hud, main_grp_film, main_grp_sys;
+extern const struct fovea_cfg_group main_grp_hud, main_grp_film, main_grp_sys;
 extern const struct main_feat feat_focus;
 extern const struct main_feat feat_dof;
 extern const struct main_feat feat_fmeter;
@@ -35,8 +35,8 @@ extern const struct main_feat feat_panel;
 
 /* feat_focus.c, for feat_dof.c */
 uint32_t feat_focus_read(void);
-int feat_focus_add(struct fenykl_hud_elem *e, const char *label,
-		   const struct fenykl_log_module *log);
+int feat_focus_add(struct fovea_hud_elem *e, const char *label,
+		   const struct fovea_log_module *log);
 
 /*
  * An Fn override action (main_fn.c): claim() in the key task decides per GUI
@@ -45,7 +45,7 @@ int feat_focus_add(struct fenykl_hud_elem *e, const char *label,
  */
 struct main_fn_act {
 	const char *name;
-	struct fenykl_log_module *log;	/* level follows main.log.level */
+	struct fovea_log_module *log;	/* level follows main.log.level */
 	bool (*claim)(void);
 	int (*start)(uint32_t press_us);
 	bool (*step)(void);
@@ -56,7 +56,7 @@ extern const struct main_fn_act act_shot;
 extern const struct main_fn_act act_film;
 
 /* main_fn.c, plugin task; no Fn override without the key capability */
-#if FENYKL_HAS_KEY
+#if FOVEA_HAS_KEY
 void main_fn_tick(void);
 void main_fn_set_level(unsigned int level);
 void main_fn_status(void);
@@ -77,15 +77,15 @@ static inline void main_fn_status(void)
 
 /* main_img_hook.c: the img_exec hook of the R/B swap and peaking; 0 = installed. Their options
    are on the "Image" page (main_rbswap.c). */
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 int main_img_hook_install(void);
-extern const struct fenykl_cfg_group main_grp_image;
+extern const struct fovea_cfg_group main_grp_image;
 #endif
 
 /* main_hooks.c */
 int main_hooks_install(void);
 void main_hooks_draw_off(void);
-#if FENYKL_HAS_PRECAP
+#if FOVEA_HAS_PRECAP
 /* cw_updateDisplay calls while a pre-capture burst runs */
 uint32_t main_hooks_precap_calls(void);
 #endif

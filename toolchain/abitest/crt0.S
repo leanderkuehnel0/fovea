@@ -1,4 +1,4 @@
-/* Simulator start-up: stack at the top of the fenykl loader stack, run main, exit(main()). */
+/* Simulator start-up: stack at the top of the fovea loader stack, run main, exit(main()). */
 	.section .text.start,"ax"
 	.global _start
 _start:

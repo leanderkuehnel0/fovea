@@ -1,5 +1,5 @@
 /* Simulator harness for test_usb.c: stores the power-on factor _sim_poweron_factor (--defsym) where
-   the firmware keeps it, runs the payload entry _start (crt0 -> fenykl_start), then exits with
+   the firmware keeps it, runs the payload entry _start (crt0 -> fovea_start), then exits with
    sim_exit_code: 0 = plugin_main ran, 7 = it was skipped with the breadcrumb, 9 = skipped silently. */
 	.section .mock,"ax"
 	.global	_sim_start

@@ -1,5 +1,5 @@
 /*
- * birddetect6: the fenykl-nn bird detector wide-k326-pot (power-of-two weights) on CPU1, on
+ * birddetect6: the fovea-nn bird detector wide-k326-pot (power-of-two weights) on CPU1, on
  * IPU-resized colour live-view frames, steering the camera's face frame and face-priority AF to the
  * bird.
  *
@@ -18,18 +18,18 @@
  * makes it the only face candidate, as is. It logs the self-test, one summary per second (with the
  * fires) and the point and score on change of the target. A short Fn press in live view or the
  * menu saves a screenshot of the panel (bd6_shot.c).
- * Runs until power-off. Log: C:\FENYKL.LOG.
+ * Runs until power-off. Log: C:\FOVEA.LOG.
  *
  * On the camera:
- * - Install: `uv run fenykl plugin build sdk/projects/birddetect6`, then copy build/epl3/FENYKL.BIN
- *   to the card root (the fenykl loader firmware flashed, no DCOLYMP/E0869999.BIN on the card).
+ * - Install: `uv run fovea plugin build sdk/projects/birddetect6`, then copy build/epl3/FOVEA.BIN
+ *   to the card root (the fovea loader firmware flashed, no DCOLYMP/E0869999.BIN on the card).
  * - Use: switch on, live view with Face Priority on, point at birds, half press: AF goes to the face
  *   frame on the bird. Stills take as usual (no resize while one is in progress). A short Fn press
  *   in live view or the menu writes C:\SHOTnnnn.PPM (853x480, the panel with the face frame) in
  *   about 9 s while detection goes on; a long press is the stock Fn.
- * - FENYKL.LOG, module birddet6: "model wide-k326-pot-r7 ... threshold -157585"; per self-test
+ * - FOVEA.LOG, module birddet6: "model wide-k326-pot-r7 ... threshold -157585"; per self-test
  *   pattern N = 0..4 "self-test N: sum ... ok" (the network on CPU1) and "self-test N: post ok, score S
- *   want S" (its post-processing on CPU1), then "self-test PASS": the port matches the fenykl-nn
+ *   want S" (its post-processing on CPU1), then "self-test PASS": the port matches the fovea-nn
  *   test vectors bit-exactly (FAIL leaves the FD alone); "hook fd_hw_shutdown install 0"; then
  *   once per second "t=Ns inf N fire N best S": inf is inferences per second (about 6 expected),
  *   fire the frames over the threshold, best the highest presence sum; every 5 s the stage times
@@ -127,7 +127,7 @@ struct bd6_state {
 	struct bd6_win win;
 };
 
-FENYKL_SHARED struct bd6_shared bd6_shared;
+FOVEA_SHARED struct bd6_shared bd6_shared;
 
 static struct bd6_state bd6 = { .prop = -2 };
 
@@ -135,9 +135,9 @@ static struct bd6_state bd6 = { .prop = -2 };
    checks through the uncached alias; whole 64-byte lines, so no line is shared. */
 static uint8_t bd6_frame[BD6_FRAME_BYTES + BD6_GUARD] __attribute__((aligned(64)));
 
-static FENYKL_LOG_MODULE(bd6_mod, "birddet6", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(bd6_mod, "birddet6", FOVEA_LOG_INFO);
 
-void bd6_worker_cpu1(void);	/* FENYKL_CPU1_WORKER(bd6_worker) in worker.c */
+void bd6_worker_cpu1(void);	/* FOVEA_CPU1_WORKER(bd6_worker) in worker.c */
 
 static uint32_t bd6_rd32(uint32_t a)
 {
@@ -179,8 +179,8 @@ static void bd6_build(uint32_t disp)
 	uint8_t *c = bd6.ctrl;
 
 	memset(c, 0, sizeof(bd6.ctrl));
-	*(uint32_t *)(c + IC_R1ADDR) = (uint32_t)FENYKL_UNCACHED(disp);
-	*(uint32_t *)(c + IC_W1ADDR) = (uint32_t)FENYKL_UNCACHED(bd6_frame);
+	*(uint32_t *)(c + IC_R1ADDR) = (uint32_t)FOVEA_UNCACHED(disp);
+	*(uint32_t *)(c + IC_W1ADDR) = (uint32_t)FOVEA_UNCACHED(bd6_frame);
 	*(uint32_t *)(c + IC_PARAM) = (uint32_t)bd6.param;
 	*(uint16_t *)(c + IC_IN_MEM_HW) = BD6_DISP_STRIDE;
 	*(uint16_t *)(c + IC_IN_USE_HW) = BD6_DISP_W;
@@ -199,7 +199,7 @@ static void bd6_build(uint32_t disp)
 
 static void bd6_fill(void)
 {
-	volatile uint8_t *p = FENYKL_UNCACHED(bd6_frame);
+	volatile uint8_t *p = FOVEA_UNCACHED(bd6_frame);
 
 	for (uint32_t i = 0; i < BD6_FRAME_BYTES; i++)
 		p[i] = BD6_FILL;
@@ -210,7 +210,7 @@ static void bd6_fill(void)
 /* False if the job wrote past the frame or left most of it unwritten. */
 static bool bd6_check_out(void)
 {
-	const volatile uint8_t *p = FENYKL_UNCACHED(bd6_frame);
+	const volatile uint8_t *p = FOVEA_UNCACHED(bd6_frame);
 	uint32_t fill = 0, guard = 0, sum[4] = { 0 };
 
 	for (uint32_t i = 0; i < BD6_FRAME_BYTES; i++) {
@@ -219,17 +219,17 @@ static bool bd6_check_out(void)
 	}
 	for (uint32_t i = 0; i < BD6_GUARD; i++)
 		guard += p[BD6_FRAME_BYTES + i] != BD6_GUARD_BYTE;
-	fenykl_log_info(&bd6_mod, "rsz check %u: unwritten %u of %u, guard bad %u", bd6.jobs, fill,
+	fovea_log_info(&bd6_mod, "rsz check %u: unwritten %u of %u, guard bad %u", bd6.jobs, fill,
 			BD6_FRAME_BYTES, guard);
-	fenykl_log_info(&bd6_mod, "rsz check %u: mean Y %u U %u V %u", bd6.jobs,
+	fovea_log_info(&bd6_mod, "rsz check %u: mean Y %u U %u V %u", bd6.jobs,
 			(sum[0] + sum[2]) / (BD6_FRAME_BYTES / 2), sum[1] / (BD6_FRAME_BYTES / 4),
 			sum[3] / (BD6_FRAME_BYTES / 4));
 	if (guard) {
-		fenykl_log_err(&bd6_mod, "resize wrote past the 96x72 frame");
+		fovea_log_err(&bd6_mod, "resize wrote past the 96x72 frame");
 		return false;
 	}
 	if (fill > BD6_FRAME_BYTES / 2) {
-		fenykl_log_err(&bd6_mod, "resize left the frame unwritten");
+		fovea_log_err(&bd6_mod, "resize left the frame unwritten");
 		return false;
 	}
 	return true;
@@ -237,18 +237,18 @@ static bool bd6_check_out(void)
 
 static void bd6_request(volatile struct bd6_shared *s)
 {
-	s->req_addr = (uint32_t)FENYKL_UNCACHED(bd6_frame);
+	s->req_addr = (uint32_t)FOVEA_UNCACHED(bd6_frame);
 	s->req_t = BD6_NOW();
 	s->req_seq = ++bd6.seq;
 }
 
 static void bd6_resize_stop(const char *why)
 {
-	int r = fenykl_hook_remove(&fenykl_hook_fd_hw_shutdown);
+	int r = fovea_hook_remove(&fovea_hook_fd_hw_shutdown);
 
 	bd6.dead = true;
 	bd6_hook.target = 0;
-	fenykl_log_err(&bd6_mod, "resize stopped (%s), errors %u: no detection, hook remove %d", why,
+	fovea_log_err(&bd6_mod, "resize stopped (%s), errors %u: no detection, hook remove %d", why,
 			bd6.errors, r);
 }
 
@@ -282,13 +282,13 @@ static void bd6_resize(volatile struct bd6_shared *s)
 	dt = BD6_ELAPSED(t0, BD6_NOW());
 	bd6.jobs++;
 	if (bd6.jobs <= BD6_RSZ_VERBOSE) {
-		fenykl_log_info(&bd6_mod, "rsz %u: disp %08x lock %x", bd6.jobs, disp, lock);
-		fenykl_log_info(&bd6_mod, "rsz %u: status %x %u us", bd6.jobs, st, dt);
+		fovea_log_info(&bd6_mod, "rsz %u: disp %08x lock %x", bd6.jobs, disp, lock);
+		fovea_log_info(&bd6_mod, "rsz %u: status %x %u us", bd6.jobs, st, dt);
 	}
 	if (st) {
 		w->errors++;
 		bd6.errors++;
-		fenykl_log_err(&bd6_mod, "resize status %x after %u us", st, dt);
+		fovea_log_err(&bd6_mod, "resize status %x after %u us", st, dt);
 		if (dt > BD6_RSZ_SLOW_US || bd6.errors >= BD6_RSZ_MAX_ERRORS)
 			bd6_resize_stop("errors");
 		return;
@@ -325,9 +325,9 @@ static void bd6_log_target(uint32_t target, const struct bd6_det *d)
 	}
 	bd6.win.tgt_logs++;
 	if (!target)
-		fenykl_log_info(&bd6_mod, "bird none score %d", d->score);
+		fovea_log_info(&bd6_mod, "bird none score %d", d->score);
 	else
-		fenykl_log_info(&bd6_mod, "bird %u,%u score %d", target & 0xFFFFu,
+		fovea_log_info(&bd6_mod, "bird %u,%u score %d", target & 0xFFFFu,
 				(target >> 16) & 0x7FFFu, d->score);
 }
 
@@ -380,21 +380,21 @@ static void bd6_poll_prop(void)
 	if (v == bd6.prop)
 		return;
 	bd6.prop = v;
-	fenykl_log_info(&bd6_mod, "face priority %d%s", v,
+	fovea_log_info(&bd6_mod, "face priority %d%s", v,
 			v == 0 ? ": FD loop stopped, no face frame to steer" : "");
 }
 
 /* Medians of this window's stage times (us, CPU1 work without sleeps). */
 static void bd6_log_stages(volatile struct bd6_shared *s, const uint32_t *med)
 {
-	fenykl_log_info(&bd6_mod, "  us in %u l0 %u l1 %u l2 %u", med[BD6_ST_INPUT],
+	fovea_log_info(&bd6_mod, "  us in %u l0 %u l1 %u l2 %u", med[BD6_ST_INPUT],
 			med[BD6_ST_L0], med[BD6_ST_L1], med[BD6_ST_L2]);
-	fenykl_log_info(&bd6_mod, "  us l3 %u l4 %u l5 %u l6 %u", med[BD6_ST_L3], med[BD6_ST_L4],
+	fovea_log_info(&bd6_mod, "  us l3 %u l4 %u l5 %u l6 %u", med[BD6_ST_L3], med[BD6_ST_L4],
 			med[BD6_ST_L4 + 1], med[BD6_ST_L4 + 2]);
-	fenykl_log_info(&bd6_mod, "  us l7 %u l8 %u l9 %u l10 %u", med[BD6_ST_L4 + 3],
+	fovea_log_info(&bd6_mod, "  us l7 %u l8 %u l9 %u l10 %u", med[BD6_ST_L4 + 3],
 			med[BD6_ST_L4 + 4], med[BD6_ST_L4 + 5], med[BD6_ST_L10]);
-	fenykl_log_info(&bd6_mod, "  us wall %u", med[BD6_STAGES]);
-	fenykl_log_info(&bd6_mod, "  us lat %u slice %u", s->lat_us, s->slice_max_us);
+	fovea_log_info(&bd6_mod, "  us wall %u", med[BD6_STAGES]);
+	fovea_log_info(&bd6_mod, "  us lat %u slice %u", s->lat_us, s->slice_max_us);
 }
 
 static void bd6_log_win(volatile struct bd6_shared *s)
@@ -408,29 +408,29 @@ static void bd6_log_win(volatile struct bd6_shared *s)
 	if (!w->pubs) {
 		bd6.quiet_s++;
 		if (bd6.quiet_s == BD6_QUIET_S)
-			fenykl_log_warn(&bd6_mod, "t=%us no FD frames for %u s (not in live view?)",
+			fovea_log_warn(&bd6_mod, "t=%us no FD frames for %u s (not in live view?)",
 					bd6.secs, BD6_QUIET_S);
 	} else {
 		if (bd6.quiet_s >= BD6_QUIET_S)
-			fenykl_log_info(&bd6_mod, "t=%us FD frames again", bd6.secs);
+			fovea_log_info(&bd6_mod, "t=%us FD frames again", bd6.secs);
 		bd6.quiet_s = 0;
 	}
 	if (w->pubs || cycles != bd6.last_cycles) {
 		for (unsigned int i = 0; i <= BD6_STAGES; i++)
 			med[i] = bd6_median(w->us[i], w->n);
-		fenykl_log_info(&bd6_mod, "t=%us inf %u fire %u best %d", bd6.secs, w->results,
+		fovea_log_info(&bd6_mod, "t=%us inf %u fire %u best %d", bd6.secs, w->results,
 				w->fires, w->results ? w->best : 0);
-		fenykl_log_info(&bd6_mod, "  fd %u inj %u clr %u pubs %u", cycles - bd6.last_cycles,
+		fovea_log_info(&bd6_mod, "  fd %u inj %u clr %u pubs %u", cycles - bd6.last_cycles,
 				inj - bd6.last_injected, clr - bd6.last_cleared, w->pubs);
-		fenykl_log_info(&bd6_mod, "  rsz %u us avg %u max %u err %u", r->run,
+		fovea_log_info(&bd6_mod, "  rsz %u us avg %u max %u err %u", r->run,
 				r->run ? r->us_sum / r->run : 0, r->us_max, r->errors);
 		if (r->skip_gate || r->skip_busy || r->skip_disp)
-			fenykl_log_info(&bd6_mod, "  rsz skip cap %u busy %u disp %u", r->skip_gate,
+			fovea_log_info(&bd6_mod, "  rsz skip cap %u busy %u disp %u", r->skip_gate,
 					r->skip_busy, r->skip_disp);
 		if (bd6.secs % BD6_STAGE_LOG_S == 0)
 			bd6_log_stages(s, med);
 		if (w->tgt_skipped)
-			fenykl_log_info(&bd6_mod, "  target changes not logged %u", w->tgt_skipped);
+			fovea_log_info(&bd6_mod, "  target changes not logged %u", w->tgt_skipped);
 	}
 	bd6.last_cycles = cycles;
 	bd6.last_injected = inj;
@@ -459,7 +459,7 @@ static bool bd6_selftest(volatile struct bd6_shared *s)
 
 	for (ms = 0; s->phase < 1; ms += 10) {
 		if (ms >= BD6_SELFTEST_WAIT_MS) {
-			fenykl_log_err(&bd6_mod, "self-test: no result in %u ms", ms);
+			fovea_log_err(&bd6_mod, "self-test: no result in %u ms", ms);
 			return false;
 		}
 		fw_OlyTaskSleep(10);
@@ -468,16 +468,16 @@ static bool bd6_selftest(volatile struct bd6_shared *s)
 		struct bd6_det d = s->selftest_det[p];
 		bool eq = s->selftest[p] == bd6_selftest_sum[p];
 		bool post = bd6_det_eq(&d, &bd6_selftest_det[p]);
-		fenykl_log_info(&bd6_mod, "self-test %u: sum %08x want %08x %s", p, s->selftest[p],
+		fovea_log_info(&bd6_mod, "self-test %u: sum %08x want %08x %s", p, s->selftest[p],
 				bd6_selftest_sum[p], eq ? "ok" : "BAD");
-		fenykl_log_info(&bd6_mod, "self-test %u: post %s, score %d want %d", p,
+		fovea_log_info(&bd6_mod, "self-test %u: post %s, score %d want %d", p,
 				post ? "ok" : "BAD", d.score, bd6_selftest_det[p].score);
 		if (!post)
-			fenykl_log_info(&bd6_mod, "  point %u,%u want %u,%u", d.x_q4, d.y_q4,
+			fovea_log_info(&bd6_mod, "  point %u,%u want %u,%u", d.x_q4, d.y_q4,
 					bd6_selftest_det[p].x_q4, bd6_selftest_det[p].y_q4);
 		ok = ok && eq && post;
 	}
-	fenykl_log_info(&bd6_mod, "self-test %s after %u ms (worker core %u, %u us per inference)",
+	fovea_log_info(&bd6_mod, "self-test %s after %u ms (worker core %u, %u us per inference)",
 			ok ? "PASS" : "FAIL", ms, s->core_id, s->selftest_us);
 	return ok;
 }
@@ -508,33 +508,33 @@ static void bd6_run(volatile struct bd6_shared *s)
 	}
 }
 
-FENYKL_TASK(bd6_control);
+FOVEA_TASK(bd6_control);
 void bd6_control(void)
 {
-	volatile struct bd6_shared *s = FENYKL_SHARED_PTR(bd6_shared);
+	volatile struct bd6_shared *s = FOVEA_SHARED_PTR(bd6_shared);
 	int r;
 
 	bd6_poll_prop();
 	while (!bd6_wait_fd(BD6_QUIET_S))
-		fenykl_log_warn(&bd6_mod, "no FD frames for %u s: waiting for live view", BD6_QUIET_S);
-	fenykl_log_info(&bd6_mod, "fd: pub %08x, bad %u last bad %08x", bd6.pub_addr, bd6.bad,
+		fovea_log_warn(&bd6_mod, "no FD frames for %u s: waiting for live view", BD6_QUIET_S);
+	fovea_log_info(&bd6_mod, "fd: pub %08x, bad %u last bad %08x", bd6.pub_addr, bd6.bad,
 			bd6.bad_last);
-	fenykl_log_info(&bd6_mod, "frame %08x lock %x", (uint32_t)bd6_frame,
+	fovea_log_info(&bd6_mod, "frame %08x lock %x", (uint32_t)bd6_frame,
 			bd6_rd32(BD6_IPU_LOCK));
-	r = fenykl_cpu1_start(bd6_worker_cpu1, 0);
-	fenykl_log_info(&bd6_mod, "cpu1 start %d (expect 0)", r);
+	r = fovea_cpu1_start(bd6_worker_cpu1, 0);
+	fovea_log_info(&bd6_mod, "cpu1 start %d (expect 0)", r);
 	if (r)
 		return;
 	if (!bd6_selftest(s)) {
-		r = fenykl_cpu1_stop(1000);
-		fenykl_log_err(&bd6_mod, "no detection: worker stopped %d, FD left alone", r);
+		r = fovea_cpu1_stop(1000);
+		fovea_log_err(&bd6_mod, "no detection: worker stopped %d, FD left alone", r);
 		return;
 	}
 	r = bd6_hook_install();
-	fenykl_log_info(&bd6_mod, "hook fd_hw_shutdown install %d (expect 0)", r);
+	fovea_log_info(&bd6_mod, "hook fd_hw_shutdown install %d (expect 0)", r);
 	if (r) {
-		r = fenykl_cpu1_stop(1000);
-		fenykl_log_err(&bd6_mod, "no hook: worker stopped %d", r);
+		r = fovea_cpu1_stop(1000);
+		fovea_log_err(&bd6_mod, "no hook: worker stopped %d", r);
 		return;
 	}
 	bd6_run(s);
@@ -542,23 +542,23 @@ void bd6_control(void)
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
-	struct fenykl_log_config lcfg = { 0 };
-	int r = fenykl_log_init(&lcfg);
+	struct fovea_log_config lcfg = { 0 };
+	int r = fovea_log_init(&lcfg);
 	void *stack;
 
-	fenykl_log_task_start();
-	fenykl_log_info(&bd6_mod, "birddetect6, load %08x size %x, log init %d", load_base,
+	fovea_log_task_start();
+	fovea_log_info(&bd6_mod, "birddetect6, load %08x size %x, log init %d", load_base,
 			image_size, r);
-	fenykl_log_info(&bd6_mod, "model %s (fenykl-nn %s) threshold %d", bd6_model_name,
+	fovea_log_info(&bd6_mod, "model %s (fovea-nn %s) threshold %d", bd6_model_name,
 			bd6_model_commit, bd6_threshold);
 	stack = fw_malloc(BD6_STACK);
 	if (!stack) {
-		fenykl_log_err(&bd6_mod, "no stack");
+		fovea_log_err(&bd6_mod, "no stack");
 		return;
 	}
-	/* Priority 12: fenykl_cpu1_start/stop spin on CPU0 (never above PER_WDT, 11). */
+	/* Priority 12: fovea_cpu1_start/stop spin on CPU0 (never above PER_WDT, 11). */
 	r = fw_OlyTaskCreate("BIRDDET6", bd6_control_task, 2, 0, 12, BD6_STACK, stack);
-	fenykl_log_info(&bd6_mod, "task BIRDDET6 pri 12: %d", r);
+	fovea_log_info(&bd6_mod, "task BIRDDET6 pri 12: %d", r);
 	r = bd6_shot_start();
-	fenykl_log_info(&bd6_mod, "task BD6SHOT pri 13: %d", r);
+	fovea_log_info(&bd6_mod, "task BD6SHOT pri 13: %d", r);
 }

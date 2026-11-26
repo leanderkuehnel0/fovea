@@ -3,8 +3,8 @@ import struct
 
 import pytest
 
-from fenykl import sdk
-from fenykl.payload import (
+from fovea import sdk
+from fovea.payload import (
     HEADER_SIZE,
     MAGIC,
     PayloadError,

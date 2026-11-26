@@ -51,7 +51,7 @@ STAMP = r"\[ *(\d+)\.(\d{6})\]"
 
 @pytest.fixture(scope="module")
 def run(tmp_path_factory) -> tuple[list[str], str]:
-    """The file dumps (one per simulated boot) and the FENYKL.ERR text."""
+    """The file dumps (one per simulated boot) and the FOVEA.ERR text."""
     result = run_in_simulator(
         tmp_path_factory.mktemp("logsim"),
         "logsim",
@@ -90,7 +90,7 @@ def test_records_are_formatted_and_merged_by_stamp(run):
     first = run[0][0]
     assert find(
         first,
-        r"I log    : fenykl log boot: build 00000000, boot cause 00, "
+        r"I log    : fovea log boot: build 00000000, boot cause 00, "
         r"timer 004c4b40, file 0 bytes before this boot$",
     )
     body = [line for line in lines(first) if re.search(r" test   : ", line)][:5]
@@ -174,7 +174,7 @@ def test_size_cap_deletes_and_starts_fresh(run):
     assert fourth[0] == "" and fourth[1].startswith("=====")
     assert re.search(r"file 0 bytes before this boot$", fourth[2])
     assert re.search(
-        r"C:\\FENYKL.LOG was 4194305 bytes \(cap 4194304\): deleted, started fresh$",
+        r"C:\\FOVEA.LOG was 4194305 bytes \(cap 4194304\): deleted, started fresh$",
         fourth[3],
     )
 
@@ -183,7 +183,7 @@ def test_failed_append_is_reported_not_worked_around(run):
     dumps, err = run
     assert dumps[4].startswith(dumps[3])
     assert find(dumps[4], "after a failed init")
-    assert 'rpc_fopen("C:\\FENYKL.LOG", "a") failed 3 times' in err
+    assert 'rpc_fopen("C:\\FOVEA.LOG", "a") failed 3 times' in err
     text = err.removeprefix("err\n")
     assert text[126:128] == "\r\n", "the padded line must end within FLOG_ERR_SIZE"
 
@@ -197,7 +197,7 @@ def this_boot(dump: str) -> list[str]:
 
 def test_init_before_the_card_mount_writes_header_and_records_once_it_opens(run):
     sixth = this_boot(run[0][5])
-    assert sixth[0].split("] ", 1)[1].startswith("I log    : fenykl log boot: ")
+    assert sixth[0].split("] ", 1)[1].startswith("I log    : fovea log boot: ")
     assert [line.split("] ", 1)[1] for line in sixth[1:]] == [
         "W log    : card gate closed (card not mounted): log on hold",
         "I test   : gate 0",
@@ -211,7 +211,7 @@ def test_a_cable_keeps_the_gate_closed_after_it_is_pulled(run):
     nothing after the cable reaches the file."""
     boot = this_boot(run[0][6])
     seventh = "\r\n".join(boot)
-    assert boot[0].split("] ", 1)[1].startswith("I log    : fenykl log boot: ")
+    assert boot[0].split("] ", 1)[1].startswith("I log    : fovea log boot: ")
     assert sequence(seventh, "gate") == list(range(100))
     assert not find(seventh, "card gate|lost")
 

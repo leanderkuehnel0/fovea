@@ -51,7 +51,7 @@ int32_t main_film_warmth(void);
 bool main_film_tag_shown(void);
 /* +1 per change of a Film option. */
 uint32_t main_film_seq(void);
-/* Chooses look id (mod the count) through the option, so it is saved: fenykl_cfg_set's result. */
+/* Chooses look id (mod the count) through the option, so it is saved: fovea_cfg_set's result. */
 int main_film_select(unsigned int id);
 
 #endif

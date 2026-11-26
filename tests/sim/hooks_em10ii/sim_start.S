@@ -1,4 +1,4 @@
-/* Simulator harness for the E-M10 II hook test: stack at the top of the FENYKL task stack, .bss
+/* Simulator harness for the E-M10 II hook test: stack at the top of the FOVEA task stack, .bss
    filled with garbage (the runtime clears it), CHCTR = ICEN | DCEN as after reset, payload entry
    _start, then exit with sim_exit_code. */
 	.section .mock,"ax"
@@ -6,8 +6,8 @@
 _sim_start:
 	mov	0x60e10000,a0
 	mov	a0,sp
-	mov	_fenykl_bss_start,a0
-	mov	_fenykl_bss_end,a1
+	mov	_fovea_bss_start,a0
+	mov	_fovea_bss_end,a1
 	mov	0xa5a5a5a5,d0
 1:	cmp	a1,a0
 	bcc	2f

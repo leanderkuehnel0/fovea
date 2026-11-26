@@ -1,9 +1,9 @@
 /* SDK test payload, run in the GDB simulator with sim_start.S and the mocks of mocks.S (see
-   test_sim.py). Checks the crt0 entry contract, .bss clearing, FENYKL_TASK and every generated
+   test_sim.py). Checks the crt0 entry contract, .bss clearing, FOVEA_TASK and every generated
    firmware thunk against the shape mocks. test_sim.py includes this file from a generated api.c
    that defines api_calls(): one PRESERVED/EXPECT/RESULT check per firmware.toml function, numbered
    from API_FIRST. Exit status 0 = pass, otherwise the number of the first failed check. */
-#include <fenykl.h>
+#include <fovea.h>
 
 #define API_FIRST 10
 
@@ -63,7 +63,7 @@ static void expect(int check, int n, const uint32_t *want)
 
 static void api_calls(void);
 
-FENYKL_TASK(test_task);
+FOVEA_TASK(test_task);
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
@@ -71,7 +71,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 
 	if (bss_probe[0] || bss_probe[1] || bss_probe[2])
 		fail(1);
-	if (load_base != FENYKL_LOAD_BASE || image_size != 0x1234)
+	if (load_base != FOVEA_LOAD_BASE || image_size != 0x1234)
 		fail(2);
 	/* OlyTaskSleep has a hand mock (it ends the run), so its check is here. */
 	PRESERVED(3, r = fw_OlyTaskSleep(77));

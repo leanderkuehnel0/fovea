@@ -1,5 +1,5 @@
 /*
- * The bird detector network wide-k326-pot (fenykl-nn integer spec: 3x3 convs with zero padding 1,
+ * The bird detector network wide-k326-pot (fovea-nn integer spec: 3x3 convs with zero padding 1,
  * int32 accumulators; the int8 stem (acc + round) >> shift, the power-of-two layers (weights 0,
  * +-1, +-2, +-4) (acc * m + round) >> shift with a u8 multiplier m per output channel (one udf00),
  * both clamped to u8; a raw int32 head of two channels, heat map and presence) as
@@ -87,7 +87,7 @@ enum bd6_stage {
 	BD6_STAGES,
 };
 
-/* Inputs of the fenykl-nn test vectors, for the self-test (gen_model.py SELFTEST order). */
+/* Inputs of the fovea-nn test vectors, for the self-test (gen_model.py SELFTEST order). */
 enum bd6_pattern {
 	BD6_PAT_HGRAD,
 	BD6_PAT_VGRAD,

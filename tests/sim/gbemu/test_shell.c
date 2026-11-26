@@ -47,7 +47,7 @@ _Static_assert(GBE_X == 160 && GBE_Y == 24 && GB_BLIT_W == 400 && GB_BLIT_H == 4
 #define SIM_BUF1 0xA0900000u
 #define SIM_VRAM0 0x6066E100u	/* the GUI's buffer records */
 #define SIM_RECFILE 0xAA0AA280u	/* what recfile_alloc lends */
-#define SIM_PITCH FENYKL_OSD_PLANE_W
+#define SIM_PITCH FOVEA_OSD_PLANE_W
 #define SIM_GUI 0x33u		/* what the "GUI" painted */
 #define SIM_LOG_MAX 0x2000u
 #define SIM_HEAP 0x6000u
@@ -57,8 +57,8 @@ _Static_assert(GBE_X == 160 && GBE_Y == 24 && GB_BLIT_W == 400 && GB_BLIT_H == 4
 #define KEY_OK 0x0004u
 #define KEY_LEFT 0x0007u
 #define KEY_FN 0x000Bu
-#define PRESS(c) (FENYKL_EVENT_KEY_PRESS | (c))
-#define RELEASE(c) (FENYKL_EVENT_KEY_RELEASE | (c))
+#define PRESS(c) (FOVEA_EVENT_KEY_PRESS | (c))
+#define RELEASE(c) (FOVEA_EVENT_KEY_RELEASE | (c))
 
 enum sim_phase {
 	P_BOOT,		/* plugin_main and the setup of the emulator task */
@@ -261,7 +261,7 @@ uint32_t c_rpc_fopen(void)
 
 	if (!sim_name83(path, name))
 		return 0;
-	if (sim_is(name, "FENYKL  LOG")) {
+	if (sim_is(name, "FOVEA   LOG")) {
 		if (sim_streq(mode, "r")) {
 			sim.log_pos = 0;
 			return sim.log_exists ? SIM_FP_LOG : 0;
@@ -465,7 +465,7 @@ static void sim_gui(uint16_t gui)
 
 static void sim_fill(uint32_t buf)
 {
-	for (uint32_t i = 0; i < SIM_PITCH * FENYKL_OSD_PLANE_H; i += 4)
+	for (uint32_t i = 0; i < SIM_PITCH * FOVEA_OSD_PLANE_H; i += 4)
 		SIM_U32(buf + i) = SIM_GUI * 0x01010101u;
 }
 
@@ -476,7 +476,7 @@ enum sim_area { SIM_AREA_GUI, SIM_AREA_FRAME, SIM_AREA_CLEAR };
    sampled. */
 static bool sim_plane_is(uint32_t buf, enum sim_area area)
 {
-	for (unsigned int y = 0; y < FENYKL_OSD_PLANE_H; y++) {
+	for (unsigned int y = 0; y < FOVEA_OSD_PLANE_H; y++) {
 		const volatile uint8_t *row = (const volatile uint8_t *)(buf + y * SIM_PITCH);
 		bool in_y = y >= GBE_Y && y < GBE_Y + GB_BLIT_H;
 		const uint8_t *px = in_y && area == SIM_AREA_FRAME ? gb_row(&gbe.gb, (y - GBE_Y) / 3) :
@@ -491,7 +491,7 @@ static bool sim_plane_is(uint32_t buf, enum sim_area area)
 				if (area == SIM_AREA_FRAME)
 					want = sim_colors[px[(x - GBE_X) * 2 / 5]];
 				else if (area == SIM_AREA_CLEAR)
-					want = FENYKL_HUD_CLEAR;
+					want = FOVEA_HUD_CLEAR;
 			}
 			if (row[x] != want)
 				return false;
@@ -517,7 +517,7 @@ static void sim_end(unsigned int code)
 {
 	static const char head[] = "--- the plugin's log ---\n";
 
-	fenykl_log_flush();
+	fovea_log_flush();
 	sim_write(head, sizeof(head) - 1);
 	sim_write(sim.log, sim.log_size);
 	sim_exit(code);
@@ -661,7 +661,7 @@ uint32_t c_OlyTaskSleep(void)
 	uint32_t ticks = mreg[2], before = SIM_U32(FW_TIMER_NOW);
 
 	/* the timer counts down in microseconds, 30 bits */
-	SIM_U32(FW_TIMER_NOW) = (before - ticks * 1000 - sim.work_us) & FENYKL_TIMER_MASK;
+	SIM_U32(FW_TIMER_NOW) = (before - ticks * 1000 - sim.work_us) & FOVEA_TIMER_MASK;
 	if (SIM_U32(FW_TIMER_NOW) > before)
 		sim.wrapped = true;
 	sim_step(ticks);
@@ -683,8 +683,8 @@ static void sim_setup(void)
 
 		SIM_U32(FW_GPI_LAYER_VRAM + 4 * (GBE_LAYER * 2 + b)) = rec;
 		SIM_U32(rec) = GBE_LAYER;
-		SIM_U16(rec + 4) = FENYKL_OSD_PLANE_W;
-		SIM_U16(rec + 6) = FENYKL_OSD_PLANE_H;
+		SIM_U16(rec + 4) = FOVEA_OSD_PLANE_W;
+		SIM_U16(rec + 6) = FOVEA_OSD_PLANE_H;
 		SIM_U32(rec + 8) = buf;
 		sim_fill(buf);
 	}

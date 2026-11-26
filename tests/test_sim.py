@@ -2,7 +2,7 @@
 firmware functions placed at their real firmware addresses. Every C test program exits 0 on success
 (otherwise a failure mask or 1 + the failed check, see its source).
 
-- api (test_api.c): crt0, .bss clearing, FENYKL_TASK and every generated firmware thunk, each called
+- api (test_api.c): crt0, .bss clearing, FOVEA_TASK and every generated firmware thunk, each called
   once against the mock of its ABI shape (mocks.S: one ARGS_ macro per argument pattern; the return
   kind and the CALL operands come from the declaration). A new firmware.toml function needs no new
   mock unless its argument pattern is new.
@@ -110,7 +110,7 @@ from conftest import (
     run_in_simulator,
 )
 
-from fenykl import fwapi, sdk
+from fovea import fwapi, sdk
 
 pytestmark = needs_toolchain
 

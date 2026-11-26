@@ -10,7 +10,7 @@
      16  slot replace/restore: only from the expected value, EBUSY, EVALUE leaves the word alone
      32  replacement in a slot calls the original (fw_orig_<slot>)
    (the simulator's exit status keeps 8 bits) */
-#include <fenykl.h>
+#include <fovea.h>
 
 #define HOOK1_SLOT (*(volatile uint32_t *)0x605FD840u)
 #define CHANGE_SLOT (*(volatile uint32_t *)0x6034CCB4u)
@@ -36,31 +36,31 @@ static int cbmix(unsigned a, unsigned *p, unsigned b, unsigned *q, unsigned c, u
 	saw[5] = (uint32_t)r;
 	return 0x1000 + a + 0x10 * b + 0x100 * c;
 }
-FENYKL_CALLBACK(cbmix, cbmix);
+FOVEA_CALLBACK(cbmix, cbmix);
 
 static unsigned *cbptr(unsigned *base, unsigned index)
 {
 	return base + index;
 }
-FENYKL_CALLBACK(cbptr, cbptr);
+FOVEA_CALLBACK(cbptr, cbptr);
 
 static int cbcallfn(unsigned a, unsigned b, unsigned c)
 {
 	return 100 * a + 10 * b + c;
 }
-FENYKL_CALLBACK(cbcall, cbcallfn);
+FOVEA_CALLBACK(cbcall, cbcallfn);
 
 static unsigned bump(unsigned event)
 {
 	return event + 1;
 }
-FENYKL_CALLBACK(appevent_hook1, bump);
+FOVEA_CALLBACK(appevent_hook1, bump);
 
 static unsigned other(unsigned event)
 {
 	return event;
 }
-FENYKL_CALLBACK(appevent_hook1, other);
+FOVEA_CALLBACK(appevent_hook1, other);
 
 static volatile uint32_t changes, last_change;
 static void on_change(unsigned id)
@@ -69,15 +69,15 @@ static void on_change(unsigned id)
 	last_change = id;
 	fw_orig_usrset_change_cb(id);
 }
-FENYKL_CALLBACK(usrset_change_cb, on_change);
+FOVEA_CALLBACK(usrset_change_cb, on_change);
 
 static void check_callbacks(void)
 {
-	if (sim_calls_cbmix(FENYKL_CB(cbmix, cbmix)) != 0x1321 || saw[0] != 1 ||
+	if (sim_calls_cbmix(FOVEA_CB(cbmix, cbmix)) != 0x1321 || saw[0] != 1 ||
 	    saw[1] != (uint32_t)&mock_cells[0] || saw[2] != 2 || saw[3] != (uint32_t)&mock_cells[1] ||
 	    saw[4] != 3 || saw[5] != (uint32_t)&mock_cells[2])
 		fail |= 1;
-	if (sim_calls_cbptr(FENYKL_CB(cbptr, cbptr)) != (uint32_t)&mock_cells[2])
+	if (sim_calls_cbptr(FOVEA_CB(cbptr, cbptr)) != (uint32_t)&mock_cells[2])
 		fail |= 2;
 	if (sim_call_cbcall() != 123)
 		fail |= 4;
@@ -119,25 +119,25 @@ static void check_forward_thunks(void)
 
 static void check_slots(void)
 {
-	struct fenykl_slot *s = &fenykl_slot_appevent_hook1;
+	struct fovea_slot *s = &fovea_slot_appevent_hook1;
 
 	HOOK1_SLOT = 0;
-	if (sim_hook1(7) != 7 || FENYKL_SLOT_REPLACE(appevent_hook1, bump) != 0 ||
-	    HOOK1_SLOT != FENYKL_CB(appevent_hook1, bump) || sim_hook1(7) != 8 ||
-	    FENYKL_SLOT_REPLACE(appevent_hook1, bump) != 0 ||
-	    FENYKL_SLOT_REPLACE(appevent_hook1, other) != FENYKL_SLOT_EBUSY)
+	if (sim_hook1(7) != 7 || FOVEA_SLOT_REPLACE(appevent_hook1, bump) != 0 ||
+	    HOOK1_SLOT != FOVEA_CB(appevent_hook1, bump) || sim_hook1(7) != 8 ||
+	    FOVEA_SLOT_REPLACE(appevent_hook1, bump) != 0 ||
+	    FOVEA_SLOT_REPLACE(appevent_hook1, other) != FOVEA_SLOT_EBUSY)
 		fail |= 16;
 	/* Someone else took the slot: restore must not overwrite it. */
 	HOOK1_SLOT = 0x1234;
-	if (fenykl_slot_restore(s) != FENYKL_SLOT_EVALUE || HOOK1_SLOT != 0x1234)
+	if (fovea_slot_restore(s) != FOVEA_SLOT_EVALUE || HOOK1_SLOT != 0x1234)
 		fail |= 16;
-	HOOK1_SLOT = FENYKL_CB(appevent_hook1, bump);
-	if (fenykl_slot_restore(s) != 0 || HOOK1_SLOT != 0 || sim_hook1(7) != 7 ||
-	    fenykl_slot_restore(s) != 0)
+	HOOK1_SLOT = FOVEA_CB(appevent_hook1, bump);
+	if (fovea_slot_restore(s) != 0 || HOOK1_SLOT != 0 || sim_hook1(7) != 7 ||
+	    fovea_slot_restore(s) != 0)
 		fail |= 16;
 	/* A slot that does not hold the stock value is never replaced. */
 	HOOK1_SLOT = 0x1234;
-	if (FENYKL_SLOT_REPLACE(appevent_hook1, bump) != FENYKL_SLOT_EVALUE || HOOK1_SLOT != 0x1234 ||
+	if (FOVEA_SLOT_REPLACE(appevent_hook1, bump) != FOVEA_SLOT_EVALUE || HOOK1_SLOT != 0x1234 ||
 	    s->current != 0)
 		fail |= 16;
 	HOOK1_SLOT = 0;
@@ -145,10 +145,10 @@ static void check_slots(void)
 	if (mock_args[0] == 0 || mock_args[1] != 0x700)
 		fail |= 16;
 
-	CHANGE_SLOT = fenykl_slot_usrset_change_cb.expected;
-	if (FENYKL_SLOT_REPLACE(usrset_change_cb, on_change) != 0 || sim_change(0x10042) != 0 ||
+	CHANGE_SLOT = fovea_slot_usrset_change_cb.expected;
+	if (FOVEA_SLOT_REPLACE(usrset_change_cb, on_change) != 0 || sim_change(0x10042) != 0 ||
 	    changes != 1 || last_change != 0x42 || mock_args[6] != 0x42 || mock_args[7] != 1 ||
-	    fenykl_slot_restore(&fenykl_slot_usrset_change_cb) != 0 || sim_change(5) != 0 ||
+	    fovea_slot_restore(&fovea_slot_usrset_change_cb) != 0 || sim_change(5) != 0 ||
 	    changes != 1 || mock_args[6] != 5 || mock_args[7] != 2)
 		fail |= 32;
 }

@@ -2,8 +2,8 @@
  * main: the polished daily-use plugin. Starts logging, configuration and the HUD library,
  * binds the hook (main_hooks.c), installs the settings page (sdk/lib/ui.c) and runs every
  * feature's tick, the Fn override (main_fn.c) and the R/B swap's log (main_rbswap.c)
- * from one task loop; peaking (main_peak.c) has a task of its own. Log: C:\FENYKL.LOG;
- * options: C:\FENYKL.CF0/CF1. A target without the hud or event capability gets neither the
+ * from one task loop; peaking (main_peak.c) has a task of its own. Log: C:\FOVEA.LOG;
+ * options: C:\FOVEA.CF0/CF1. A target without the hud or event capability gets neither the
  * HUD nor the Fn override (MAIN_HUD).
  */
 #include "main.h"
@@ -17,7 +17,7 @@
 #include "main_peak.h"
 #include "main_rbswap.h"
 #include "main_rgb.h"
-#if FENYKL_HAS_AFC
+#if FOVEA_HAS_AFC
 #include <afc.h>
 #endif
 #include <body.h>
@@ -30,20 +30,20 @@
 /* Each feature in order, those of the target's capabilities (plugin.toml); NULL-terminated, as a
    target may have none. */
 static const struct main_feat *const main_feats[] = {
-#if FENYKL_HAS_LENS
+#if FOVEA_HAS_LENS
 	&feat_focus,
 	&feat_dof,
 #endif
-#if FENYKL_HAS_AFC
+#if FOVEA_HAS_AFC
 	&feat_fmeter,
 #endif
-#if FENYKL_HAS_BATT
+#if FOVEA_HAS_BATT
 	&feat_batt,
 #endif
-#if FENYKL_HAS_PRECAP
+#if FOVEA_HAS_PRECAP
 	&feat_precap,
 #endif
-#if FENYKL_HAS_IMG_EXEC && FENYKL_TARGET_EPL3
+#if FOVEA_HAS_IMG_EXEC && FOVEA_TARGET_EPL3
 	&feat_film,
 #endif
 #if MAIN_PANEL
@@ -63,64 +63,64 @@ struct main_state {
 
 static struct main_state main_st = { .gui = 0xFFFF };
 
-static FENYKL_LOG_MODULE(main_log, "main", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_log, "main", FOVEA_LOG_INFO);
 
 static const char *const main_log_names[] = { "err", "warn", "info", "debug" };
 static const char *const main_log_texts[] = { "Errors", "Warnings", "Info", "Debug" };
 
-static void main_log_apply(const struct fenykl_cfg_opt *o, int32_t old);
+static void main_log_apply(const struct fovea_cfg_opt *o, int32_t old);
 
 /*
  * Settings page order (groups by order, each group's rows in link order): Film 1 (main_film.c),
  * Buttons 2 (main_fn.c), Image 3 (main_rbswap.c), HUD 4, Shooting 5 (feat_precap.c), System 9:
  * the everyday rows first, diagnostics last.
  */
-FENYKL_CFG_GROUP(main_grp_hud, "HUD", 4);
-FENYKL_CFG_GROUP(main_grp_sys, "System", 9);
-FENYKL_CFG_ENUM(main_log_level, "main.log.level", "Log level", &main_grp_sys, 2, main_log_names,
+FOVEA_CFG_GROUP(main_grp_hud, "HUD", 4);
+FOVEA_CFG_GROUP(main_grp_sys, "System", 9);
+FOVEA_CFG_ENUM(main_log_level, "main.log.level", "Log level", &main_grp_sys, 2, main_log_names,
 		.texts = main_log_texts, .on_change = main_log_apply);
 
-static void main_log_apply(const struct fenykl_cfg_opt *o, int32_t old)
+static void main_log_apply(const struct fovea_cfg_opt *o, int32_t old)
 {
-	unsigned int level = FENYKL_LOG_ERROR + (unsigned int)main_log_level;
+	unsigned int level = FOVEA_LOG_ERROR + (unsigned int)main_log_level;
 
-	fenykl_log_set_level(&main_log, level);
-	fenykl_log_set_level(&fenykl_ui_log, level);
-#if FENYKL_HAS_AFC
-	fenykl_log_set_level(&fenykl_afc_log, level);
+	fovea_log_set_level(&main_log, level);
+	fovea_log_set_level(&fovea_ui_log, level);
+#if FOVEA_HAS_AFC
+	fovea_log_set_level(&fovea_afc_log, level);
 #endif
 	for (unsigned int i = 0; main_feats[i]; i++)
-		fenykl_log_set_level(main_feats[i]->log, level);
+		fovea_log_set_level(main_feats[i]->log, level);
 	main_fn_set_level(level);
 	main_rbswap_set_level(level);
 	main_grain_set_level(level);
 	main_halation_set_level(level);
 	main_peak_set_level(level);
 	if (o)
-		fenykl_log_info(&main_log, "log level %s (was %s)", main_log_names[main_log_level],
+		fovea_log_info(&main_log, "log level %s (was %s)", main_log_names[main_log_level],
 				main_log_names[old]);
 }
 
 static void main_sleep(void)
 {
-	fenykl_task_sleep(MAIN_TICK_MS);
+	fovea_task_sleep(MAIN_TICK_MS);
 	main_st.ticks++;
 }
 
 static void main_start_cfg(void)
 {
-	struct fenykl_cfg_stats st;
-	int r = fenykl_cfg_init();
+	struct fovea_cfg_stats st;
+	int r = fovea_cfg_init();
 
-	fenykl_cfg_get_stats(&st);
-	fenykl_log_info(&main_log, "cfg init %d: slot %d seq %u, import %u", r, st.slot, st.seq,
+	fovea_cfg_get_stats(&st);
+	fovea_log_info(&main_log, "cfg init %d: slot %d seq %u, import %u", r, st.slot, st.seq,
 			st.imported);
 	if (st.invalid || st.unknown)
-		fenykl_log_warn(&main_log, "cfg carried: invalid %u, unknown %u", st.invalid,
+		fovea_log_warn(&main_log, "cfg carried: invalid %u, unknown %u", st.invalid,
 				st.unknown);
 	main_log_apply(NULL, 0);
-	fenykl_log_info(&main_log, "log level %s, saver task %d", main_log_names[main_log_level],
-			fenykl_cfg_task_start());
+	fovea_log_info(&main_log, "log level %s, saver task %d", main_log_names[main_log_level],
+			fovea_cfg_task_start());
 }
 
 #if MAIN_HUD
@@ -128,7 +128,7 @@ static void main_start_cfg(void)
 static bool main_wait_gui(void)
 {
 	for (unsigned int i = 0; i < MAIN_GUI_WAIT_TICKS; i++) {
-		if ((fenykl_gui_live_view() || fenykl_gui_playback()) && fenykl_hud_font())
+		if ((fovea_gui_live_view() || fovea_gui_playback()) && fovea_hud_font())
 			return true;
 		main_sleep();
 	}
@@ -138,45 +138,45 @@ static bool main_wait_gui(void)
 /* GUI, HUD library, hook: true if the features may draw. */
 static bool main_start_hud(void)
 {
-	struct fenykl_hud_buf buf[2] = { 0 };
+	struct fovea_hud_buf buf[2] = { 0 };
 	int r;
 
 	if (!main_wait_gui()) {
-		fenykl_log_err(&main_log, "no GUI after %u ticks (gui %04x, font %u): no HUD",
-			       main_st.ticks, fenykl_gui_state(), fenykl_hud_font());
+		fovea_log_err(&main_log, "no GUI after %u ticks (gui %04x, font %u): no HUD",
+			       main_st.ticks, fovea_gui_state(), fovea_hud_font());
 		return false;
 	}
-	fenykl_log_info(&main_log, "GUI after %u ticks, font id %u", main_st.ticks,
-			fenykl_hud_font());
-	r = fenykl_hud_init(MAIN_LAYOUT_STATES, buf);
+	fovea_log_info(&main_log, "GUI after %u ticks, font id %u", main_st.ticks,
+			fovea_hud_font());
+	r = fovea_hud_init(MAIN_LAYOUT_STATES, buf);
 	for (unsigned int b = 0; b < 2; b++)
-		fenykl_log_info(&main_log, "L1b%u handle %08x plane %x pData %08x", b, buf[b].handle,
+		fovea_log_info(&main_log, "L1b%u handle %08x plane %x pData %08x", b, buf[b].handle,
 				buf[b].plane, buf[b].pdata);
 	if (r) {
-		fenykl_log_err(&main_log, "hud init %d: no HUD", r);
+		fovea_log_err(&main_log, "hud init %d: no HUD", r);
 		return false;
 	}
 	r = main_hooks_install();
-	fenykl_log_info(&main_log, "hook cw_updateDisplay install %d", r);
+	fovea_log_info(&main_log, "hook cw_updateDisplay install %d", r);
 	if (r) {
-		fenykl_log_err(&main_log, "no hook: no HUD (nothing patched)");
+		fovea_log_err(&main_log, "no hook: no HUD (nothing patched)");
 		return false;
 	}
 	return true;
 }
 #endif
 
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 /* The img_exec hook carries the R/B swap and peaking. */
 static void main_start_img(void)
 {
 	int r = main_img_hook_install();
 
 	if (r) {
-		fenykl_log_err(&main_log, "hook img_exec install %d: no R/B swap, no peaking", r);
+		fovea_log_err(&main_log, "hook img_exec install %d: no R/B swap, no peaking", r);
 		return;
 	}
-	fenykl_log_info(&main_log, "hook img_exec installed");
+	fovea_log_info(&main_log, "hook img_exec installed");
 	main_rbswap_start();
 	main_grain_start();
 	main_halation_start();
@@ -192,15 +192,15 @@ static void main_start_ui(void)
 	int r;
 
 	for (i = 0; i < MAIN_GUI_WAIT_TICKS; i++) {
-		r = fenykl_ui_install();
-		if (r != FENYKL_UI_EAGAIN)
+		r = fovea_ui_install();
+		if (r != FOVEA_UI_EAGAIN)
 			break;
 		main_sleep();
 	}
 	if (r)
-		fenykl_log_err(&main_log, "ui install %d after %u tries: no settings page", r, i);
+		fovea_log_err(&main_log, "ui install %d after %u tries: no settings page", r, i);
 	else
-		fenykl_log_info(&main_log, "ui install 0 after %u tries", i);
+		fovea_log_info(&main_log, "ui install 0 after %u tries", i);
 }
 
 #if MAIN_HUD
@@ -210,12 +210,12 @@ static void main_start_feats(void)
 		int r = main_feats[i]->start();
 
 		main_st.started[i] = r == 0;
-		fenykl_log_info(&main_log, "feature %s start %d", main_feats[i]->name, r);
+		fovea_log_info(&main_log, "feature %s start %d", main_feats[i]->name, r);
 	}
 }
 
 /* A hook call on CPU1 stops all drawing for this boot. */
-static void main_check_cpu1(const struct fenykl_hud_stats *hs)
+static void main_check_cpu1(const struct fovea_hud_stats *hs)
 {
 	if (!main_st.drawing || hs->cpu1 == 0)
 		return;
@@ -224,29 +224,29 @@ static void main_check_cpu1(const struct fenykl_hud_stats *hs)
 	for (unsigned int i = 0; main_feats[i]; i++)
 		if (main_st.started[i])
 			main_feats[i]->stop();
-	fenykl_log_err(&main_log, "cw_updateDisplay ran on CPU1 (%u calls): drawing stopped",
+	fovea_log_err(&main_log, "cw_updateDisplay ran on CPU1 (%u calls): drawing stopped",
 		       hs->cpu1);
-	fenykl_log_flush();
+	fovea_log_flush();
 }
 #endif
 
 static void main_log_gui(void)
 {
-	uint16_t gui = fenykl_gui_state();
+	uint16_t gui = fovea_gui_state();
 
 	if (gui == main_st.gui)
 		return;
 	main_st.gui = gui;
 #if MAIN_HUD
-	fenykl_log_info(&main_log, "gui %02x:%02x %s", gui >> 8, gui & 0xFF,
-			fenykl_hud_visible() ? "visible" : "hidden");
+	fovea_log_info(&main_log, "gui %02x:%02x %s", gui >> 8, gui & 0xFF,
+			fovea_hud_visible() ? "visible" : "hidden");
 #else
-	fenykl_log_info(&main_log, "gui %02x:%02x", gui >> 8, gui & 0xFF);
+	fovea_log_info(&main_log, "gui %02x:%02x", gui >> 8, gui & 0xFF);
 #endif
 }
 
 /*
- * The firmware's largest malloc pool (body.h fenykl_mem_pool; E-PL3: 40 blocks of 16 KiB), shared
+ * The firmware's largest malloc pool (body.h fovea_mem_pool; E-PL3: 40 blocks of 16 KiB), shared
  * with HUD bitmaps and plugin task stacks; when it runs dry the firmware's malloc returns NULL to
  * callers that may not expect it. A new peak within MAIN_POOL_WARN of the size is logged and
  * flushed at once, so that a crash right after it still leaves it on the card.
@@ -255,40 +255,40 @@ static void main_log_gui(void)
 
 static void main_check_pool(bool always)
 {
-	uint32_t used, peak, size = fenykl_mem_pool(&used, &peak);
+	uint32_t used, peak, size = fovea_mem_pool(&used, &peak);
 
 	if (!size || (!always && peak <= main_st.pool_peak))
 		return;
 	main_st.pool_peak = peak;
 	if (always || peak + MAIN_POOL_WARN < size) {
-		fenykl_log_info(&main_log, "pool: %u in use, peak %u of %u", used, peak, size);
+		fovea_log_info(&main_log, "pool: %u in use, peak %u of %u", used, peak, size);
 		return;
 	}
-	fenykl_log_warn(&main_log, "pool: peak %u of %u, %u in use, gui %04x", peak, size, used,
-			fenykl_gui_state());
-	fenykl_log_flush();
+	fovea_log_warn(&main_log, "pool: peak %u of %u, %u in use, gui %04x", peak, size, used,
+			fovea_gui_state());
+	fovea_log_flush();
 }
 
 /* hs: the HUD's counters, NULL without the HUD */
-static void main_status(const struct fenykl_hud_stats *hs)
+static void main_status(const struct fovea_hud_stats *hs)
 {
-	struct fenykl_ui_stats us;
+	struct fovea_ui_stats us;
 
-	fenykl_ui_get_stats(&us);
+	fovea_ui_get_stats(&us);
 #if MAIN_HUD
-	fenykl_log_info(&main_log, "status t %u drawing %d updates %u shows %u", main_st.ticks,
+	fovea_log_info(&main_log, "status t %u drawing %d updates %u shows %u", main_st.ticks,
 			main_st.drawing, hs->updates, hs->shows);
-	fenykl_log_info(&main_log, "  drawn %u hidden %u erased %u cpu1 %u", hs->drawn, hs->hidden,
+	fovea_log_info(&main_log, "  drawn %u hidden %u erased %u cpu1 %u", hs->drawn, hs->hidden,
 			hs->erased, hs->cpu1);
-	fenykl_log_info(&main_log, "  stale %u override %u nofont %u miss %u", hs->stale,
+	fovea_log_info(&main_log, "  stale %u override %u nofont %u miss %u", hs->stale,
 			hs->overrides, hs->nofont, hs->glyph_miss);
 #else
 	(void)hs;
-	fenykl_log_info(&main_log, "status t %u", main_st.ticks);
+	fovea_log_info(&main_log, "status t %u", main_st.ticks);
 #endif
-	fenykl_log_info(&main_log, "  ui entry %u exit %u set %u fail %u", us.entries, us.exits,
+	fovea_log_info(&main_log, "  ui entry %u exit %u set %u fail %u", us.entries, us.exits,
 			us.sets, us.set_fail);
-	fenykl_log_info(&main_log, "  ui refused %u stray %u cpu1 %u", us.refused, us.lang_stray,
+	fovea_log_info(&main_log, "  ui refused %u stray %u cpu1 %u", us.refused, us.lang_stray,
 			us.cpu1_actions);
 	main_check_pool(true);
 	for (unsigned int i = 0; main_feats[i]; i++)
@@ -306,14 +306,14 @@ static void main_status(const struct fenykl_hud_stats *hs)
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
-	struct fenykl_log_config lcfg = { 0 };
-	int r = fenykl_log_init(&lcfg);
+	struct fovea_log_config lcfg = { 0 };
+	int r = fovea_log_init(&lcfg);
 
-	fenykl_log_task_start();
-	fenykl_log_info(&main_log, "main, load %08x size %x, log init %d", load_base,
+	fovea_log_task_start();
+	fovea_log_info(&main_log, "main, load %08x size %x, log init %d", load_base,
 			image_size, r);
 	main_start_cfg();
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 	main_start_img();
 #endif
 	main_exif_start();
@@ -326,7 +326,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 
 	for (;;) {
 #if MAIN_HUD
-		struct fenykl_hud_stats hs;
+		struct fovea_hud_stats hs;
 #endif
 
 		bool slow;
@@ -334,7 +334,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 		main_sleep();
 		slow = main_st.ticks % MAIN_SLOW == 0;
 #if MAIN_HUD
-		fenykl_hud_get_stats(&hs);
+		fovea_hud_get_stats(&hs);
 		main_check_cpu1(&hs);
 #endif
 		main_log_gui();
@@ -349,13 +349,13 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 		main_rgb_tick();
 		main_exif_tick();
 		if (slow)
-			fenykl_ui_tick();
+			fovea_ui_tick();
 		for (unsigned int i = 0; main_st.drawing && main_feats[i]; i++)
 			if (main_st.started[i] && main_st.ticks % main_feats[i]->period == 0)
 				main_feats[i]->tick();
 #if MAIN_HUD
 		if (slow)
-			fenykl_hud_tick();
+			fovea_hud_tick();
 		if (main_st.ticks % MAIN_STATUS_TICKS == MAIN_STATUS_FIRST)
 			main_status(&hs);
 #else

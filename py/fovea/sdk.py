@@ -5,10 +5,10 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-FENYKL_ROOT = Path(__file__).resolve().parents[2]
-SDK = FENYKL_ROOT / "sdk"
+FOVEA_ROOT = Path(__file__).resolve().parents[2]
+SDK = FOVEA_ROOT / "sdk"
 ARCH = SDK / "arch"
-TOOLCHAIN_INSTALL = FENYKL_ROOT / "toolchain" / "install"
+TOOLCHAIN_INSTALL = FOVEA_ROOT / "toolchain" / "install"
 
 
 class TargetError(Exception):
@@ -16,20 +16,20 @@ class TargetError(Exception):
 
 
 def toolchain_prefix() -> Path:
-    """The cross toolchain prefix: $FENYKL_TOOLCHAIN, else toolchain/install/ (toolchain/build.sh
+    """The cross toolchain prefix: $FOVEA_TOOLCHAIN, else toolchain/install/ (toolchain/build.sh
     installs there). It need not exist yet."""
-    env = os.environ.get("FENYKL_TOOLCHAIN")
+    env = os.environ.get("FOVEA_TOOLCHAIN")
     return Path(env).absolute() if env else TOOLCHAIN_INSTALL
 
 
 @dataclass(frozen=True)
 class SdkTarget:
-    """sdk/arch/<name>/: target.toml, firmware.toml, link.ld, crt0.S, fenykl_target.h, loader/."""
+    """sdk/arch/<name>/: target.toml, firmware.toml, link.ld, crt0.S, fovea_target.h, loader/."""
 
     name: str
     dir: Path
     model: str
-    """Camera model name, the FENYKL.BIN header's model field (payload.py)."""
+    """Camera model name, the FOVEA.BIN header's model field (payload.py)."""
     toolchain: str
     cflags: list[str]
     isa_check: Path | None
@@ -44,7 +44,7 @@ class SdkTarget:
     sdk_cpu1_unproven: tuple[str, ...]
     """The SDK's acknowledgement of its hooks and slots whose CPU1 scope is unproven."""
     capabilities: tuple[str, ...]
-    """SDK features this camera supports; each becomes FENYKL_HAS_<NAME> (sdk/README.md, Layout)."""
+    """SDK features this camera supports; each becomes FOVEA_HAS_<NAME> (sdk/README.md, Layout)."""
 
     @property
     def region_end(self) -> int:
@@ -57,13 +57,13 @@ class SdkTarget:
         gcc = bindir / f"{self.toolchain}-gcc"
         if not gcc.is_file():
             source = (
-                "FENYKL_TOOLCHAIN"
-                if os.environ.get("FENYKL_TOOLCHAIN")
-                else "the default, FENYKL_TOOLCHAIN is not set"
+                "FOVEA_TOOLCHAIN"
+                if os.environ.get("FOVEA_TOOLCHAIN")
+                else "the default, FOVEA_TOOLCHAIN is not set"
             )
             raise TargetError(
                 f"no {self.toolchain} toolchain: {gcc} missing (prefix from {source}); "
-                "build it with toolchain/build.sh or set FENYKL_TOOLCHAIN to its prefix"
+                "build it with toolchain/build.sh or set FOVEA_TOOLCHAIN to its prefix"
             )
         return str(bindir / f"{self.toolchain}-{name}")
 
@@ -79,8 +79,8 @@ def target(name: str) -> SdkTarget:
         dir=path.parent,
         model=t["model"],
         toolchain=t["toolchain"],
-        cflags=(FENYKL_ROOT / t["cflags"]).read_text().split(),
-        isa_check=FENYKL_ROOT / isa_check if isa_check else None,
+        cflags=(FOVEA_ROOT / t["cflags"]).read_text().split(),
+        isa_check=FOVEA_ROOT / isa_check if isa_check else None,
         elf_machine=t["elf_machine"],
         load=t["load"],
         max_size=t["max_size"],
@@ -96,7 +96,7 @@ def all_targets() -> list[SdkTarget]:
 
 
 def target_at(load: int) -> SdkTarget | None:
-    """The target whose loader reads FENYKL.BIN to `load`."""
+    """The target whose loader reads FOVEA.BIN to `load`."""
     matches = [t for t in all_targets() if t.load == load]
     if len(matches) > 1:
         raise TargetError(

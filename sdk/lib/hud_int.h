@@ -2,12 +2,12 @@
  * Internals of the HUD library shared by hud.c and the camera's part (hud_<camera>.c): what differs
  * per body in the layer-1 handles, the DRAM alias rules and the stock live-view image ids.
  */
-#ifndef _FENYKL_HUD_INT_H
-#define _FENYKL_HUD_INT_H
+#ifndef _FOVEA_HUD_INT_H
+#define _FOVEA_HUD_INT_H
 
 #include <hud.h>
 
-#if FENYKL_TARGET_EPL3
+#if FOVEA_TARGET_EPL3
 #define HUD_SS_REC 0x02			/* GUI super state of every live-view screen */
 #define HUD_DRAM_OFF(a) ((a) & 0x0FFFFFFFu)	/* the same for the cached and uncached alias */
 /* Handles lie in the firmware's RAM below the code image. */
@@ -25,7 +25,7 @@ struct hud_osd_vram {
 	uint16_t width, height;
 	uint32_t pdata;
 };
-#elif FENYKL_TARGET_EM10II
+#elif FOVEA_TARGET_EM10II
 /* DRAM is 512 MiB: cached 0x6/0x7, uncached 0xA/0xB (to_uncached 0x6007F686). */
 #define HUD_DRAM_OFF(a) ((a) & 0x1FFFFFFFu)
 /* Handles lie in the GUI's bss above the code image (0x619ADF88..). */
@@ -45,7 +45,7 @@ struct hud_osd_vram {
 	uint16_t x, y;
 };
 
-/* hud_em10ii.c: live view on the LCD or the EVF in one of `states` (FENYKL_HUD_INFO bits). */
+/* hud_em10ii.c: live view on the LCD or the EVF in one of `states` (FOVEA_HUD_INFO bits). */
 bool hud_em10ii_visible(uint32_t states);
 #endif
 

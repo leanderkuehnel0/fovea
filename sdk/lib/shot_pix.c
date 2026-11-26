@@ -18,7 +18,7 @@ static uint8_t shot_clamp(int32_t v)
 	return v > 255 ? 255 : (uint8_t)v;
 }
 
-void fenykl_shot_ycc_rgb(unsigned int y, unsigned int cb, unsigned int cr, uint8_t *rgb)
+void fovea_shot_ycc_rgb(unsigned int y, unsigned int cb, unsigned int cr, uint8_t *rgb)
 {
 	int32_t l = (int32_t)(y << 16) + SHOT_HALF;
 	int32_t u = (int32_t)cb - 128, v = (int32_t)cr - 128;
@@ -28,22 +28,22 @@ void fenykl_shot_ycc_rgb(unsigned int y, unsigned int cb, unsigned int cr, uint8
 	rgb[2] = shot_clamp(l + SHOT_K_BU * u);
 }
 
-void fenykl_shot_palette(const uint8_t *ycca, unsigned int n, uint8_t *rgba)
+void fovea_shot_palette(const uint8_t *ycca, unsigned int n, uint8_t *rgba)
 {
 	for (unsigned int i = 0; i < n; i++, ycca += 4, rgba += 4) {
-		fenykl_shot_ycc_rgb(ycca[0], ycca[1], ycca[2], rgba);
-		rgba[3] = ycca[3] & FENYKL_SHOT_ALPHA_MAX;
+		fovea_shot_ycc_rgb(ycca[0], ycca[1], ycca[2], rgba);
+		rgba[3] = ycca[3] & FOVEA_SHOT_ALPHA_MAX;
 	}
 }
 
-static void shot_lv(const struct fenykl_shot_frame *f, unsigned int y, uint8_t *rgb)
+static void shot_lv(const struct fovea_shot_frame *f, unsigned int y, uint8_t *rgb)
 {
 	const uint8_t *s = f->lv + (y - f->lv_y) * f->lv_pitch;
 	uint8_t *d = rgb + 3 * f->lv_x;
 
 	for (unsigned int x = 0; x < f->lv_w; x += 2, s += 4, d += 6) {
-		fenykl_shot_ycc_rgb(s[0], s[1], s[3], d);
-		fenykl_shot_ycc_rgb(s[2], s[1], s[3], d + 3);
+		fovea_shot_ycc_rgb(s[0], s[1], s[3], d);
+		fovea_shot_ycc_rgb(s[2], s[1], s[3], d + 3);
 	}
 }
 
@@ -53,21 +53,21 @@ static void shot_blend(uint8_t *d, const uint8_t *c)
 
 	if (!a)
 		return;
-	if (a == FENYKL_SHOT_ALPHA_MAX) {
+	if (a == FOVEA_SHOT_ALPHA_MAX) {
 		d[0] = c[0];
 		d[1] = c[1];
 		d[2] = c[2];
 		return;
 	}
 	for (unsigned int i = 0; i < 3; i++)
-		d[i] = (uint8_t)((c[i] * a + d[i] * (FENYKL_SHOT_ALPHA_MAX - a)) / FENYKL_SHOT_ALPHA_MAX);
+		d[i] = (uint8_t)((c[i] * a + d[i] * (FOVEA_SHOT_ALPHA_MAX - a)) / FOVEA_SHOT_ALPHA_MAX);
 }
 
-static void shot_layer(const struct fenykl_shot_layer *l, unsigned int y, uint8_t *rgb)
+static void shot_layer(const struct fovea_shot_layer *l, unsigned int y, uint8_t *rgb)
 {
 	const uint8_t *s = l->pix + y * l->pitch;
 
-	for (unsigned int x = 0; x < FENYKL_DISP_W; x++, rgb += 3) {
+	for (unsigned int x = 0; x < FOVEA_DISP_W; x++, rgb += 3) {
 		unsigned int i = s[x * l->bpp / 8];
 
 		if (l->bpp == 4)
@@ -78,7 +78,7 @@ static void shot_layer(const struct fenykl_shot_layer *l, unsigned int y, uint8_
 }
 
 /* Nearest source pixel, like the display's scaler stretching w x h onto to_w x to_h. */
-static void shot_frames(const struct fenykl_shot_frames *fr, unsigned int y, uint8_t *rgb)
+static void shot_frames(const struct fovea_shot_frames *fr, unsigned int y, uint8_t *rgb)
 {
 	const uint8_t *s = fr->pix + y * fr->h / fr->to_h * fr->pitch;
 
@@ -93,20 +93,20 @@ static void shot_frames(const struct fenykl_shot_frames *fr, unsigned int y, uin
 	}
 }
 
-void fenykl_shot_compose(const struct fenykl_shot_frame *f, unsigned int y, uint8_t *rgb)
+void fovea_shot_compose(const struct fovea_shot_frame *f, unsigned int y, uint8_t *rgb)
 {
-	for (unsigned int i = 0; i < 3 * FENYKL_DISP_W; i++)
+	for (unsigned int i = 0; i < 3 * FOVEA_DISP_W; i++)
 		rgb[i] = 0;
 	if (f->lv && y >= f->lv_y && y < f->lv_y + f->lv_h)
 		shot_lv(f, y, rgb);
 	if (f->frames.pix && y < f->frames.to_h)
 		shot_frames(&f->frames, y, rgb);
-	for (unsigned int l = 0; l < FENYKL_SHOT_LAYERS; l++)
+	for (unsigned int l = 0; l < FOVEA_SHOT_LAYERS; l++)
 		if (f->layer[l].pix)
 			shot_layer(&f->layer[l], y, rgb);
 }
 
-void fenykl_shot_stretch(const uint8_t *in, unsigned int in_w, uint8_t *out, unsigned int out_w)
+void fovea_shot_stretch(const uint8_t *in, unsigned int in_w, uint8_t *out, unsigned int out_w)
 {
 	/* source position of the output pixel centre, 16.16 */
 	uint32_t step = (in_w << 16) / out_w;
@@ -136,7 +136,7 @@ static char *shot_dec(char *p, unsigned int v)
 	return p;
 }
 
-unsigned int fenykl_shot_ppm_header(char *out, unsigned int w, unsigned int h)
+unsigned int fovea_shot_ppm_header(char *out, unsigned int w, unsigned int h)
 {
 	char *p = out;
 

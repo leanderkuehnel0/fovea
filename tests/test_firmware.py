@@ -4,7 +4,7 @@ import os
 import pytest
 from conftest import stock_image
 
-from fenykl.firmware import (
+from fovea.firmware import (
     HEAD_TAIL_SIZE,
     Block,
     BlockHeader,

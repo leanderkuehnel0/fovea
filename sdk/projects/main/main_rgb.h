@@ -10,9 +10,9 @@
 /* 1: option "RGB test" (System) inverts one channel of stills (diagnostic: the 2026-11-18 test) */
 #define MAIN_RGBTEST 0
 
-#if FENYKL_HAS_IMG_EXEC && FENYKL_TARGET_EPL3
+#if FOVEA_HAS_IMG_EXEC && FOVEA_TARGET_EPL3
 /*
- * Hook, CPU0, a still build after the original (fenykl_img_still_build): the camera's curves of
+ * Hook, CPU0, a still build after the original (fovea_img_still_build): the camera's curves of
  * state through adj (main_rgb_px.h: the Color Chrome lift and the toning; NULL: none) into blk;
  * gen changes with adj's contents. true if the block now holds our curves; without adj, a block
  * that held ours gets the camera's back.

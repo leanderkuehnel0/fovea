@@ -1,5 +1,5 @@
 /* birddetect6's network (sdk/projects/birddetect6/net.c, generated code) in the GDB simulator
-   against the fenykl-nn test vectors (vectors.json, turned into C by tests/test_birddetect6_sim.py).
+   against the fovea-nn test vectors (vectors.json, turned into C by tests/test_birddetect6_sim.py).
    Prints one FAIL line per mismatch and the per-layer count of matching vectors. plugin_main sets
    sim_exit_code to the failure bit mask (0 = pass):
      1   a layer's checksum differs on some vector

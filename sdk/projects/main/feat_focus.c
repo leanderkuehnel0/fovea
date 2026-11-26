@@ -13,7 +13,7 @@
 #define FEAT_FOCUS_TEXT_SIZE (sizeof(FEAT_FOCUS_LABEL) - 1 + MAIN_FMT_DIST_SIZE)
 
 struct feat_focus_state {
-	struct fenykl_hud_elem elem;
+	struct fovea_hud_elem elem;
 	struct feat_focus_filter filter;
 	char text[FEAT_FOCUS_TEXT_SIZE];
 	uint32_t changes;	/* values drawn */
@@ -29,25 +29,25 @@ static struct feat_focus_state feat_focus_st = {
 		.bg = MAIN_LAYOUT_BG,
 		.align = MAIN_LAYOUT_ALIGN,
 		.style = MAIN_LAYOUT_STYLE,
-		.ink = FENYKL_HUD_WHITE,
+		.ink = FOVEA_HUD_WHITE,
 		.lazy = true,	/* two 16 KiB pool blocks: none while hidden (manual lens, option off) */
 	},
 	.text = FEAT_FOCUS_LABEL,
 };
 
-static FENYKL_LOG_MODULE(feat_focus_log, "focus", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(feat_focus_log, "focus", FOVEA_LOG_INFO);
 
-FENYKL_CFG_BOOL(feat_focus_show, "main.focus.show", "Focus distance", &main_grp_hud, 1);
+FOVEA_CFG_BOOL(feat_focus_show, "main.focus.show", "Focus distance", &main_grp_hud, 1);
 
 /* Focus distance in mm, FEAT_FOCUS_HIDDEN without a lens */
 uint32_t feat_focus_read(void)
 {
-	if (!fenykl_lens_attached())
+	if (!fovea_lens_attached())
 		return FEAT_FOCUS_HIDDEN;
-	return fenykl_lens_focus_mm();
+	return fovea_lens_focus_mm();
 }
 
-/* Width of the widest line of any main_fmt_dist text in the layout style, or FENYKL_HUD_E*.
+/* Width of the widest line of any main_fmt_dist text in the layout style, or FOVEA_HUD_E*.
    Digits are drawn with the widest digit. */
 static int feat_focus_widest(void)
 {
@@ -60,7 +60,7 @@ static int feat_focus_widest(void)
 
 	for (char c = '0'; c <= '9'; c++) {
 		const char s[2] = { c, 0 };
-		int w = fenykl_hud_text_width(MAIN_LAYOUT_STYLE, s);
+		int w = fovea_hud_text_width(MAIN_LAYOUT_STYLE, s);
 
 		if (w < 0)
 			return w;
@@ -68,14 +68,14 @@ static int feat_focus_widest(void)
 			digit = c, digit_w = w;
 	}
 	for (unsigned int f = 0; f < sizeof(forms) / sizeof(forms[0]); f++) {
-		char s[FENYKL_HUD_TEXT_MAX + 1];
+		char s[FOVEA_HUD_TEXT_MAX + 1];
 		unsigned int i;
 		int w;
 
 		for (i = 0; forms[f][i]; i++)
 			s[i] = forms[f][i] == '#' ? digit : forms[f][i];
 		s[i] = 0;
-		w = fenykl_hud_text_width(MAIN_LAYOUT_STYLE, s);
+		w = fovea_hud_text_width(MAIN_LAYOUT_STYLE, s);
 		if (w < 0)
 			return w;
 		if (w > widest)
@@ -85,26 +85,26 @@ static int feat_focus_widest(void)
 }
 
 /* Adds e for a label line over any main_fmt_dist text, after checking that both fit */
-int feat_focus_add(struct fenykl_hud_elem *e, const char *label,
-		   const struct fenykl_log_module *log)
+int feat_focus_add(struct fovea_hud_elem *e, const char *label,
+		   const struct fovea_log_module *log)
 {
-	int w = feat_focus_widest(), lw = fenykl_hud_text_width(MAIN_LAYOUT_STYLE, label);
+	int w = feat_focus_widest(), lw = fovea_hud_text_width(MAIN_LAYOUT_STYLE, label);
 	int r;
 
 	if (w < 0 || lw < 0) {
-		fenykl_log_err(log, "text width %d/%d: no usable font", w, lw);
+		fovea_log_err(log, "text width %d/%d: no usable font", w, lw);
 		return w < 0 ? w : lw;
 	}
 	if (lw > w)
 		w = lw;
-	if (w + FENYKL_HUD_LV_MARGIN > e->w) {
-		fenykl_log_err(log, "widest text %d px does not fit the %d px element", w, e->w);
-		return FENYKL_HUD_EGLYPH;
+	if (w + FOVEA_HUD_LV_MARGIN > e->w) {
+		fovea_log_err(log, "widest text %d px does not fit the %d px element", w, e->w);
+		return FOVEA_HUD_EGLYPH;
 	}
-	r = fenykl_hud_add(e);
-	fenykl_log_info(log, "element %dx%d at (%d,%d)", e->w, e->h, e->x, e->y);
+	r = fovea_hud_add(e);
+	fovea_log_info(log, "element %dx%d at (%d,%d)", e->w, e->h, e->x, e->y);
 	if (r)
-		fenykl_log_err(log, "hud add %d", r);
+		fovea_log_err(log, "hud add %d", r);
 	return r;
 }
 
@@ -120,33 +120,33 @@ static void feat_focus_tick(void)
 	int r;
 
 	a = feat_focus_read();
-	fenykl_task_sleep(FEAT_FOCUS_PAIR_MS);
+	fovea_task_sleep(FEAT_FOCUS_PAIR_MS);
 	b = feat_focus_read();
 	if (!feat_focus_filter(&st->filter, a, b, feat_focus_show, &v))
 		return;
 	if (v == FEAT_FOCUS_HIDDEN) {
-		fenykl_hud_hide(&st->elem);
+		fovea_hud_hide(&st->elem);
 		st->filter.shown = v;
-		fenykl_log_dbg(&feat_focus_log, "hidden (lens %u, show %d)",
-			       fenykl_lens_attached(), feat_focus_show);
+		fovea_log_dbg(&feat_focus_log, "hidden (lens %u, show %d)",
+			       fovea_lens_attached(), feat_focus_show);
 		return;
 	}
 	main_fmt_dist(st->text + sizeof(FEAT_FOCUS_LABEL) - 1, v);
-	r = fenykl_hud_text(&st->elem, st->text);
+	r = fovea_hud_text(&st->elem, st->text);
 	if (r) {
 		/* retried every tick: log the first only */
 		if (st->refused++ == 0)
-			fenykl_log_warn(&feat_focus_log, "%u mm not drawn: %d", v, r);
+			fovea_log_warn(&feat_focus_log, "%u mm not drawn: %d", v, r);
 		return;
 	}
 	st->filter.shown = v;
 	st->changes++;
-	fenykl_log_dbg(&feat_focus_log, "%u mm", v);
+	fovea_log_dbg(&feat_focus_log, "%u mm", v);
 }
 
 static void feat_focus_stop(void)
 {
-	fenykl_hud_hide(&feat_focus_st.elem);
+	fovea_hud_hide(&feat_focus_st.elem);
 	feat_focus_st.filter.shown = FEAT_FOCUS_HIDDEN;
 }
 
@@ -154,10 +154,10 @@ static void feat_focus_status(void)
 {
 	const struct feat_focus_state *st = &feat_focus_st;
 
-	fenykl_log_info(&feat_focus_log, "shown %u changes %u unstable %u held %u", st->filter.shown,
+	fovea_log_info(&feat_focus_log, "shown %u changes %u unstable %u held %u", st->filter.shown,
 			st->changes, st->filter.unstable, st->filter.held);
 	if (st->refused)
-		fenykl_log_warn(&feat_focus_log, "refused %u", st->refused);
+		fovea_log_warn(&feat_focus_log, "refused %u", st->refused);
 }
 
 const struct main_feat feat_focus = {

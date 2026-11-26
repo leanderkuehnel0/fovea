@@ -8,7 +8,7 @@
 #include <body.h>
 
 /* Built for targets with the peak capability only (plugin.toml); elsewhere it does nothing. */
-#if FENYKL_HAS_PEAK
+#if FOVEA_HAS_PEAK
 /* img_exec hook (main_img_hook.c), after the R/B swap: r is the pass's result, t_start the timer
    at the hook's entry; returns r. Any task, any core. */
 unsigned int main_peak_after(void *ctrl, unsigned int r, uint32_t t_start);

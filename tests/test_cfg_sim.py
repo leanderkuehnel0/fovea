@@ -45,11 +45,11 @@ MEMORY = [
     POWERON,
     region("0x6059c000,0x1000"),
 ]
-SLOTS = ("C:\\FENYKL.CF0", "C:\\FENYKL.CF1", "C:\\FENYKL.CFG")
+SLOTS = ("C:\\FOVEA.CF0", "C:\\FOVEA.CF1", "C:\\FOVEA.CFG")
 
 
 def slot_file(seq: int, lines: list[str], version: int = 1) -> bytes:
-    text = f"fenykl-cfg {version} seq={seq}\n" + "".join(f"{line}\n" for line in lines)
+    text = f"fovea-cfg {version} seq={seq}\n" + "".join(f"{line}\n" for line in lines)
     return text.encode() + f"crc={zlib.crc32(text.encode()):08X}\n".encode()
 
 
@@ -120,7 +120,7 @@ def body(text: str) -> tuple[int, list[str]]:
     *lines, crc = text.split("\n")[:-1]
     assert crc == f"crc={zlib.crc32(('\n'.join(lines) + '\n').encode()):08X}"
     version, seq = lines[0].split(" seq=")
-    assert version == "fenykl-cfg 1"
+    assert version == "fovea-cfg 1"
     return int(seq), lines[1:]
 
 

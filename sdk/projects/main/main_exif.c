@@ -3,7 +3,7 @@
  * (sdk/docs/exif.md).
  *
  * A lens without contacts leaves the EXIF lens fields at 0. exif_serialize writes a still's TIFF
- * structure from its EXIF record (body.h, FENYKL_EXIF_*), JPEG and ORF alike; the hook fills the
+ * structure from its EXIF record (body.h, FOVEA_EXIF_*), JPEG and ORF alike; the hook fills the
  * record, calls the original and puts the firmware's bytes back:
  *  - with "Lens focal" set, where the camera has no lens values (FocalLength and FNumber 0):
  *    FocalLength, FNumber (the camera cannot read the aperture ring: the option's value) and
@@ -17,11 +17,11 @@
 #include "main.h"
 #include "main_exif.h"
 #include "main_exif_px.h"
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 #include "main_film.h"
 #endif
 
-#if FENYKL_HAS_EXIF
+#if FOVEA_HAS_EXIF
 
 #define MAIN_EXIF_FOCAL_DEN 10u		/* the camera's denominators: 0/10 */
 #define MAIN_EXIF_FNUMBER_DEN 100u
@@ -30,13 +30,13 @@
 struct main_exif_set {
 	bool lens, look;
 	uint32_t focal10, f100, apex;
-	char lens_name[FENYKL_EXIF_TEXT_N];
-	char look_name[FENYKL_EXIF_TEXT_N];
+	char lens_name[FOVEA_EXIF_TEXT_N];
+	char look_name[FOVEA_EXIF_TEXT_N];
 };
 
 /* The record's bytes the hook writes, saved to be put back after the original. */
 struct main_exif_saved {
-	uint8_t desc[FENYKL_EXIF_TEXT_N], model[FENYKL_EXIF_TEXT_N];
+	uint8_t desc[FOVEA_EXIF_TEXT_N], model[FOVEA_EXIF_TEXT_N];
 	uint8_t maxap[8], focal[8], fnumber[8];
 	uint8_t eq_maxap_min[2], eq_maxap_max[2], eq_focal_min[2], eq_focal_max[2], eq_maxap[2];
 };
@@ -54,9 +54,9 @@ struct main_exif_state {
 static struct main_exif_state main_exif_st;
 static struct main_exif_set main_exif_sets[2];
 
-static FENYKL_LOG_MODULE(main_exif_log, "exif", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_exif_log, "exif", FOVEA_LOG_INFO);
 
-static void main_exif_apply(const struct fenykl_cfg_opt *o, int32_t old);
+static void main_exif_apply(const struct fovea_cfg_opt *o, int32_t old);
 
 /* focal lengths in tenths of a mm, 0 = off; f-numbers in hundredths */
 static const uint16_t main_exif_focals[] = {
@@ -99,20 +99,20 @@ _Static_assert(MAIN_EXIF_N(main_exif_fnumbers) == MAIN_EXIF_N(main_exif_fnumber_
 	       MAIN_EXIF_N(main_exif_fnumbers) == MAIN_EXIF_N(main_exif_fnumber_texts), "f-numbers");
 
 /* Order 6: after Shooting, before System. */
-static FENYKL_CFG_GROUP(main_grp_lens, "Lens", 6);
-FENYKL_CFG_ENUM(main_exif_focal, "main.lens.focal", "Lens focal", &main_grp_lens, 0,
+static FOVEA_CFG_GROUP(main_grp_lens, "Lens", 6);
+FOVEA_CFG_ENUM(main_exif_focal, "main.lens.focal", "Lens focal", &main_grp_lens, 0,
 		main_exif_focal_names, .texts = main_exif_focal_texts,
 		.on_change = main_exif_apply);
-FENYKL_CFG_ENUM(main_exif_fnumber, "main.lens.f", "Lens aperture", &main_grp_lens, 7,
+FOVEA_CFG_ENUM(main_exif_fnumber, "main.lens.f", "Lens aperture", &main_grp_lens, 7,
 		main_exif_fnumber_names, .texts = main_exif_fnumber_texts,
 		.on_change = main_exif_apply);
 
-static void main_exif_apply(const struct fenykl_cfg_opt *o, int32_t old)
+static void main_exif_apply(const struct fovea_cfg_opt *o, int32_t old)
 {
 	(void)o;
 	(void)old;
 	main_exif_update();
-	fenykl_log_info(&main_exif_log, "lens %s, %s", main_exif_focal_texts[main_exif_focal],
+	fovea_log_info(&main_exif_log, "lens %s, %s", main_exif_focal_texts[main_exif_focal],
 			main_exif_fnumber_texts[main_exif_fnumber]);
 }
 
@@ -134,7 +134,7 @@ void main_exif_update(void)
 	s->lens = s->focal10 != 0;
 	main_exif_lens_name(s->lens_name, sizeof(s->lens_name), s->focal10, s->f100);
 	s->look = false;
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 	if (main_film_cur()) {
 		main_exif_look_name(s->look_name, sizeof(s->look_name),
 				    main_film_label(main_film_cur()), main_film_percent());
@@ -159,38 +159,38 @@ static uint32_t main_exif_le32(const uint8_t *p)
 /* The lens fields: saved into sv, then the set's values written. */
 static void main_exif_lens(uint8_t *r, const struct main_exif_set *s, struct main_exif_saved *sv)
 {
-	main_exif_copy(sv->model, r + FENYKL_EXIF_LENS_MODEL, FENYKL_EXIF_TEXT_N);
-	main_exif_copy(sv->maxap, r + FENYKL_EXIF_MAXAP, 8);
-	main_exif_copy(sv->focal, r + FENYKL_EXIF_FOCAL, 8);
-	main_exif_copy(sv->fnumber, r + FENYKL_EXIF_FNUMBER, 8);
-	main_exif_copy(sv->eq_maxap_min, r + FENYKL_EXIF_MAXAP_MIN, 2);
-	main_exif_copy(sv->eq_maxap_max, r + FENYKL_EXIF_MAXAP_MAX, 2);
-	main_exif_copy(sv->eq_focal_min, r + FENYKL_EXIF_FOCAL_MIN, 2);
-	main_exif_copy(sv->eq_focal_max, r + FENYKL_EXIF_FOCAL_MAX, 2);
-	main_exif_copy(sv->eq_maxap, r + FENYKL_EXIF_MAXAP_LENS, 2);
+	main_exif_copy(sv->model, r + FOVEA_EXIF_LENS_MODEL, FOVEA_EXIF_TEXT_N);
+	main_exif_copy(sv->maxap, r + FOVEA_EXIF_MAXAP, 8);
+	main_exif_copy(sv->focal, r + FOVEA_EXIF_FOCAL, 8);
+	main_exif_copy(sv->fnumber, r + FOVEA_EXIF_FNUMBER, 8);
+	main_exif_copy(sv->eq_maxap_min, r + FOVEA_EXIF_MAXAP_MIN, 2);
+	main_exif_copy(sv->eq_maxap_max, r + FOVEA_EXIF_MAXAP_MAX, 2);
+	main_exif_copy(sv->eq_focal_min, r + FOVEA_EXIF_FOCAL_MIN, 2);
+	main_exif_copy(sv->eq_focal_max, r + FOVEA_EXIF_FOCAL_MAX, 2);
+	main_exif_copy(sv->eq_maxap, r + FOVEA_EXIF_MAXAP_LENS, 2);
 
-	main_exif_text(r + FENYKL_EXIF_LENS_MODEL, FENYKL_EXIF_TEXT_N, s->lens_name, 0);
-	main_exif_rational(r + FENYKL_EXIF_FOCAL, s->focal10, MAIN_EXIF_FOCAL_DEN);
-	main_exif_rational(r + FENYKL_EXIF_FNUMBER, s->f100, MAIN_EXIF_FNUMBER_DEN);
-	main_exif_rational(r + FENYKL_EXIF_MAXAP, s->apex, MAIN_EXIF_APEX_DEN);
-	main_exif_u16(r + FENYKL_EXIF_MAXAP_MIN, s->apex);
-	main_exif_u16(r + FENYKL_EXIF_MAXAP_MAX, s->apex);
-	main_exif_u16(r + FENYKL_EXIF_MAXAP_LENS, s->apex);
-	main_exif_u16(r + FENYKL_EXIF_FOCAL_MIN, (s->focal10 + 5u) / 10u);
-	main_exif_u16(r + FENYKL_EXIF_FOCAL_MAX, (s->focal10 + 5u) / 10u);
+	main_exif_text(r + FOVEA_EXIF_LENS_MODEL, FOVEA_EXIF_TEXT_N, s->lens_name, 0);
+	main_exif_rational(r + FOVEA_EXIF_FOCAL, s->focal10, MAIN_EXIF_FOCAL_DEN);
+	main_exif_rational(r + FOVEA_EXIF_FNUMBER, s->f100, MAIN_EXIF_FNUMBER_DEN);
+	main_exif_rational(r + FOVEA_EXIF_MAXAP, s->apex, MAIN_EXIF_APEX_DEN);
+	main_exif_u16(r + FOVEA_EXIF_MAXAP_MIN, s->apex);
+	main_exif_u16(r + FOVEA_EXIF_MAXAP_MAX, s->apex);
+	main_exif_u16(r + FOVEA_EXIF_MAXAP_LENS, s->apex);
+	main_exif_u16(r + FOVEA_EXIF_FOCAL_MIN, (s->focal10 + 5u) / 10u);
+	main_exif_u16(r + FOVEA_EXIF_FOCAL_MAX, (s->focal10 + 5u) / 10u);
 }
 
 static void main_exif_lens_back(uint8_t *r, const struct main_exif_saved *sv)
 {
-	main_exif_copy(r + FENYKL_EXIF_LENS_MODEL, sv->model, FENYKL_EXIF_TEXT_N);
-	main_exif_copy(r + FENYKL_EXIF_MAXAP, sv->maxap, 8);
-	main_exif_copy(r + FENYKL_EXIF_FOCAL, sv->focal, 8);
-	main_exif_copy(r + FENYKL_EXIF_FNUMBER, sv->fnumber, 8);
-	main_exif_copy(r + FENYKL_EXIF_MAXAP_MIN, sv->eq_maxap_min, 2);
-	main_exif_copy(r + FENYKL_EXIF_MAXAP_MAX, sv->eq_maxap_max, 2);
-	main_exif_copy(r + FENYKL_EXIF_FOCAL_MIN, sv->eq_focal_min, 2);
-	main_exif_copy(r + FENYKL_EXIF_FOCAL_MAX, sv->eq_focal_max, 2);
-	main_exif_copy(r + FENYKL_EXIF_MAXAP_LENS, sv->eq_maxap, 2);
+	main_exif_copy(r + FOVEA_EXIF_LENS_MODEL, sv->model, FOVEA_EXIF_TEXT_N);
+	main_exif_copy(r + FOVEA_EXIF_MAXAP, sv->maxap, 8);
+	main_exif_copy(r + FOVEA_EXIF_FOCAL, sv->focal, 8);
+	main_exif_copy(r + FOVEA_EXIF_FNUMBER, sv->fnumber, 8);
+	main_exif_copy(r + FOVEA_EXIF_MAXAP_MIN, sv->eq_maxap_min, 2);
+	main_exif_copy(r + FOVEA_EXIF_MAXAP_MAX, sv->eq_maxap_max, 2);
+	main_exif_copy(r + FOVEA_EXIF_FOCAL_MIN, sv->eq_focal_min, 2);
+	main_exif_copy(r + FOVEA_EXIF_FOCAL_MAX, sv->eq_focal_max, 2);
+	main_exif_copy(r + FOVEA_EXIF_MAXAP_LENS, sv->eq_maxap, 2);
 }
 
 static void main_exif_hook(void *rec, void *out)
@@ -201,21 +201,21 @@ static void main_exif_hook(void *rec, void *out)
 	struct main_exif_saved sv;
 	bool lens = false, look = false;
 
-	if (FENYKL_CORE_ID() != 0) {
+	if (FOVEA_CORE_ID() != 0) {
 		st->other_core++;
-		FENYKL_ORIG(exif_serialize)(rec, out);
+		FOVEA_ORIG(exif_serialize)(rec, out);
 		return;
 	}
 	st->calls++;
 	s = &main_exif_sets[st->sel & 1u];
-	if (!fenykl_exif_rec(rec)) {
+	if (!fovea_exif_rec(rec)) {
 		st->bad++;
-		FENYKL_ORIG(exif_serialize)(rec, out);
+		FOVEA_ORIG(exif_serialize)(rec, out);
 		return;
 	}
 	if (s->lens) {
 		/* a lens with contacts filled these: keep its values */
-		if (main_exif_le32(r + FENYKL_EXIF_FOCAL) || main_exif_le32(r + FENYKL_EXIF_FNUMBER)) {
+		if (main_exif_le32(r + FOVEA_EXIF_FOCAL) || main_exif_le32(r + FOVEA_EXIF_FNUMBER)) {
 			st->kept++;
 		} else {
 			main_exif_lens(r, s, &sv);
@@ -226,21 +226,21 @@ static void main_exif_hook(void *rec, void *out)
 		}
 	}
 	if (s->look) {
-		main_exif_copy(sv.desc, r + FENYKL_EXIF_DESC, FENYKL_EXIF_TEXT_N);
-		main_exif_text(r + FENYKL_EXIF_DESC, FENYKL_EXIF_TEXT_N, s->look_name, ' ');
+		main_exif_copy(sv.desc, r + FOVEA_EXIF_DESC, FOVEA_EXIF_TEXT_N);
+		main_exif_text(r + FOVEA_EXIF_DESC, FOVEA_EXIF_TEXT_N, s->look_name, ' ');
 		look = true;
 		st->look++;
 	}
 	st->last_look = look;
 
-	FENYKL_ORIG(exif_serialize)(rec, out);
+	FOVEA_ORIG(exif_serialize)(rec, out);
 
 	if (lens)
 		main_exif_lens_back(r, &sv);
 	if (look)
-		main_exif_copy(r + FENYKL_EXIF_DESC, sv.desc, FENYKL_EXIF_TEXT_N);
+		main_exif_copy(r + FOVEA_EXIF_DESC, sv.desc, FOVEA_EXIF_TEXT_N);
 }
-FENYKL_HOOK(exif_serialize, main_exif_hook);
+FOVEA_HOOK(exif_serialize, main_exif_hook);
 
 void main_exif_start(void)
 {
@@ -248,9 +248,9 @@ void main_exif_start(void)
 	int r;
 
 	main_exif_update();
-	r = fenykl_hook_install(&fenykl_hook_exif_serialize);
+	r = fovea_hook_install(&fovea_hook_exif_serialize);
 	st->installed = r == 0;
-	fenykl_log_info(&main_exif_log, "hook exif_serialize install %d", r);
+	fovea_log_info(&main_exif_log, "hook exif_serialize install %d", r);
 }
 
 /* Logs each file whose EXIF got our values (the newest when several came within a tick). */
@@ -262,7 +262,7 @@ void main_exif_tick(void)
 	if (!st->installed)
 		return;
 	if (lens != st->logged_lens || look != st->logged_look) {
-		fenykl_log_info(&main_exif_log, "file: lens %u/10 mm f %u/100, look %s",
+		fovea_log_info(&main_exif_log, "file: lens %u/10 mm f %u/100, look %s",
 				lens != st->logged_lens ? st->last_focal10 : 0,
 				lens != st->logged_lens ? st->last_f100 : 0,
 				st->last_look ? "named" : "none");
@@ -271,7 +271,7 @@ void main_exif_tick(void)
 	}
 	if (kept != st->logged_kept) {
 		st->logged_kept = kept;
-		fenykl_log_info(&main_exif_log, "file: the lens reported its values, kept");
+		fovea_log_info(&main_exif_log, "file: the lens reported its values, kept");
 	}
 }
 
@@ -281,9 +281,9 @@ void main_exif_status(void)
 
 	if (!st->installed)
 		return;
-	fenykl_log_info(&main_exif_log, "exif: calls %u lens %u kept %u look %u", st->calls,
+	fovea_log_info(&main_exif_log, "exif: calls %u lens %u kept %u look %u", st->calls,
 			st->lens, st->kept, st->look);
-	fenykl_log_info(&main_exif_log, "  bad %u cpu1 %u", st->bad, st->other_core);
+	fovea_log_info(&main_exif_log, "  bad %u cpu1 %u", st->bad, st->other_core);
 }
 
 #endif

@@ -9,7 +9,7 @@
          the image stays as it was
      8   the worker returns on the stop flag and clears ready
      16  the test's steps all ran */
-#include <fenykl.h>
+#include <fovea.h>
 #include "../../../sdk/projects/main/main_grain_cpu1.h"
 #include "../../../sdk/projects/main/main_grain_raw.h"
 
@@ -26,7 +26,7 @@
 
 uint32_t sim_exit_code = 99;
 volatile uint32_t t_purges;
-FENYKL_SHARED struct main_grain_job main_grain_job;
+FOVEA_SHARED struct main_grain_job main_grain_job;
 void main_grain_worker(void *arg);
 
 static int8_t t_tex[T_TEX * T_TEX];
@@ -80,11 +80,11 @@ static void t_post(volatile struct main_grain_job *j, uint32_t seq, uint32_t can
    region reads 0, so never inside the work). */
 void t_on_sleep(void)
 {
-	volatile struct main_grain_job *j = FENYKL_SHARED_PTR(main_grain_job);
+	volatile struct main_grain_job *j = FOVEA_SHARED_PTR(main_grain_job);
 
 	switch (t_step++) {
 	case 0:	/* the first poll: request 7 was there before the worker and is not taken */
-		if (!j->ready || j->core != FENYKL_CORE_ID() || j->beats != 1 || j->taken || j->done)
+		if (!j->ready || j->core != FOVEA_CORE_ID() || j->beats != 1 || j->taken || j->done)
 			t_fail |= 1;
 		t_image(T_BUF);
 		t_purges0 = t_purges;
@@ -103,7 +103,7 @@ void t_on_sleep(void)
 		if (j->taken != 9 || j->done != 9 || j->result != MAIN_GRAIN_JOB_ABANDONED ||
 		    !t_same() || t_purges != t_purges0 + 2)
 			t_fail |= 4;
-		FENYKL_SHARED_PTR(fenykl_cpu1_ctl)->stop = 1;
+		FOVEA_SHARED_PTR(fovea_cpu1_ctl)->stop = 1;
 		break;
 	default:
 		t_fail |= 8;	/* a poll after the stop flag */
@@ -113,7 +113,7 @@ void t_on_sleep(void)
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
-	volatile struct main_grain_job *j = FENYKL_SHARED_PTR(main_grain_job);
+	volatile struct main_grain_job *j = FOVEA_SHARED_PTR(main_grain_job);
 	uint32_t s = 12345, k = T_K;
 
 	(void)load_base;

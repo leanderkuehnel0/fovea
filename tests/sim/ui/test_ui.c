@@ -5,11 +5,11 @@
  * the value text with edit arrows and clamping, the "not saved" header (the real cfg library
  * saving to the mock card of tests/sim/log/fw.S and cfg/fw.S), and the borrowed lang ids on a fake
  * language table: lent at entry, given back on every way out (MENU, system event, exit action,
- * the tick's stray check), and fenykl_ui_install's EAGAIN and all-or-nothing stock check.
+ * the tick's stray check), and fovea_ui_install's EAGAIN and all-or-nothing stock check.
  * gui_data_set is mocked (fw.S here) and records the published slot.
  * plugin_main sets sim_exit_code to 0 or 1 + the number of the first failed check.
  */
-#include <fenykl.h>
+#include <fovea.h>
 #include "../../../sdk/lib/ui_int.h"
 
 #define SIM_FAT_MOUNTED (*(volatile uint16_t *)0x6059C978u)
@@ -51,8 +51,8 @@ struct sim_state {
 	uint32_t flags[8];
 	struct sim_lang lang;
 	/* synthetic option tables */
-	int32_t values[FENYKL_UI_OPTS_MAX + 1];
-	struct fenykl_cfg_opt opts[FENYKL_UI_OPTS_MAX + 1];
+	int32_t values[FOVEA_UI_OPTS_MAX + 1];
+	struct fovea_cfg_opt opts[FOVEA_UI_OPTS_MAX + 1];
 };
 
 static struct sim_state sim;
@@ -68,25 +68,25 @@ uint32_t sim_exit_code = 99;
 
 static const char *const sim_xyz[] = { "x", "y", "z" };
 
-FENYKL_CFG_GROUP(sim_alpha, "Alpha", 2);
-FENYKL_CFG_BOOL(a0, "a.0", "A0", &sim_alpha, 0);
-FENYKL_CFG_BOOL(a1, "a.1", "A1", &sim_alpha, 0);
-FENYKL_CFG_BOOL(a2, "a.2", "A2", &sim_alpha, 0);
-FENYKL_CFG_BOOL(a3, "a.3", "A3", &sim_alpha, 0);
-FENYKL_CFG_BOOL(a4, "a.4", "A4", &sim_alpha, 0);
-FENYKL_CFG_BOOL(a5, "a.5", "A5", &sim_alpha, 0);
-FENYKL_CFG_BOOL(a6, "a.6", "A6", &sim_alpha, 0);
-FENYKL_CFG_BOOL(a7, "a.7", "A7", &sim_alpha, 0);
-FENYKL_CFG_BOOL(a8, "a.8", "Fifteen chars a", &sim_alpha, 0);
-FENYKL_CFG_INT(hidden, "hidden", "Hidden", NULL, 0, 0, 9, 1);
-FENYKL_CFG_GROUP(sim_beta, "Beta", 1);
-FENYKL_CFG_BOOL(b_bool, "b.bool", "Bool", &sim_beta, 0);
-FENYKL_CFG_ENUM(b_enum, "b.enum", "Enum", &sim_beta, 0, sim_xyz);
-FENYKL_CFG_INT(b_int, "b.int", "Int", &sim_beta, 10, 0, 20, 5);
-FENYKL_CFG_INT(b_neg, "b.neg", "Neg", &sim_beta, 0, -3, 3, 2);
-FENYKL_CFG_INT(b_wide, "b.wide", "Wide", &sim_beta, 0x7FFFFFF8, 0, 0x7FFFFFFF, 1);
-FENYKL_CFG_GROUP(sim_gamma, "Gamma", 2);
-FENYKL_CFG_BOOL(g0, "g.0", "G0", &sim_gamma, 1);
+FOVEA_CFG_GROUP(sim_alpha, "Alpha", 2);
+FOVEA_CFG_BOOL(a0, "a.0", "A0", &sim_alpha, 0);
+FOVEA_CFG_BOOL(a1, "a.1", "A1", &sim_alpha, 0);
+FOVEA_CFG_BOOL(a2, "a.2", "A2", &sim_alpha, 0);
+FOVEA_CFG_BOOL(a3, "a.3", "A3", &sim_alpha, 0);
+FOVEA_CFG_BOOL(a4, "a.4", "A4", &sim_alpha, 0);
+FOVEA_CFG_BOOL(a5, "a.5", "A5", &sim_alpha, 0);
+FOVEA_CFG_BOOL(a6, "a.6", "A6", &sim_alpha, 0);
+FOVEA_CFG_BOOL(a7, "a.7", "A7", &sim_alpha, 0);
+FOVEA_CFG_BOOL(a8, "a.8", "Fifteen chars a", &sim_alpha, 0);
+FOVEA_CFG_INT(hidden, "hidden", "Hidden", NULL, 0, 0, 9, 1);
+FOVEA_CFG_GROUP(sim_beta, "Beta", 1);
+FOVEA_CFG_BOOL(b_bool, "b.bool", "Bool", &sim_beta, 0);
+FOVEA_CFG_ENUM(b_enum, "b.enum", "Enum", &sim_beta, 0, sim_xyz);
+FOVEA_CFG_INT(b_int, "b.int", "Int", &sim_beta, 10, 0, 20, 5);
+FOVEA_CFG_INT(b_neg, "b.neg", "Neg", &sim_beta, 0, -3, 3, 2);
+FOVEA_CFG_INT(b_wide, "b.wide", "Wide", &sim_beta, 0x7FFFFFF8, 0, 0x7FFFFFFF, 1);
+FOVEA_CFG_GROUP(sim_gamma, "Gamma", 2);
+FOVEA_CFG_BOOL(g0, "g.0", "G0", &sim_gamma, 1);
 
 #define SIM_ROWS 15
 
@@ -209,7 +209,7 @@ static bool lang_stock(void)
 
 static bool lang_lent(void)
 {
-	for (unsigned int k = 0; k < FENYKL_UI_OPTS_MAX; k++) {
+	for (unsigned int k = 0; k < FOVEA_UI_OPTS_MAX; k++) {
 		uint32_t want = k < fui.nopts ? (uint32_t)fui.labels[k] :
 			(uint32_t)&sim.lang.strings[fui_borrowed_ids[k] % SIM_STRINGS];
 
@@ -217,7 +217,7 @@ static bool lang_lent(void)
 			return false;
 	}
 	return u16eq((const uint16_t *)lang(fui_borrowed_ids[FUI_TITLE_UNSAVED]),
-		     "Fenykl: not saved");
+		     "Fovea: not saved");
 }
 
 static bool lang_untouched(void)
@@ -247,7 +247,7 @@ static bool slot_ok(unsigned int n, unsigned int cursor, unsigned int page, unsi
 	if (s->count != (int8_t)n || s->page != page || s->visible != (int8_t)visible ||
 	    s->title != FUI_TITLE || s->pad != 0)
 		return false;
-	for (unsigned int i = 0; i < FENYKL_UI_OPTS_MAX; i++) {
+	for (unsigned int i = 0; i < FOVEA_UI_OPTS_MAX; i++) {
 		const struct fui_row *r = &s->row[i];
 
 		if (i >= n) {
@@ -268,15 +268,15 @@ static bool slot_ok(unsigned int n, unsigned int cursor, unsigned int page, unsi
 }
 
 /* n synthetic BOOL options, value i & 1, in one group. */
-static const struct fenykl_cfg_opt *sim_table(unsigned int n)
+static const struct fovea_cfg_opt *sim_table(unsigned int n)
 {
-	static const struct fenykl_cfg_group g = { .label = "G", .order = 1 };
+	static const struct fovea_cfg_group g = { .label = "G", .order = 1 };
 
 	for (unsigned int i = 0; i < n; i++) {
 		sim.values[i] = (int32_t)(i & 1);
-		sim.opts[i] = (struct fenykl_cfg_opt){ .name = "s", .label = "S", .group = &g,
+		sim.opts[i] = (struct fovea_cfg_opt){ .name = "s", .label = "S", .group = &g,
 						       .value = &sim.values[i], .max = 1,
-						       .type = FENYKL_CFG_BOOL };
+						       .type = FOVEA_CFG_BOOL };
 	}
 	return sim.opts;
 }
@@ -285,30 +285,30 @@ static const struct fenykl_cfg_opt *sim_table(unsigned int n)
 
 static void check_collect(void)
 {
-	const struct fenykl_cfg_opt *t;
+	const struct fovea_cfg_opt *t;
 
-	CHECK(1, fenykl_cfg_init() == FENYKL_CFG_ENOFILE);
-	CHECK(2, fui_collect(fenykl_cfg_start, fenykl_cfg_end) == 0 && fui.nopts == SIM_ROWS);
-	CHECK(3, fui.opts[0] == &fenykl_cfg_b_bool && fui.opts[4] == &fenykl_cfg_b_wide &&
-		 fui.opts[5] == &fenykl_cfg_a0 && fui.opts[13] == &fenykl_cfg_a8 &&
-		 fui.opts[14] == &fenykl_cfg_g0 && fui.cursor == 0);
-	t = sim_table(FENYKL_UI_OPTS_MAX + 1);
-	CHECK(4, fui_collect(t, t + FENYKL_UI_OPTS_MAX + 1) == FENYKL_UI_EOPTS);
-	CHECK(5, fui_collect(t, t) == FENYKL_UI_EOPTS);
+	CHECK(1, fovea_cfg_init() == FOVEA_CFG_ENOFILE);
+	CHECK(2, fui_collect(fovea_cfg_start, fovea_cfg_end) == 0 && fui.nopts == SIM_ROWS);
+	CHECK(3, fui.opts[0] == &fovea_cfg_b_bool && fui.opts[4] == &fovea_cfg_b_wide &&
+		 fui.opts[5] == &fovea_cfg_a0 && fui.opts[13] == &fovea_cfg_a8 &&
+		 fui.opts[14] == &fovea_cfg_g0 && fui.cursor == 0);
+	t = sim_table(FOVEA_UI_OPTS_MAX + 1);
+	CHECK(4, fui_collect(t, t + FOVEA_UI_OPTS_MAX + 1) == FOVEA_UI_EOPTS);
+	CHECK(5, fui_collect(t, t) == FOVEA_UI_EOPTS);
 	sim.opts[0].group = NULL;
-	CHECK(6, fui_collect(t, t + 1) == FENYKL_UI_EOPTS);
-	CHECK(7, fui_collect(t, t + FENYKL_UI_OPTS_MAX + 1) == 0 &&
-		 fui.nopts == FENYKL_UI_OPTS_MAX && fui.opts[0] == &sim.opts[1]);
+	CHECK(6, fui_collect(t, t + 1) == FOVEA_UI_EOPTS);
+	CHECK(7, fui_collect(t, t + FOVEA_UI_OPTS_MAX + 1) == 0 &&
+		 fui.nopts == FOVEA_UI_OPTS_MAX && fui.opts[0] == &sim.opts[1]);
 }
 
 /* Slots for N = 1, 7, 8, 20 at the first and last row. */
 static void check_slot_sizes(void)
 {
-	static const uint8_t ns[] = { 1, 7, 8, FENYKL_UI_OPTS_MAX };
+	static const uint8_t ns[] = { 1, 7, 8, FOVEA_UI_OPTS_MAX };
 
 	for (unsigned int j = 0; j < sizeof(ns); j++) {
 		unsigned int n = ns[j], last = n - 1, lp = last / FUI_PAGE_ROWS;
-		const struct fenykl_cfg_opt *t = sim_table(n);
+		const struct fovea_cfg_opt *t = sim_table(n);
 
 		CHECK(10 + j, fui_collect(t, t + n) == 0 && fui.nopts == n);
 		fui_build_slot();
@@ -347,16 +347,16 @@ static void check_slot_sizes(void)
 static void check_value_text(void)
 {
 	static const char *const names[] = { "a-name-of-twenty-chr", "b" };
-	const struct fenykl_cfg_opt *t = sim_table(1);
+	const struct fovea_cfg_opt *t = sim_table(1);
 	uint16_t v[FUI_VALUE_LEN];
 
-	sim.opts[0].type = FENYKL_CFG_ENUM;
+	sim.opts[0].type = FOVEA_CFG_ENUM;
 	sim.opts[0].names = names;
 	sim.values[0] = 0;
 	fui_collect(t, t + 1);
 	fui_value_text(t, v);
 	CHECK(35, u16eq(v, "a-name-of-twen"));
-	sim.opts[0].type = FENYKL_CFG_INT;
+	sim.opts[0].type = FOVEA_CFG_INT;
 	sim.opts[0].min = INT32_MIN;
 	sim.opts[0].max = INT32_MAX;
 	sim.values[0] = INT32_MIN;
@@ -371,8 +371,8 @@ static void check_value_text(void)
 
 static void check_edit(void)
 {
-	fui_collect(fenykl_cfg_start, fenykl_cfg_end);
-	CHECK(40, key(FUI_KEY_OK) == FUI_REDRAW && b_bool == 1 && fenykl_cfg_dirty());
+	fui_collect(fovea_cfg_start, fovea_cfg_end);
+	CHECK(40, key(FUI_KEY_OK) == FUI_REDRAW && b_bool == 1 && fovea_cfg_dirty());
 	key(FUI_KEY_RIGHT);
 	key(FUI_KEY_LEFT);
 	CHECK(41, b_bool == 1);
@@ -426,9 +426,9 @@ static void check_install(void)
 {
 	sim_lang_init();
 	SIM_GUI_SUPER = 0x03;
-	CHECK(90, fenykl_ui_install() == FENYKL_UI_EAGAIN);
+	CHECK(90, fovea_ui_install() == FOVEA_UI_EAGAIN);
 	SIM_GUI_SUPER = 0x02;
-	CHECK(91, fenykl_ui_install() == FENYKL_UI_ESTOCK && !fui.installed);
+	CHECK(91, fovea_ui_install() == FOVEA_UI_ESTOCK && !fui.installed);
 	CHECK(92, sim_zero(SIM_SS_DESCS_PAGE, 0x1000) && sim_zero(SIM_MENU_PAGE, 0x1000) &&
 		  sim_zero(SIM_CUSTOM_PAGES, 0x3000) && lang_untouched());
 }
@@ -436,7 +436,7 @@ static void check_install(void)
 /* Entry lends, every way out gives back. */
 static void check_lang(void)
 {
-	fui_collect(fenykl_cfg_start, fenykl_cfg_end);
+	fui_collect(fovea_cfg_start, fovea_cfg_end);
 	sim_lang_init();
 	SIM_GUI_SUPER = 0x0D;
 
@@ -482,13 +482,13 @@ static void check_lang(void)
 	/* no exit action at all: the tick gives the ids back after three ticks outside 0x0D */
 	fui.installed = true;
 	fui_on_entry(0, 0x0D01, 0, 0);
-	fenykl_ui_tick();
+	fovea_ui_tick();
 	CHECK(74, lang_lent());
 	SIM_GUI_SUPER = 0x03;
-	fenykl_ui_tick();
-	fenykl_ui_tick();
+	fovea_ui_tick();
+	fovea_ui_tick();
 	CHECK(75, lang_lent());
-	fenykl_ui_tick();
+	fovea_ui_tick();
 	CHECK(76, lang_stock() && fui.st.lang_stray == 1);
 	fui_on_exit(0, 0x0304, 0, 0);
 	CHECK(77, lang_stock() && fui.st.returns == 4 && fui.st.cpu1_actions == 0);
@@ -498,25 +498,25 @@ static void check_lang(void)
 static void check_unsaved(void)
 {
 	SIM_GUI_SUPER = 0x0D;
-	fenykl_cfg_save();
+	fovea_cfg_save();
 	fui_on_entry(0, 0x0D01, 0, 0);
 	fui.cursor = 0;
 	SIM_FAT_MOUNTED = 0;
 	fui_on_key(0, FUI_KEY_OK, 0, 0);
-	fenykl_ui_tick();
+	fovea_ui_tick();
 	CHECK(80, fui.unsaved && sim.slot.title == FUI_TITLE);
 	fui_on_key(0, FUI_KEY_DOWN, 0, 0);
 	CHECK(81, sim.slot.title == fui_borrowed_ids[FUI_TITLE_UNSAVED]);
 	SIM_FAT_MOUNTED = 1;
 	sim.write_fails = true;
-	fenykl_ui_tick();
+	fovea_ui_tick();
 	CHECK(82, !fui.unsaved);
-	CHECK(83, fenykl_cfg_save() == FENYKL_CFG_EIO);
-	fenykl_ui_tick();
+	CHECK(83, fovea_cfg_save() == FOVEA_CFG_EIO);
+	fovea_ui_tick();
 	CHECK(84, fui.unsaved);
 	sim.write_fails = false;
-	CHECK(85, fenykl_cfg_save() == 0);
-	fenykl_ui_tick();
+	CHECK(85, fovea_cfg_save() == 0);
+	fovea_ui_tick();
 	fui_on_key(0, FUI_KEY_UP, 0, 0);
 	CHECK(86, !fui.unsaved && sim.slot.title == FUI_TITLE);
 	fui_on_exit(0, 0x0304, 0, 0);

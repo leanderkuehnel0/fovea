@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from fenykl import fwapi, plugin, sdk
-from fenykl.cli import read_bin
-from fenykl.firmware import TARGETS, StockMissingError
+from fovea import fwapi, plugin, sdk
+from fovea.cli import read_bin
+from fovea.firmware import TARGETS, StockMissingError
 
 
 @cache

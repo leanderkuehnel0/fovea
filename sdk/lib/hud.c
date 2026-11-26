@@ -1,7 +1,7 @@
 /*
  * Live-view HUD elements (sdk/docs/hud.md).
  * The GUI queues its drawing during a frame, executes the batch in gpi_flush and then shows the
- * buffer with cw_updateDisplay(0). The plugin's hook on cw_updateDisplay calls fenykl_hud_frame,
+ * buffer with cw_updateDisplay(0). The plugin's hook on cw_updateDisplay calls fovea_hud_frame,
  * which copies each published element into the layer-1 buffer about to be shown, after the GUI's
  * batch. Rendering runs in the caller's task; the hook only reads and copies.
  */
@@ -34,7 +34,7 @@
 #define HUD_PUB_SHOWN 2u
 #define HUD_PUB_INDEX 1u
 #define HUD_NOT_WRITTEN 0xFFFFFFFFu	/* never a pub value: the sequence number does not get there */
-#define HUD_HIDE_CLEARS 2u		/* clears by fenykl_hud_tick after the one in fenykl_hud_hide */
+#define HUD_HIDE_CLEARS 2u		/* clears by fovea_hud_tick after the one in fovea_hud_hide */
 
 struct hud_glyph {
 	uint16_t w, h;			/* w = advance cell, h = 32 for Latin */
@@ -42,11 +42,11 @@ struct hud_glyph {
 };
 
 enum hud_cell_kind {
-	HUD_CELL_GLYPH,			/* FENYKL_HUD_PLAIN: UI font glyph */
-	HUD_CELL_LETTER,		/* FENYKL_HUD_LV: UI font glyph, scaled, bold and outlined */
-	HUD_CELL_IMAGE,			/* FENYKL_HUD_LV: stock image */
-	HUD_CELL_SPACE,			/* FENYKL_HUD_LV: blank */
-	HUD_CELL_NEWLINE,		/* '\n': the next line, FENYKL_HUD_*PITCH lower */
+	HUD_CELL_GLYPH,			/* FOVEA_HUD_PLAIN: UI font glyph */
+	HUD_CELL_LETTER,		/* FOVEA_HUD_LV: UI font glyph, scaled, bold and outlined */
+	HUD_CELL_IMAGE,			/* FOVEA_HUD_LV: stock image */
+	HUD_CELL_SPACE,			/* FOVEA_HUD_LV: blank */
+	HUD_CELL_NEWLINE,		/* '\n': the next line, FOVEA_HUD_*PITCH lower */
 };
 
 /* One laid-out character. */
@@ -59,25 +59,25 @@ struct hud_cell {
 static struct {
 	volatile uint8_t *canvas[2];
 	uint32_t states;
-	struct fenykl_hud_elem *elem[FENYKL_HUD_ELEMS_MAX];
+	struct fovea_hud_elem *elem[FOVEA_HUD_ELEMS_MAX];
 	volatile unsigned int count;
-	volatile struct fenykl_hud_stats st;
+	volatile struct fovea_hud_stats st;
 } hud;
 
 /* --- camera font --- */
 
 /* Re-read at every render: a language change replaces the resource. */
-uint32_t fenykl_hud_font(void)
+uint32_t fovea_hud_font(void)
 {
-	uint32_t res = fenykl_rd32(FW_GPI_FONT_RES);
+	uint32_t res = fovea_rd32(FW_GPI_FONT_RES);
 
-	if (!fenykl_dram_ptr(res, 4))
+	if (!fovea_dram_ptr(res, 4))
 		return 0;
-	uint32_t list = fenykl_rd32(res + 4);
+	uint32_t list = fovea_rd32(res + 4);
 
-	if (!fenykl_dram_ptr(list, 4))
+	if (!fovea_dram_ptr(list, 4))
 		return 0;
-	uint32_t id = fenykl_rd32(list);
+	uint32_t id = fovea_rd32(list);
 
 	return id >= 10 && id < 0x93 ? id : 0;	/* < 10: legacy icon path; 0x93 ends the list */
 }
@@ -155,17 +155,17 @@ static uint16_t hud_lv_image_id(char c)
    (*FW_GUI_IMAGE_TABLE -> id table -> record +0x10); false if missing or not fmt 0x03. */
 static bool hud_stock_image(uint16_t id, struct hud_glyph *g)
 {
-	uint32_t table = fenykl_rd32(FW_GUI_IMAGE_TABLE);
+	uint32_t table = fovea_rd32(FW_GUI_IMAGE_TABLE);
 
-	if (!fenykl_dram_ptr(table, 4))
+	if (!fovea_dram_ptr(table, 4))
 		return false;
-	uint32_t rec = fenykl_rd32(table + 4u * id);
+	uint32_t rec = fovea_rd32(table + 4u * id);
 
-	if (!fenykl_dram_ptr(rec, 4))
+	if (!fovea_dram_ptr(rec, 4))
 		return false;
-	uint32_t bmp = fenykl_rd32(rec + HUD_IMAGE_BITMAP);
+	uint32_t bmp = fovea_rd32(rec + HUD_IMAGE_BITMAP);
 
-	if (!fenykl_dram_ptr(bmp, 4))
+	if (!fovea_dram_ptr(bmp, 4))
 		return false;
 	g->bitmap = (const uint8_t *)(uintptr_t)bmp;
 	g->w = (uint16_t)hud_bmp_w(g->bitmap);
@@ -183,10 +183,10 @@ static int hud_lv_scaled(int n)
 	return (n * HUD_LV_SCALE_N + HUD_LV_SCALE_D - 1) / HUD_LV_SCALE_D;
 }
 
-/* Fills k for character s[0] in style; 0 or FENYKL_HUD_E*. */
+/* Fills k for character s[0] in style; 0 or FOVEA_HUD_E*. */
 static int hud_lay_char(uint8_t style, uint32_t font, const char *s, struct hud_cell *k)
 {
-	uint16_t id = style == FENYKL_HUD_LV ? hud_lv_image_id(*s) : 0;
+	uint16_t id = style == FOVEA_HUD_LV ? hud_lv_image_id(*s) : 0;
 
 	if (*s == '\n') {
 		k->kind = HUD_CELL_NEWLINE;
@@ -195,41 +195,41 @@ static int hud_lay_char(uint8_t style, uint32_t font, const char *s, struct hud_
 	}
 	if (id) {
 		if (!hud_lv_image(id, &k->g))
-			return FENYKL_HUD_EGLYPH;
+			return FOVEA_HUD_EGLYPH;
 		k->kind = HUD_CELL_IMAGE;
 		k->adv = (int16_t)k->g.w;
 		return 0;
 	}
-	if (style == FENYKL_HUD_LV && *s == ' ') {
+	if (style == FOVEA_HUD_LV && *s == ' ') {
 		k->kind = HUD_CELL_SPACE;
 		k->adv = HUD_LV_SPACE;
 		return 0;
 	}
 	if (!font)
-		return FENYKL_HUD_ENOFONT;
+		return FOVEA_HUD_ENOFONT;
 	if (!hud_get_glyph(font, *s, &k->g))
-		return FENYKL_HUD_EGLYPH;
-	if (style != FENYKL_HUD_LV) {
+		return FOVEA_HUD_EGLYPH;
+	if (style != FOVEA_HUD_LV) {
 		k->kind = HUD_CELL_GLYPH;
 		k->adv = (int16_t)hud_advance(s[0], s[1], k->g.w);
 		return 0;
 	}
 	if (hud_bmp_w(k->g.bitmap) > HUD_LV_GLYPH_W || hud_bmp_h(k->g.bitmap) > HUD_LV_GLYPH_H)
-		return FENYKL_HUD_EGLYPH;
+		return FOVEA_HUD_EGLYPH;
 	k->kind = HUD_CELL_LETTER;
 	k->adv = (int16_t)(hud_lv_scaled(k->g.w) + HUD_LV_PAD);
 	return 0;
 }
 
-/* Lays out s into k[] and returns the width of its widest line or FENYKL_HUD_E*. */
+/* Lays out s into k[] and returns the width of its widest line or FOVEA_HUD_E*. */
 static int hud_layout(uint8_t style, const char *s, struct hud_cell *k)
 {
-	uint32_t font = fenykl_hud_font();
+	uint32_t font = fovea_hud_font();
 	int width = 0, line = 0;
 
 	for (int i = 0; s[i]; i++) {
-		if (i == FENYKL_HUD_TEXT_MAX)
-			return FENYKL_HUD_EGLYPH;
+		if (i == FOVEA_HUD_TEXT_MAX)
+			return FOVEA_HUD_EGLYPH;
 		int r = hud_lay_char(style, font, &s[i], &k[i]);
 
 		if (r)
@@ -241,16 +241,16 @@ static int hud_layout(uint8_t style, const char *s, struct hud_cell *k)
 	return width;
 }
 
-int fenykl_hud_text_width(uint8_t style, const char *s)
+int fovea_hud_text_width(uint8_t style, const char *s)
 {
-	struct hud_cell k[FENYKL_HUD_TEXT_MAX];
+	struct hud_cell k[FOVEA_HUD_TEXT_MAX];
 
 	return hud_layout(style, s, k);
 }
 
 /* --- rendering --- */
 
-static void hud_put(const struct fenykl_hud_elem *e, uint8_t *box, int x, int y, uint8_t v)
+static void hud_put(const struct fovea_hud_elem *e, uint8_t *box, int x, int y, uint8_t v)
 {
 	if (x >= 0 && x < e->w && y >= 0 && y < e->h)
 		box[y * e->w + x] = v;
@@ -259,7 +259,7 @@ static void hud_put(const struct fenykl_hud_elem *e, uint8_t *box, int x, int y,
 /* Decodes a fmt 0x09 glyph (per byte colour = bits 7..6, run-1 = bits 5..0, rows top to bottom)
    into e's bitmap at x. Background codes are skipped, because the negative spacing makes
    neighbouring cells overlap. */
-static void hud_draw_glyph(const struct fenykl_hud_elem *e, const uint8_t *lut, uint8_t *box,
+static void hud_draw_glyph(const struct fovea_hud_elem *e, const uint8_t *lut, uint8_t *box,
 			   int x, int y, const struct hud_glyph *g)
 {
 	const uint8_t *s = g->bitmap;
@@ -272,7 +272,7 @@ static void hud_draw_glyph(const struct fenykl_hud_elem *e, const uint8_t *lut, 
 		s++;
 		for (; run && row < h; run--) {
 			if (c)
-				hud_put(e, box, x + col, y + FENYKL_HUD_MARGIN + row, lut[c]);
+				hud_put(e, box, x + col, y + FOVEA_HUD_MARGIN + row, lut[c]);
 			if (++col == w)
 				col = 0, row++;
 		}
@@ -295,7 +295,7 @@ static unsigned int hud_code10(uint32_t lo, uint32_t hi, int k)
    bits 1..0) into e's bitmap at x, row y + HUD_LV_IMAGE_TOP. The colours are layer-1 palette
    indices as the GUI draws these images; 0 is the transparent key. With ink, the white ramp of the
    LV images (HUD_LV_WHITE_BODY..+2) takes ink[2], ink[1], ink[0], as glyph codes 3, 2, 1. */
-static void hud_draw_image(const struct fenykl_hud_elem *e, const uint8_t *ink, uint8_t *box,
+static void hud_draw_image(const struct fovea_hud_elem *e, const uint8_t *ink, uint8_t *box,
 			   int x, int y, const struct hud_glyph *g)
 {
 	const uint32_t *q = (const uint32_t *)(g->bitmap + 4);
@@ -322,14 +322,14 @@ static void hud_draw_image(const struct fenykl_hud_elem *e, const uint8_t *ink, 
 	}
 }
 
-int fenykl_hud_image(uint16_t id, uint8_t *px, int max, int *w, int *h)
+int fovea_hud_image(uint16_t id, uint8_t *px, int max, int *w, int *h)
 {
 	struct hud_glyph g;
 
 	if (!hud_stock_image(id, &g) || g.w * g.h > max)
-		return FENYKL_HUD_EGLYPH;
+		return FOVEA_HUD_EGLYPH;
 	/* hud_draw_image's clipping box: the image itself */
-	const struct fenykl_hud_elem box = { .w = (int16_t)g.w, .h = (int16_t)g.h };
+	const struct fovea_hud_elem box = { .w = (int16_t)g.w, .h = (int16_t)g.h };
 
 	memset(px, 0, (size_t)(g.w * g.h));
 	hud_draw_image(&box, NULL, px, 0, -HUD_LV_IMAGE_TOP, &g);
@@ -415,18 +415,18 @@ static uint8_t hud_lv_edge(int x, int y)
 {
 	if (hud_lv_at(x - 1, y) || hud_lv_at(x + 1, y) || hud_lv_at(x, y - 1) ||
 	    hud_lv_at(x, y + 1))
-		return FENYKL_HUD_BLACK;
+		return FOVEA_HUD_BLACK;
 	if (hud_lv_at(x - 1, y - 1) || hud_lv_at(x + 1, y - 1) || hud_lv_at(x - 1, y + 1) ||
 	    hud_lv_at(x + 1, y + 1))
-		return FENYKL_HUD_TRANSLUCENT;
+		return FOVEA_HUD_TRANSLUCENT;
 	if (hud_lv_at(x - 2, y - 1) || hud_lv_at(x - 1, y - 2) || hud_lv_at(x - 2, y - 2))
-		return FENYKL_HUD_FAINT;
+		return FOVEA_HUD_FAINT;
 	return 0;
 }
 
 /* A UI font glyph in the LV style: scaled, bold, outlined, its baseline on the images' baseline,
    ink one pixel right of the cell start x. */
-static void hud_draw_letter(const struct fenykl_hud_elem *e, const uint8_t *lut, uint8_t *box,
+static void hud_draw_letter(const struct fovea_hud_elem *e, const uint8_t *lut, uint8_t *box,
 			    int x, int y, const struct hud_glyph *g)
 {
 	int w = hud_lv_scaled(hud_bmp_w(g->bitmap)) + 1;
@@ -445,37 +445,37 @@ static void hud_draw_letter(const struct fenykl_hud_elem *e, const uint8_t *lut,
 }
 
 /* Pen x of the line that starts at s, k: its width placed by e's alignment. */
-static int hud_line_x(const struct fenykl_hud_elem *e, const char *s, const struct hud_cell *k,
+static int hud_line_x(const struct fovea_hud_elem *e, const char *s, const struct hud_cell *k,
 		      int margin)
 {
 	int width = 0;
 
 	for (int i = 0; s[i] && s[i] != '\n'; i++)
 		width += k[i].adv;
-	if (e->align == FENYKL_HUD_CENTER)
+	if (e->align == FOVEA_HUD_CENTER)
 		return (e->w - width) / 2;
-	if (e->align == FENYKL_HUD_RIGHT)
+	if (e->align == FOVEA_HUD_RIGHT)
 		return e->w - margin - width;
 	return margin;
 }
 
-static int hud_render(const struct fenykl_hud_elem *e, uint32_t *bmp, const char *s)
+static int hud_render(const struct fovea_hud_elem *e, uint32_t *bmp, const char *s)
 {
-	struct hud_cell k[FENYKL_HUD_TEXT_MAX];
+	struct hud_cell k[FOVEA_HUD_TEXT_MAX];
 	int width = hud_layout(e->style, s, k);
 
 	if (width < 0)
 		return width;
 	const uint8_t lut[4] = { e->bg, e->ink[0], e->ink[1], e->ink[2] };
-	bool lv = e->style == FENYKL_HUD_LV;
-	int margin = lv ? FENYKL_HUD_LV_MARGIN : FENYKL_HUD_MARGIN;
+	bool lv = e->style == FOVEA_HUD_LV;
+	int margin = lv ? FOVEA_HUD_LV_MARGIN : FOVEA_HUD_MARGIN;
 	uint8_t *box = (uint8_t *)bmp;
 	int x = hud_line_x(e, s, k, margin), y = 0;
 
 	memset(box, e->bg, (size_t)e->w * e->h);
 	for (int i = 0; s[i]; i++) {
 		if (k[i].kind == HUD_CELL_NEWLINE) {
-			y += lv ? FENYKL_HUD_LV_PITCH : FENYKL_HUD_PITCH;
+			y += lv ? FOVEA_HUD_LV_PITCH : FOVEA_HUD_PITCH;
 			x = hud_line_x(e, &s[i + 1], &k[i + 1], margin);
 			continue;
 		}
@@ -492,12 +492,12 @@ static int hud_render(const struct fenykl_hud_elem *e, uint32_t *bmp, const char
 
 /* --- copies into layer 1 --- */
 
-static volatile uint32_t *hud_row_of(const struct fenykl_hud_elem *e, volatile uint8_t *c, int r)
+static volatile uint32_t *hud_row_of(const struct fovea_hud_elem *e, volatile uint8_t *c, int r)
 {
 	return (volatile uint32_t *)(c + (e->y + r) * HUD_PITCH + e->x);
 }
 
-static void hud_copy_box(const struct fenykl_hud_elem *e, volatile uint8_t *c, const uint32_t *bmp)
+static void hud_copy_box(const struct fovea_hud_elem *e, volatile uint8_t *c, const uint32_t *bmp)
 {
 	unsigned int words = (unsigned int)e->w / 4;
 
@@ -510,7 +510,7 @@ static void hud_copy_box(const struct fenykl_hud_elem *e, volatile uint8_t *c, c
 	}
 }
 
-static bool hud_box_intact(const struct fenykl_hud_elem *e, volatile uint8_t *c,
+static bool hud_box_intact(const struct fovea_hud_elem *e, volatile uint8_t *c,
 			   const uint32_t *bmp)
 {
 	unsigned int words = (unsigned int)e->w / 4;
@@ -526,7 +526,7 @@ static bool hud_box_intact(const struct fenykl_hud_elem *e, volatile uint8_t *c,
 	return true;
 }
 
-static void hud_clear_box(const struct fenykl_hud_elem *e, volatile uint8_t *c)
+static void hud_clear_box(const struct fovea_hud_elem *e, volatile uint8_t *c)
 {
 	unsigned int words = (unsigned int)e->w / 4;
 
@@ -534,24 +534,24 @@ static void hud_clear_box(const struct fenykl_hud_elem *e, volatile uint8_t *c)
 		volatile uint32_t *row = hud_row_of(e, c, r);
 
 		for (unsigned int x = 0; x < words; x++)
-			row[x] = FENYKL_HUD_CLEAR * 0x01010101u;
+			row[x] = FOVEA_HUD_CLEAR * 0x01010101u;
 	}
 }
 
 /* --- visibility --- */
 
-bool fenykl_hud_visible(void)
+bool fovea_hud_visible(void)
 {
-#if FENYKL_TARGET_EM10II
+#if FOVEA_TARGET_EM10II
 	return hud_em10ii_visible(hud.states);
 #else
-	if (fenykl_rd16(FW_GPI_HIDE_MASK) & 0x10)
+	if (fovea_rd16(FW_GPI_HIDE_MASK) & 0x10)
 		return false;
-	if (fenykl_rd8(FW_GUI_SUPER) != HUD_SS_REC)
+	if (fovea_rd8(FW_GUI_SUPER) != HUD_SS_REC)
 		return false;
-	unsigned int state = fenykl_rd8(FW_GUI_STATE);
+	unsigned int state = fovea_rd8(FW_GUI_STATE);
 
-	return state < 32 && (hud.states & FENYKL_HUD_STATE(state));
+	return state < 32 && (hud.states & FOVEA_HUD_STATE(state));
 #endif
 }
 
@@ -560,21 +560,21 @@ bool fenykl_hud_visible(void)
 /* The layer-1 buffer cw_updateDisplay(0) shows (0x6EFDB6E3). */
 static unsigned int hud_shown_buffer(void)
 {
-	if (fenykl_rd8(FW_GPI_ONE_MODE) == 2 &&
-	    (int16_t)fenykl_rd16(FW_GPI_ONE_LAYER) == HUD_LAYER) {
+	if (fovea_rd8(FW_GPI_ONE_MODE) == 2 &&
+	    (int16_t)fovea_rd16(FW_GPI_ONE_LAYER) == HUD_LAYER) {
 		hud.st.overrides++;
-		return (fenykl_rd8(FW_GPI_ONE_BUF) ^ 1u) & 1u;
+		return (fovea_rd8(FW_GPI_ONE_BUF) ^ 1u) & 1u;
 	}
-	return fenykl_rd8(FW_GPI_DRAW_BUF) & 1u;
+	return fovea_rd8(FW_GPI_DRAW_BUF) & 1u;
 }
 
-static void hud_draw_shown(struct fenykl_hud_elem *e)
+static void hud_draw_shown(struct fovea_hud_elem *e)
 {
 	uint32_t p = e->pub;
 
 	if (!(p & HUD_PUB_SHOWN))
 		return;
-	if (!fenykl_hud_visible()) {
+	if (!fovea_hud_visible()) {
 		hud.st.hidden++;
 		e->written[0] = HUD_NOT_WRITTEN;
 		e->written[1] = HUD_NOT_WRITTEN;
@@ -594,10 +594,10 @@ static void hud_draw_shown(struct fenykl_hud_elem *e)
 		e->stale = 1;
 }
 
-void fenykl_hud_frame(int show_front)
+void fovea_hud_frame(int show_front)
 {
 	hud.st.updates++;
-	if (FENYKL_CORE_ID() != 0) {
+	if (FOVEA_CORE_ID() != 0) {
 		hud.st.cpu1++;
 		return;
 	}
@@ -614,12 +614,12 @@ void fenykl_hud_frame(int show_front)
 /* Draws e into both buffers while visible: the front shows the change at once, the hook redraws at
    every flip anyway. Visibility is re-checked per buffer to narrow the race with a GUI screen change
    (the task does not run in the GUI task). An unpublished element is cleared. */
-static void hud_paint(struct fenykl_hud_elem *e)
+static void hud_paint(struct fovea_hud_elem *e)
 {
 	uint32_t p = e->pub;
 
 	for (unsigned int b = 0; b < 2; b++) {
-		if (!fenykl_hud_visible())
+		if (!fovea_hud_visible())
 			return;
 		if (p & HUD_PUB_SHOWN)
 			hud_copy_box(e, hud.canvas[b], e->bmp[p & HUD_PUB_INDEX]);
@@ -629,7 +629,7 @@ static void hud_paint(struct fenykl_hud_elem *e)
 	}
 }
 
-static void hud_publish(struct fenykl_hud_elem *e, uint32_t flags)
+static void hud_publish(struct fovea_hud_elem *e, uint32_t flags)
 {
 	uint32_t p = e->pub;
 
@@ -637,14 +637,14 @@ static void hud_publish(struct fenykl_hud_elem *e, uint32_t flags)
 }
 
 /* Publishes e's spare bitmap idx, just rendered, and paints it. */
-static void hud_show(struct fenykl_hud_elem *e, uint32_t idx)
+static void hud_show(struct fovea_hud_elem *e, uint32_t idx)
 {
 	hud_publish(e, HUD_PUB_SHOWN | idx);
 	e->clears = 0;
 	hud_paint(e);
 }
 
-static void hud_free(struct fenykl_hud_elem *e)
+static void hud_free(struct fovea_hud_elem *e)
 {
 	uint32_t *b0 = e->bmp[0], *b1 = e->bmp[1];
 
@@ -656,9 +656,9 @@ static void hud_free(struct fenykl_hud_elem *e)
 		fw_free(b1);
 }
 
-/* Both bitmaps, or FENYKL_HUD_ENOMEM with none. Big ones come from the firmware's 16 KiB pool,
+/* Both bitmaps, or FOVEA_HUD_ENOMEM with none. Big ones come from the firmware's 16 KiB pool,
    40 blocks for the whole camera (arch/epl3/firmware.toml, mem16k_used). */
-static int hud_alloc(struct fenykl_hud_elem *e)
+static int hud_alloc(struct fovea_hud_elem *e)
 {
 	if (e->bmp[0])
 		return 0;
@@ -667,10 +667,10 @@ static int hud_alloc(struct fenykl_hud_elem *e)
 	if (e->bmp[0] && e->bmp[1])
 		return 0;
 	hud_free(e);
-	return FENYKL_HUD_ENOMEM;
+	return FOVEA_HUD_ENOMEM;
 }
 
-int fenykl_hud_text(struct fenykl_hud_elem *e, const char *s)
+int fovea_hud_text(struct fovea_hud_elem *e, const char *s)
 {
 	uint32_t idx = (e->pub & HUD_PUB_INDEX) ^ 1u;
 	int r = hud_alloc(e);
@@ -679,9 +679,9 @@ int fenykl_hud_text(struct fenykl_hud_elem *e, const char *s)
 		return r;
 	r = hud_render(e, e->bmp[idx], s);
 
-	if (r == FENYKL_HUD_ENOFONT)
+	if (r == FOVEA_HUD_ENOFONT)
 		hud.st.nofont++;
-	if (r == FENYKL_HUD_EGLYPH)
+	if (r == FOVEA_HUD_EGLYPH)
 		hud.st.glyph_miss++;
 	if (r)
 		return r;
@@ -689,7 +689,7 @@ int fenykl_hud_text(struct fenykl_hud_elem *e, const char *s)
 	return 0;
 }
 
-int fenykl_hud_draw(struct fenykl_hud_elem *e,
+int fovea_hud_draw(struct fovea_hud_elem *e,
 		    int (*fn)(uint8_t *box, int w, int h, void *arg), void *arg)
 {
 	uint32_t idx = (e->pub & HUD_PUB_INDEX) ^ 1u;
@@ -708,17 +708,17 @@ int fenykl_hud_draw(struct fenykl_hud_elem *e,
 	return 0;
 }
 
-void fenykl_hud_hide(struct fenykl_hud_elem *e)
+void fovea_hud_hide(struct fovea_hud_elem *e)
 {
 	hud_publish(e, e->pub & HUD_PUB_INDEX);
 	e->clears = HUD_HIDE_CLEARS;
 	hud_paint(e);
 }
 
-void fenykl_hud_tick(void)
+void fovea_hud_tick(void)
 {
 	for (unsigned int i = 0; i < hud.count; i++) {
-		struct fenykl_hud_elem *e = hud.elem[i];
+		struct fovea_hud_elem *e = hud.elem[i];
 
 		if (e->stale) {
 			e->stale = 0;
@@ -736,13 +736,13 @@ void fenykl_hud_tick(void)
 
 /* --- setup --- */
 
-static int hud_check_buf(unsigned int b, struct fenykl_hud_buf *out)
+static int hud_check_buf(unsigned int b, struct fovea_hud_buf *out)
 {
-	uint32_t p = fenykl_rd32(FW_GPI_LAYER_VRAM + 4 * (HUD_LAYER * 2 + b));
+	uint32_t p = fovea_rd32(FW_GPI_LAYER_VRAM + 4 * (HUD_LAYER * 2 + b));
 
-	*out = (struct fenykl_hud_buf){ .handle = p };
+	*out = (struct fovea_hud_buf){ .handle = p };
 	if (HUD_HANDLE_BAD(p) || (p & 3))
-		return FENYKL_HUD_EHANDLE;
+		return FOVEA_HUD_EHANDLE;
 	const volatile struct hud_osd_vram *v = (const volatile struct hud_osd_vram *)(uintptr_t)p;
 	uint32_t a = v->pdata;
 
@@ -751,18 +751,18 @@ static int hud_check_buf(unsigned int b, struct fenykl_hud_buf *out)
 	out->height = v->height;
 	out->pdata = a;
 	if (v->plane != HUD_PLANE || HUD_SIZE_BAD(v->width, v->height))
-		return FENYKL_HUD_EPLANE;
+		return FOVEA_HUD_EPLANE;
 	/* cached or uncached DRAM outside the firmware image and the payload */
 	uint32_t off = HUD_DRAM_OFF(a), end = off + HUD_PITCH * HUD_ROWS;
 
-	if (!fenykl_dram_ptr(a, 4) ||
+	if (!fovea_dram_ptr(a, 4) ||
 	    (end > HUD_DRAM_OFF(FW_IMAGE_START) &&
 	     (off < HUD_DRAM_OFF(FW_IMAGE_END) || end > FW_DRAM_END - FW_DRAM_START)))
-		return FENYKL_HUD_EPDATA;
+		return FOVEA_HUD_EPDATA;
 	return 0;
 }
 
-int fenykl_hud_init(uint32_t states, struct fenykl_hud_buf buf[2])
+int fovea_hud_init(uint32_t states, struct fovea_hud_buf buf[2])
 {
 	int r = hud_check_buf(0, &buf[0]);
 
@@ -771,29 +771,29 @@ int fenykl_hud_init(uint32_t states, struct fenykl_hud_buf buf[2])
 	uint32_t a = HUD_DRAM_OFF(buf[0].pdata), b = HUD_DRAM_OFF(buf[1].pdata);
 
 	if (a < b + HUD_PITCH * HUD_ROWS && b < a + HUD_PITCH * HUD_ROWS)
-		return FENYKL_HUD_EOVERLAP;
-	if (fenykl_rd8(FW_GPI_LAYER_BPP + HUD_LAYER) != HUD_BPP)
-		return FENYKL_HUD_EBPP;
-	hud.canvas[0] = FENYKL_UNCACHED(buf[0].pdata);
-	hud.canvas[1] = FENYKL_UNCACHED(buf[1].pdata);
+		return FOVEA_HUD_EOVERLAP;
+	if (fovea_rd8(FW_GPI_LAYER_BPP + HUD_LAYER) != HUD_BPP)
+		return FOVEA_HUD_EBPP;
+	hud.canvas[0] = FOVEA_UNCACHED(buf[0].pdata);
+	hud.canvas[1] = FOVEA_UNCACHED(buf[1].pdata);
 	hud.states = states;
 	return 0;
 }
 
-int fenykl_hud_add(struct fenykl_hud_elem *e)
+int fovea_hud_add(struct fovea_hud_elem *e)
 {
 	if (e->x < 0 || e->y < 0 || e->w <= 0 || e->h <= 0 || e->x % 4 || e->w % 4 ||
-	    e->x + e->w > FENYKL_HUD_CANVAS_W || e->y + e->h > FENYKL_HUD_CANVAS_H ||
-	    e->w * e->h > FENYKL_HUD_BITMAP_MAX)
-		return FENYKL_HUD_ERECT;
+	    e->x + e->w > FOVEA_HUD_CANVAS_W || e->y + e->h > FOVEA_HUD_CANVAS_H ||
+	    e->w * e->h > FOVEA_HUD_BITMAP_MAX)
+		return FOVEA_HUD_ERECT;
 	if (!hud.canvas[0])
-		return FENYKL_HUD_EINIT;
-	if (hud.count == FENYKL_HUD_ELEMS_MAX)
-		return FENYKL_HUD_EFULL;
+		return FOVEA_HUD_EINIT;
+	if (hud.count == FOVEA_HUD_ELEMS_MAX)
+		return FOVEA_HUD_EFULL;
 	e->bmp[0] = NULL;
 	e->bmp[1] = NULL;
 	if (!e->lazy && hud_alloc(e))
-		return FENYKL_HUD_ENOMEM;
+		return FOVEA_HUD_ENOMEM;
 	e->pub = 0;
 	e->written[0] = HUD_NOT_WRITTEN;
 	e->written[1] = HUD_NOT_WRITTEN;
@@ -805,7 +805,7 @@ int fenykl_hud_add(struct fenykl_hud_elem *e)
 	return 0;
 }
 
-void fenykl_hud_get_stats(struct fenykl_hud_stats *st)
+void fovea_hud_get_stats(struct fovea_hud_stats *st)
 {
 	*st = hud.st;
 }

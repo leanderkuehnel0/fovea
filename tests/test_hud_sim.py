@@ -1,13 +1,13 @@
 """HUD library (sdk/lib/hud.c) in the GDB simulator (tests/sim/hud/): text rendered with
-the stock English font must match the Python font decoder (fenykl.assets) placed with the firmware's
+the stock English font must match the Python font decoder (fovea.assets) placed with the firmware's
 spacing rules, pixel for pixel, for every alignment, background and clipping case. In the LV style
 the characters of the GUI's image fonts 12 and 16 (read from the firmware's own char -> image
 tables) must be exactly the decoded stock images, and the other characters the font glyph scaled to
 2/3, made bold and given the stock outline rule of sdk/lib/hud.c. test_hud.c checks the hook side (erase counting, hidden
 states, the one-layer override, hide clears) in its exit status and dumps each rendered rectangle;
 this file builds the font and image tables it serves and compares the dumps. test_hud_draw.c
-decodes the exposure-row cells 1095-1098 with fenykl_hud_image and draws the focus meter's
-10-cell row with fenykl_hud_draw; both dumps are compared with the Python decoder. The image table
+decodes the exposure-row cells 1095-1098 with fovea_hud_image and draws the focus meter's
+10-cell row with fovea_hud_draw; both dumps are compared with the Python decoder. The image table
 holds the firmware's own encoded image bytes, read from the stock firmware at test time.
 The text cases run for both cameras, each with its own stock font and live-view images (E-M10 II:
 image fonts 14 and 25); test_hud_em10ii.c checks the E-M10 II visibility predicate (GUI state,
@@ -31,9 +31,9 @@ from conftest import (
     stock_image,
 )
 
-from fenykl import sdk
-from fenykl.assets import ASSET_LAYOUTS, Bitmap, common_resource, read_assets
-from fenykl.firmware import identify, unpack_firmware
+from fovea import sdk
+from fovea.assets import ASSET_LAYOUTS, Bitmap, common_resource, read_assets
+from fovea.firmware import identify, unpack_firmware
 
 pytestmark = needs_toolchain
 
@@ -401,7 +401,7 @@ def test_text_matches_the_font_decoder(cases, font, lv_images):
 @dataclass(frozen=True)
 class DrawDump:
     images: dict[int, Bitmap]
-    """fenykl_hud_image's output by id (fmt 0x03 is assumed)."""
+    """fovea_hud_image's output by id (fmt 0x03 is assumed)."""
     row: Case
     """The drawn element; `text` is the cell pattern."""
 

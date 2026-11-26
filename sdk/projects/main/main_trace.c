@@ -18,8 +18,8 @@
 #include "main_grain_px.h"
 #include "main_trace.h"
 
-#if !FENYKL_HAS_SHOT
-#error "main_trace needs the shot group (fenykl_dram, fenykl_cached)"
+#if !FOVEA_HAS_SHOT
+#error "main_trace needs the shot group (fovea_dram, fovea_cached)"
 #endif
 
 #define MAIN_TRACE_N 8u
@@ -59,30 +59,30 @@ struct main_trace_state {
 static struct main_trace_state main_trace_st;
 static uint8_t main_trace_pat[MAIN_TRACE_PAT], main_trace_lpat[MAIN_TRACE_PAT / 2];
 
-static FENYKL_LOG_MODULE(main_trace_log, "trace", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_trace_log, "trace", FOVEA_LOG_INFO);
 
 static void main_trace_ctrl(struct main_trace_ent *e, void *ctrl)
 {
 	uint32_t c = (uint32_t)ctrl;
 
 	e->ctrl = c;
-	e->mode = fenykl_rd8(c + FENYKL_IMG_CTRL_MODE);
-	e->flag = fenykl_rd32(c + FENYKL_IMG_CTRL_FLAG);
+	e->mode = fovea_rd8(c + FOVEA_IMG_CTRL_MODE);
+	e->flag = fovea_rd32(c + FOVEA_IMG_CTRL_FLAG);
 	for (unsigned int i = 0; i < MAIN_TRACE_CTRL_W; i++)
-		e->c[i] = i * 4u < FENYKL_PEAK_CTRL_SIZE ? fenykl_rd32(c + i * 4u) : 0;
+		e->c[i] = i * 4u < FOVEA_PEAK_CTRL_SIZE ? fovea_rd32(c + i * 4u) : 0;
 }
 
 /* Into the ring; any task, interrupts masked. */
 static void main_trace_push(const struct main_trace_ent *e)
 {
 	struct main_trace_state *st = &main_trace_st;
-	uint32_t psw = fenykl_irq_save();
+	uint32_t psw = fovea_irq_save();
 
 	if (st->w - st->r >= MAIN_TRACE_N)
 		st->lost++;
 	else
 		st->ring[st->w++ % MAIN_TRACE_N] = *e;
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 }
 
 /* The textured 32-byte run of out (pitch 2 w) to look for, at a row centre; 0 if none. */
@@ -106,15 +106,15 @@ static uint32_t main_trace_pick(const uint8_t *b, uint32_t w, uint32_t h)
 
 static void main_trace_scan(struct main_trace_ent *e, uint32_t out, uint32_t w, uint32_t h)
 {
-	const uint8_t *b = (const uint8_t *)fenykl_cached(out);
-	uint32_t t0 = FENYKL_TIMER_NOW(), bytes = 2u * w * h, off, p0, l0;
-	uint32_t lo = fenykl_cached(out), hi = lo + bytes;
+	const uint8_t *b = (const uint8_t *)fovea_cached(out);
+	uint32_t t0 = FOVEA_TIMER_NOW(), bytes = 2u * w * h, off, p0, l0;
+	uint32_t lo = fovea_cached(out), hi = lo + bytes;
 	struct main_grain_probe pr;
 	unsigned int par;
 
 	e->scanned = true;
 	e->src = out;
-	fenykl_dcache_flush();
+	fovea_dcache_flush();
 	par = main_grain_probe(b, w, h, &pr) == MAIN_GRAIN_FMT_UYVY;
 	off = main_trace_pick(b, w, h);
 	if (!off)
@@ -126,7 +126,7 @@ static void main_trace_scan(struct main_trace_ent *e, uint32_t out, uint32_t w, 
 	__builtin_memcpy(&p0, main_trace_pat, 4);
 	__builtin_memcpy(&l0, main_trace_lpat, 4);
 	e->pat0 = p0;
-	for (uint32_t a = fenykl_dram_start(); a + MAIN_TRACE_PAT <= fenykl_dram_image_start();
+	for (uint32_t a = fovea_dram_start(); a + MAIN_TRACE_PAT <= fovea_dram_image_start();
 	     a += 4) {
 		uint32_t v = *(const volatile uint32_t *)a;
 
@@ -145,7 +145,7 @@ static void main_trace_scan(struct main_trace_ent *e, uint32_t out, uint32_t w, 
 			e->n_luma++;
 		}
 	}
-	e->scan_us = FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW());
+	e->scan_us = FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW());
 }
 
 void main_trace_exec_leave(void *ctrl, unsigned int r)
@@ -154,13 +154,13 @@ void main_trace_exec_leave(void *ctrl, unsigned int r)
 	static struct main_trace_ent e;
 	uint32_t w, h, out2, flag, mode;
 
-	if (FENYKL_CORE_ID() != 0 || !ctrl)
+	if (FOVEA_CORE_ID() != 0 || !ctrl)
 		return;
-	flag = fenykl_rd32((uint32_t)ctrl + FENYKL_IMG_CTRL_FLAG);
-	mode = fenykl_rd8((uint32_t)ctrl + FENYKL_IMG_CTRL_MODE);
-	w = fenykl_rd16((uint32_t)ctrl + 0x8Eu);
-	h = fenykl_rd16((uint32_t)ctrl + 0x90u);
-	if (flag & FENYKL_IMG_FLAG_ENGINE2)
+	flag = fovea_rd32((uint32_t)ctrl + FOVEA_IMG_CTRL_FLAG);
+	mode = fovea_rd8((uint32_t)ctrl + FOVEA_IMG_CTRL_MODE);
+	w = fovea_rd16((uint32_t)ctrl + 0x8Eu);
+	h = fovea_rd16((uint32_t)ctrl + 0x90u);
+	if (flag & FOVEA_IMG_FLAG_ENGINE2)
 		return;
 	if ((mode == 0x07 || mode == 0x14 || mode == 0x1E) && w < MAIN_TRACE_MIN_W &&
 	    !(flag & MAIN_TRACE_STILL_FLAG))
@@ -169,11 +169,11 @@ void main_trace_exec_leave(void *ctrl, unsigned int r)
 	main_trace_ctrl(&e, ctrl);
 	e.kind = MAIN_TRACE_EXEC;
 	e.r = r;
-	e.t_ms = FENYKL_TIMER_NOW() / 1000u;
-	out2 = fenykl_img_out2_addr(ctrl);
+	e.t_ms = FOVEA_TIMER_NOW() / 1000u;
+	out2 = fovea_img_out2_addr(ctrl);
 	if (MAIN_TRACE_SCAN && mode == 0x00 && !r && (flag & MAIN_TRACE_STILL_FLAG) &&
 	    w >= MAIN_TRACE_MIN_W &&
-	    w <= 8192 && h && h <= 8192 && fenykl_dram(out2, 2u * w * h))
+	    w <= 8192 && h && h <= 8192 && fovea_dram(out2, 2u * w * h))
 		main_trace_scan(&e, out2, w, h);
 	main_trace_push(&e);
 }
@@ -182,7 +182,7 @@ void main_trace_exec_leave(void *ctrl, unsigned int r)
 void main_trace_inside(void *ctrl, bool in)
 {
 	struct main_trace_state *st = &main_trace_st;
-	uint32_t psw = fenykl_irq_save();
+	uint32_t psw = fovea_irq_save();
 
 	for (unsigned int i = 0; i < MAIN_TRACE_INSIDE; i++) {
 		if (in && !st->inside[i]) {
@@ -194,7 +194,7 @@ void main_trace_inside(void *ctrl, bool in)
 			break;
 		}
 	}
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 }
 
 void main_trace_hw_start(void *ctrl)
@@ -202,18 +202,18 @@ void main_trace_hw_start(void *ctrl)
 	struct main_trace_state *st = &main_trace_st;
 	uint32_t now, psw;
 
-	if (FENYKL_CORE_ID() != 0 || !ctrl)
+	if (FOVEA_CORE_ID() != 0 || !ctrl)
 		return;
 	for (unsigned int i = 0; i < MAIN_TRACE_INSIDE; i++)
 		if (st->inside[i] == ctrl)
 			return;			/* an img_exec pass: traced there */
-	now = FENYKL_TIMER_NOW();
-	psw = fenykl_irq_save();
+	now = FOVEA_TIMER_NOW();
+	psw = fovea_irq_save();
 	if (st->burst_open && st->burst.ctrl == (uint32_t)ctrl &&
-	    FENYKL_TIMER_ELAPSED(st->burst.last_us, now) < MAIN_TRACE_BURST_US) {
+	    FOVEA_TIMER_ELAPSED(st->burst.last_us, now) < MAIN_TRACE_BURST_US) {
 		st->burst.calls++;
 		st->burst.last_us = now;
-		fenykl_irq_restore(psw);
+		fovea_irq_restore(psw);
 		return;
 	}
 	if (st->burst_open)
@@ -225,27 +225,27 @@ void main_trace_hw_start(void *ctrl)
 	st->burst.last_us = now;
 	st->burst.t_ms = now / 1000u;
 	st->burst_open = true;
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 }
 
 static void main_trace_print(const struct main_trace_ent *e)
 {
-	fenykl_log_info(&main_trace_log, "%s ucMode %02x flag %08x at %u ms",
+	fovea_log_info(&main_trace_log, "%s ucMode %02x flag %08x at %u ms",
 			e->kind == MAIN_TRACE_HW ? "hw_start" : "img_exec", e->mode, e->flag, e->t_ms);
-	fenykl_log_info(&main_trace_log, "  ctrl %08x r %x calls %u", e->ctrl, e->r, e->calls);
+	fovea_log_info(&main_trace_log, "  ctrl %08x r %x calls %u", e->ctrl, e->r, e->calls);
 	for (unsigned int i = 0; i < MAIN_TRACE_CTRL_W; i += 3)
-		fenykl_log_info(&main_trace_log, "  C+%02x %08x %08x %08x", i * 4u, e->c[i],
+		fovea_log_info(&main_trace_log, "  C+%02x %08x %08x %08x", i * 4u, e->c[i],
 				e->c[i + 1], e->c[i + 2]);
 	if (!e->scanned)
 		return;
-	fenykl_log_info(&main_trace_log, "  scan src %08x pat %08x: %u us", e->src, e->pat0,
+	fovea_log_info(&main_trace_log, "  scan src %08x pat %08x: %u us", e->src, e->pat0,
 			e->scan_us);
-	fenykl_log_info(&main_trace_log, "  copies: %u interleaved, %u Y plane", e->n_raw,
+	fovea_log_info(&main_trace_log, "  copies: %u interleaved, %u Y plane", e->n_raw,
 			e->n_luma);
 	for (unsigned int i = 0; i < e->n_raw && i < MAIN_TRACE_HITS; i++)
-		fenykl_log_info(&main_trace_log, "  interleaved copy at %08x", e->raw[i]);
+		fovea_log_info(&main_trace_log, "  interleaved copy at %08x", e->raw[i]);
 	for (unsigned int i = 0; i < e->n_luma && i < MAIN_TRACE_HITS; i++)
-		fenykl_log_info(&main_trace_log, "  Y-plane copy at %08x", e->luma[i]);
+		fovea_log_info(&main_trace_log, "  Y-plane copy at %08x", e->luma[i]);
 }
 
 void main_trace_tick(void)
@@ -253,15 +253,15 @@ void main_trace_tick(void)
 	struct main_trace_state *st = &main_trace_st;
 	uint32_t psw;
 
-	psw = fenykl_irq_save();
+	psw = fovea_irq_save();
 	if (st->burst_open &&
-	    FENYKL_TIMER_ELAPSED(st->burst.last_us, FENYKL_TIMER_NOW()) >= MAIN_TRACE_BURST_US) {
+	    FOVEA_TIMER_ELAPSED(st->burst.last_us, FOVEA_TIMER_NOW()) >= MAIN_TRACE_BURST_US) {
 		st->burst_open = false;
 		main_trace_push(&st->burst);
 	}
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 	if (st->lost) {
-		fenykl_log_info(&main_trace_log, "%u entries lost", st->lost);
+		fovea_log_info(&main_trace_log, "%u entries lost", st->lost);
 		st->lost = 0;
 	}
 	while (st->r != st->w) {

@@ -18,15 +18,15 @@
      12 mode dial: VALUE claimed (only the claimer hears it) or passed to all
      13 unknown codes and classes pass and are counted
      14 a disabled holder still completes its hold; a disabled handler neither claims nor observes
-     15 fenykl_key_inject, stats */
+     15 fovea_key_inject, stats */
 #include <key.h>
 
 #define TIMER_WORD (*(volatile uint32_t *)0x98900074u)
 #define GUI_SM ((volatile uint8_t *)0x60702278u)
 #define FN 0x000Bu
 #define OK 0x0004u
-#define PRESS(c) (FENYKL_EVENT_KEY_PRESS | (c))
-#define RELEASE(c) (FENYKL_EVENT_KEY_RELEASE | (c))
+#define PRESS(c) (FOVEA_EVENT_KEY_PRESS | (c))
+#define RELEASE(c) (FOVEA_EVENT_KEY_RELEASE | (c))
 #define LIVE 0x0203u
 #define PLAY 0x0601u
 
@@ -41,14 +41,14 @@ uint32_t sim_exit_code = 99;
 
 static char trace[16];
 static unsigned int ntrace;
-static struct fenykl_key_event last[3];
+static struct fovea_key_event last[3];
 static bool c_claim, c_handoff;
 static int handoff_ret = -1;
 static uint32_t nposts;		/* sim_nposts at the last post() */
 
 static void set_now(uint32_t us)
 {
-	TIMER_WORD = FENYKL_TIMER_MASK - us;
+	TIMER_WORD = FOVEA_TIMER_MASK - us;
 }
 
 static void set_gui(uint16_t gui)
@@ -67,7 +67,7 @@ static int traced(const char *want)
 	return i == ntrace;
 }
 
-static void record(int id, const struct fenykl_key_event *ev)
+static void record(int id, const struct fovea_key_event *ev)
 {
 	static const char kinds[] = "PRSLV";
 
@@ -78,14 +78,14 @@ static void record(int id, const struct fenykl_key_event *ev)
 	}
 }
 
-static bool claim_live(enum fenykl_key key, uint16_t gui, void *arg)
+static bool claim_live(enum fovea_key key, uint16_t gui, void *arg)
 {
 	(void)key;
 	(void)arg;
-	return FENYKL_GUI_SUPER(gui) == FENYKL_GUI_SS_REC;
+	return FOVEA_GUI_SUPER(gui) == FOVEA_GUI_SS_REC;
 }
 
-static bool claim_c(enum fenykl_key key, uint16_t gui, void *arg)
+static bool claim_c(enum fovea_key key, uint16_t gui, void *arg)
 {
 	(void)key;
 	(void)gui;
@@ -93,50 +93,50 @@ static bool claim_c(enum fenykl_key key, uint16_t gui, void *arg)
 	return c_claim;
 }
 
-static void on_a(const struct fenykl_key_event *ev, void *arg)
+static void on_a(const struct fovea_key_event *ev, void *arg)
 {
 	(void)arg;
 	record(0, ev);
 }
 
-static void on_b(const struct fenykl_key_event *ev, void *arg)
+static void on_b(const struct fovea_key_event *ev, void *arg)
 {
 	(void)arg;
 	record(1, ev);
 }
 
-static void on_c(const struct fenykl_key_event *ev, void *arg)
+static void on_c(const struct fovea_key_event *ev, void *arg)
 {
 	(void)arg;
 	record(2, ev);
 	/* the key task preempting the plugin task inside the tick */
-	if (c_handoff && ev->kind == FENYKL_KEY_LONG) {
+	if (c_handoff && ev->kind == FOVEA_KEY_LONG) {
 		c_handoff = false;
 		handoff_ret = fw_appevent_post(RELEASE(OK), 0, 0);
 	}
 }
 
-static struct fenykl_key_handler ha = {
+static struct fovea_key_handler ha = {
 	.name = "a",
-	.keys = FENYKL_KEY_BIT(FENYKL_KEY_FN) | FENYKL_KEY_BIT(FENYKL_KEY_OK) |
-		FENYKL_KEY_BIT(FENYKL_KEY_MODE_DIAL),
+	.keys = FOVEA_KEY_BIT(FOVEA_KEY_FN) | FOVEA_KEY_BIT(FOVEA_KEY_OK) |
+		FOVEA_KEY_BIT(FOVEA_KEY_MODE_DIAL),
 	.claim = claim_live, .on = on_a, .long_stock = true, .enabled = true,
 };
-static struct fenykl_key_handler hb = {
+static struct fovea_key_handler hb = {
 	.name = "b",
-	.keys = FENYKL_KEY_BIT(FENYKL_KEY_FN) | FENYKL_KEY_BIT(FENYKL_KEY_OK) |
-		FENYKL_KEY_BIT(FENYKL_KEY_UP) | FENYKL_KEY_BIT(FENYKL_KEY_MODE_DIAL),
+	.keys = FOVEA_KEY_BIT(FOVEA_KEY_FN) | FOVEA_KEY_BIT(FOVEA_KEY_OK) |
+		FOVEA_KEY_BIT(FOVEA_KEY_UP) | FOVEA_KEY_BIT(FOVEA_KEY_MODE_DIAL),
 	.on = on_b, .enabled = true,
 };
-static struct fenykl_key_handler hc = {
-	.name = "c", .keys = FENYKL_KEY_BIT(FENYKL_KEY_OK) | FENYKL_KEY_BIT(FENYKL_KEY_UP),
+static struct fovea_key_handler hc = {
+	.name = "c", .keys = FOVEA_KEY_BIT(FOVEA_KEY_OK) | FOVEA_KEY_BIT(FOVEA_KEY_UP),
 	.claim = claim_c, .on = on_c, .long_us = 300000, .enabled = true,
 };
-static struct fenykl_key_handler bad_on = { .name = "x", .keys = 2 };
-static struct fenykl_key_handler bad_keys = { .name = "x", .on = on_a };
-static struct fenykl_key_handler bad_none = { .name = "x", .keys = 1, .on = on_a };
-static struct fenykl_key_handler bad_long = {
-	.name = "x", .keys = 2, .on = on_a, .long_us = FENYKL_KEY_LONG_MAX,
+static struct fovea_key_handler bad_on = { .name = "x", .keys = 2 };
+static struct fovea_key_handler bad_keys = { .name = "x", .on = on_a };
+static struct fovea_key_handler bad_none = { .name = "x", .keys = 1, .on = on_a };
+static struct fovea_key_handler bad_long = {
+	.name = "x", .keys = 2, .on = on_a, .long_us = FOVEA_KEY_LONG_MAX,
 };
 
 /* Posts through the patched entry at time now; 1 = reached the firmware, 0 = consumed. */
@@ -153,7 +153,7 @@ static void tick(uint32_t now)
 	set_now(now);
 	ntrace = 0;
 	nposts = sim_nposts;
-	fenykl_key_tick();
+	fovea_key_tick();
 }
 
 /* The firmware got exactly these posts since the last post()/tick(). */
@@ -171,25 +171,25 @@ static int posted(const struct post *want, unsigned int n)
 	return 1;
 }
 
-static int got(int id, enum fenykl_key key, uint32_t held_us, uint16_t gui, bool from_tick)
+static int got(int id, enum fovea_key key, uint32_t held_us, uint16_t gui, bool from_tick)
 {
-	const struct fenykl_key_event *e = &last[id];
+	const struct fovea_key_event *e = &last[id];
 
 	return e->key == key && e->held_us == held_us && e->gui == gui && e->from_tick == from_tick;
 }
 
 static int run(void)
 {
-	struct fenykl_key_stats st;
-	struct fenykl_event_stats est;
+	struct fovea_key_stats st;
+	struct fovea_event_stats est;
 	uint32_t t;
 
-	if (fenykl_key_add(&bad_on) != FENYKL_KEY_EARG || fenykl_key_add(&bad_keys) != FENYKL_KEY_EARG ||
-	    fenykl_key_add(&bad_none) != FENYKL_KEY_EARG ||
-	    fenykl_key_add(&bad_long) != FENYKL_KEY_EARG || fenykl_key_add(&ha) ||
-	    fenykl_key_add(&hb) || fenykl_key_install() || fenykl_key_add(&hc) ||
-	    fenykl_key_add(&ha) != FENYKL_KEY_EBUSY || fenykl_key_install() ||
-	    *(volatile uint8_t *)FENYKL_UNCACHED(fenykl_hook_appevent_post.entry) != 0xdc)
+	if (fovea_key_add(&bad_on) != FOVEA_KEY_EARG || fovea_key_add(&bad_keys) != FOVEA_KEY_EARG ||
+	    fovea_key_add(&bad_none) != FOVEA_KEY_EARG ||
+	    fovea_key_add(&bad_long) != FOVEA_KEY_EARG || fovea_key_add(&ha) ||
+	    fovea_key_add(&hb) || fovea_key_install() || fovea_key_add(&hc) ||
+	    fovea_key_add(&ha) != FOVEA_KEY_EBUSY || fovea_key_install() ||
+	    *(volatile uint8_t *)FOVEA_UNCACHED(fovea_hook_appevent_post.entry) != 0xdc)
 		return 1;
 
 	if (post(0, 0x04060053, 7, 1) != 1 || !posted(&(struct post){ 0x04060053, 7, 1 }, 1) ||
@@ -201,15 +201,15 @@ static int run(void)
 		return 3;
 	set_gui(PLAY);
 	if (post(1000 + 799999, RELEASE(FN), 0, 0) != 0 || !posted(NULL, 0) || !traced("aS") ||
-	    !got(0, FENYKL_KEY_FN, 799999, LIVE, false) || last[0].now_us != 1000 + 799999 ||
+	    !got(0, FOVEA_KEY_FN, 799999, LIVE, false) || last[0].now_us != 1000 + 799999 ||
 	    ha.private.shorts != 1)
 		return 3;
 
 	if (post(2000000, PRESS(FN), 0, 0) != 1 || !posted(&(struct post){ PRESS(FN), 0, 0 }, 1) ||
-	    !traced("aPbP") || !got(1, FENYKL_KEY_FN, 0, PLAY, false))
+	    !traced("aPbP") || !got(1, FOVEA_KEY_FN, 0, PLAY, false))
 		return 4;
 	if (post(2000100, RELEASE(FN), 0, 0) != 1 || !traced("aRbR") ||
-	    !got(1, FENYKL_KEY_FN, 100, PLAY, false))
+	    !got(1, FOVEA_KEY_FN, 100, PLAY, false))
 		return 4;
 
 	set_gui(LIVE);
@@ -217,7 +217,7 @@ static int run(void)
 		return 5;
 	if (post(3800000, RELEASE(FN), 0, 1) != 1 ||
 	    !posted((struct post[]){ { PRESS(FN), 5, 9 }, { RELEASE(FN), 0, 1 } }, 2) ||
-	    !traced("aRbR") || !got(0, FENYKL_KEY_FN, 800000, LIVE, false) ||
+	    !traced("aRbR") || !got(0, FOVEA_KEY_FN, 800000, LIVE, false) ||
 	    ha.private.replays != 1)
 		return 5;
 
@@ -225,34 +225,34 @@ static int run(void)
 	    !traced("aS") || last[0].held_us != 0x200)
 		return 6;
 	if (post(0x3FFF0000, PRESS(FN), 0, 0) != 0 ||
-	    post((0x3FFF0000 + 800000) & FENYKL_TIMER_MASK, RELEASE(FN), 0, 0) != 1 ||
+	    post((0x3FFF0000 + 800000) & FOVEA_TIMER_MASK, RELEASE(FN), 0, 0) != 1 ||
 	    !posted((struct post[]){ { PRESS(FN), 0, 0 }, { RELEASE(FN), 0, 0 } }, 2) ||
 	    last[0].held_us != 800000)
 		return 6;
 
 	set_gui(PLAY);
 	c_claim = true;
-	if (post(4000000, PRESS(OK), 0, 0) != 0 || !traced("") || hc.private.held != FENYKL_KEY_OK)
+	if (post(4000000, PRESS(OK), 0, 0) != 0 || !traced("") || hc.private.held != FOVEA_KEY_OK)
 		return 7;
 	if (post(4299999, RELEASE(OK), 0, 0) != 0 || !traced("cS"))
 		return 7;
 	if (post(5000000, PRESS(OK), 0, 0) != 0 || post(5300000, RELEASE(OK), 0, 0) != 0 ||
-	    !traced("cLcR") || !got(2, FENYKL_KEY_OK, 300000, PLAY, false) || hc.private.longs != 1)
+	    !traced("cLcR") || !got(2, FOVEA_KEY_OK, 300000, PLAY, false) || hc.private.longs != 1)
 		return 7;
 	set_gui(LIVE);
-	if (post(5400000, PRESS(OK), 0, 0) != 0 || ha.private.held != FENYKL_KEY_OK ||
+	if (post(5400000, PRESS(OK), 0, 0) != 0 || ha.private.held != FOVEA_KEY_OK ||
 	    post(5400010, RELEASE(OK), 0, 0) != 0 || !traced("aS"))
 		return 7;
 
 	if (post(6000000, PRESS(FN), 0, 0) != 0 || post(6000001, PRESS(OK), 0, 0) != 0 ||
-	    ha.private.busy != 1 || hc.private.held != FENYKL_KEY_OK ||
+	    ha.private.busy != 1 || hc.private.held != FOVEA_KEY_OK ||
 	    post(6000002, RELEASE(OK), 0, 0) != 0 || !traced("cS"))
 		return 8;
 	c_claim = false;
 	if (post(6000003, PRESS(OK), 0, 0) != 1 || ha.private.busy != 2 || !traced("aPbPcP") ||
 	    post(6000004, RELEASE(FN), 0, 0) != 0 || !traced("aS") ||
 	    post(6000005, RELEASE(OK), 0, 0) != 1 || !traced("aRbRcR") ||
-	    !got(2, FENYKL_KEY_OK, 2, LIVE, false))
+	    !got(2, FOVEA_KEY_OK, 2, LIVE, false))
 		return 8;
 
 	set_gui(PLAY);
@@ -264,13 +264,13 @@ static int run(void)
 	if (!traced("") || hc.private.longs != 1)
 		return 9;
 	tick(t + 300000);
-	if (!traced("cL") || !got(2, FENYKL_KEY_OK, 300000, PLAY, true) || hc.private.longs != 2)
+	if (!traced("cL") || !got(2, FOVEA_KEY_OK, 300000, PLAY, true) || hc.private.longs != 2)
 		return 9;
 	tick(t + 350000);
 	if (!traced(""))
 		return 9;
 	if (post(t + 400000, RELEASE(OK), 0, 0) != 0 || !traced("cR") ||
-	    !got(2, FENYKL_KEY_OK, 400000, PLAY, false))
+	    !got(2, FOVEA_KEY_OK, 400000, PLAY, false))
 		return 9;
 
 	set_gui(LIVE);
@@ -292,23 +292,23 @@ static int run(void)
 		return 11;
 	c_handoff = true;
 	tick(t + 300000);
-	if (handoff_ret != 0 || !traced("cLcR") || !got(2, FENYKL_KEY_OK, 300000, PLAY, true) ||
+	if (handoff_ret != 0 || !traced("cLcR") || !got(2, FOVEA_KEY_OK, 300000, PLAY, true) ||
 	    !posted(NULL, 0) || post(t + 400000, PRESS(OK), 0, 0) != 0 ||
 	    post(t + 400001, RELEASE(OK), 0, 0) != 0 || !traced("cS"))
 		return 11;
 
 	set_gui(LIVE);
-	if (post(0, FENYKL_EVENT_KEY_VALUE | 0x1901, 0, 0) != 0 || !traced("aV"))
+	if (post(0, FOVEA_EVENT_KEY_VALUE | 0x1901, 0, 0) != 0 || !traced("aV"))
 		return 12;
 	set_gui(PLAY);
-	if (post(0, FENYKL_EVENT_KEY_VALUE | 0x1901, 0, 0) != 1 || !traced("aVbV"))
+	if (post(0, FOVEA_EVENT_KEY_VALUE | 0x1901, 0, 0) != 1 || !traced("aVbV"))
 		return 12;
 
 	if (post(0, PRESS(0x1234), 0, 0) != 1 || !traced("") ||
 	    post(0, 0x02031902, 0, 0) != 1 || !traced("") ||
 	    post(0, 0x02040004, 3, 0) != 1 || !posted(&(struct post){ 0x02040004, 3, 0 }, 1))
 		return 13;
-	fenykl_key_get_stats(&st);
+	fovea_key_get_stats(&st);
 	if (st.unknown != 3 || st.last_unknown != 0x02040004)
 		return 13;
 
@@ -322,13 +322,13 @@ static int run(void)
 		return 14;
 
 	nposts = sim_nposts;
-	if (fenykl_key_inject(FENYKL_KEY_FN) ||
+	if (fovea_key_inject(FOVEA_KEY_FN) ||
 	    !posted((struct post[]){ { PRESS(FN), 0, 0 }, { RELEASE(FN), 0, 0 } }, 2) ||
-	    fenykl_key_inject(FENYKL_KEY_MODE_DIAL) != FENYKL_KEY_EARG ||
-	    fenykl_key_inject(FENYKL_KEY_NONE) != FENYKL_KEY_EARG)
+	    fovea_key_inject(FOVEA_KEY_MODE_DIAL) != FOVEA_KEY_EARG ||
+	    fovea_key_inject(FOVEA_KEY_NONE) != FOVEA_KEY_EARG)
 		return 15;
-	fenykl_key_get_stats(&st);
-	fenykl_event_get_stats(&est);
+	fovea_key_get_stats(&st);
+	fovea_event_get_stats(&est);
 	if (st.presses != 17 || st.releases != 17 || st.values != 2 || st.claimed != 15 ||
 	    st.ticks_long != 3 || est.injected != 5 || est.nested != 0)
 		return 15;

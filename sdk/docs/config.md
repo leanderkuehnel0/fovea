@@ -17,40 +17,40 @@ recovery. Options are scalars: bool, int, enum.
 ## 2. API
 
 Header `sdk/include/cfg.h` (the reference), source `sdk/lib/cfg.c`. `link.ld` has the output section
-`.fenykl_cfg` (`_fenykl_cfg_start`/`_fenykl_cfg_end`) after `.rodata`; it is empty and changes no
+`.fovea_cfg` (`_fovea_cfg_start`/`_fovea_cfg_end`) after `.rodata`; it is empty and changes no
 other plugin's image (build hashes compared). Descriptors carry `no_reorder`, so link order is
 declaration order within a file and file order across files.
 
 ```c
-FENYKL_CFG_GROUP(sym, label, order);                              /* a UI page */
-FENYKL_CFG_BOOL(sym, name, label, group, def, ...);
-FENYKL_CFG_INT(sym, name, label, group, def, min, max, step, ...);
-FENYKL_CFG_ENUM(sym, name, label, group, def, names, ...);        /* names: const char *const[] */
+FOVEA_CFG_GROUP(sym, label, order);                              /* a UI page */
+FOVEA_CFG_BOOL(sym, name, label, group, def, ...);
+FOVEA_CFG_INT(sym, name, label, group, def, min, max, step, ...);
+FOVEA_CFG_ENUM(sym, name, label, group, def, names, ...);        /* names: const char *const[] */
 ```
 
-`sym` becomes `int32_t sym` (the live value) and `const struct fenykl_cfg_opt fenykl_cfg_<sym>`
+`sym` becomes `int32_t sym` (the live value) and `const struct fovea_cfg_opt fovea_cfg_<sym>`
 (the descriptor). Trailing arguments are designated initializers, e.g. `.on_change = fn`;
 `on_change(o, old)` gets the previous value.
 
 | Call | Context | Result |
 | --- | --- | --- |
-| `fenykl_cfg_init()` | CPU0 task, once, before hooks that read options | 0, `ENOFILE` (defaults), `ENOCARD` (gate closed: loaded later), `EDECL` |
-| `fenykl_cfg_task_start()` | CPU0 task | saver task `FYKCFG` (`FENYKL_LIB_TASK_PRIO`: E-PL3 12, E-M10 II 55; 4 KiB `fw_malloc` stack) |
-| `fenykl_cfg_set(o, v)` | CPU0 task only | 0, `EINVAL` (range), `ECONTEXT` (CPU1) |
-| `fenykl_cfg_save()` | CPU0 task | write now if dirty: 0, `ENOCARD`, `EIO`, `ENOSPC`, `EBUSY` |
-| `fenykl_cfg_dirty()`, `fenykl_cfg_for_each(o)`, `fenykl_cfg_get_stats()` | any CPU0 context | |
+| `fovea_cfg_init()` | CPU0 task, once, before hooks that read options | 0, `ENOFILE` (defaults), `ENOCARD` (gate closed: loaded later), `EDECL` |
+| `fovea_cfg_task_start()` | CPU0 task | saver task `FYKCFG` (`FOVEA_LIB_TASK_PRIO`: E-PL3 12, E-M10 II 55; 4 KiB `fw_malloc` stack) |
+| `fovea_cfg_set(o, v)` | CPU0 task only | 0, `EINVAL` (range), `ECONTEXT` (CPU1) |
+| `fovea_cfg_save()` | CPU0 task | write now if dirty: 0, `ENOCARD`, `EIO`, `ENOSPC`, `EBUSY` |
+| `fovea_cfg_dirty()`, `fovea_cfg_for_each(o)`, `fovea_cfg_get_stats()` | any CPU0 context | |
 
 Reading: code reads the `int32_t` directly, any context, either core. CPU1 sees a change late
-(own cache); a module that needs it there promptly copies it into `FENYKL_SHARED` state in
-`on_change`. `fenykl_cfg_set` is refused on CPU1 (`FENYKL_CORE_ID()`, logged, `ECONTEXT`) and must
+(own cache); a module that needs it there promptly copies it into `FOVEA_SHARED` state in
+`on_change`. `fovea_cfg_set` is refused on CPU1 (`FOVEA_CORE_ID()`, logged, `ECONTEXT`) and must
 not be called from a hook (not detectable; hooks run in foreign tasks): a hook posts the request to
 a plugin task. `on_change` runs in the caller of `set`, at init for every loaded value that differs
 from the default, and in the saver task when the load was delayed by the gate. Cross-option rules
-(near <= far) are the module's job: `on_change` may call `fenykl_cfg_set`.
+(near <= far) are the module's job: `on_change` may call `fovea_cfg_set`.
 
 All mutable state is one `struct fcfg_state`: dirty counters, slot and seq of the current file, a
-`touched` byte per option, the carried lines (`FENYKL_CFG_RAW`, 1 KiB) and the text buffer
-(`FENYKL_CFG_BUF`, 4 KiB). At most `FENYKL_CFG_OPTS_MAX` (128) options; names <= 23 printable
+`touched` byte per option, the carried lines (`FOVEA_CFG_RAW`, 1 KiB) and the text buffer
+(`FOVEA_CFG_BUF`, 4 KiB). At most `FOVEA_CFG_OPTS_MAX` (128) options; names <= 23 printable
 ASCII characters without `=`, labels <= 15; duplicates, ranges, defaults and enum names are checked
 at init (`EDECL`, logged; nothing is loaded or saved then).
 
@@ -58,10 +58,10 @@ Usage: `sdk/projects/main`.
 
 ## 3. Storage
 
-Two alternating files, `C:\FENYKL.CF0` and `C:\FENYKL.CF1`:
+Two alternating files, `C:\FOVEA.CF0` and `C:\FOVEA.CF1`:
 
 ```
-fenykl-cfg 1 seq=17
+fovea-cfg 1 seq=17
 main.dof.show=on
 main.fn.action=screenshot
 main.log.level=info
@@ -78,11 +78,11 @@ crc=8A7B3C1D
   sets it. A known name with a bad or out-of-range value uses the default (logged W) and the
   **line is carried** verbatim. An **unknown name is carried** verbatim (logged I): switching
   between builds with different module sets loses nothing. A carried line is written back on every
-  save until its option is set with `fenykl_cfg_set`. A name repeated in one file: the last
+  save until its option is set with `fovea_cfg_set`. A name repeated in one file: the last
   line wins (logged W). Lines without `=` or with an empty name are dropped (logged W). Carried
-  lines that do not fit `FENYKL_CFG_RAW`: logged E, saving is refused for that boot (nothing is
+  lines that do not fit `FOVEA_CFG_RAW`: logged E, saving is refused for that boot (nothing is
   dropped silently).
-- **Save** (saver task `FENYKL_CFG_SAVE_MS` = 2 s after the last change, or `fenykl_cfg_save`):
+- **Save** (saver task `FOVEA_CFG_SAVE_MS` = 2 s after the last change, or `fovea_cfg_save`):
   format all options (except those with a carried line) plus the carried lines with `seq + 1` into
   the buffer, `rpc_fremove` the *other* slot, `rpc_fopen(.., "w")`, one `rpc_fwrite`,
   `rpc_fclose`. `"w"` does not truncate an existing file, so a non-zero remove result is checked
@@ -93,19 +93,19 @@ crc=8A7B3C1D
 - **Torn write:** power loss between remove and close leaves the written slot missing, short or
   with a wrong CRC; the untouched slot still holds the previous generation. Worst case lost: the
   changes since the last completed save.
-- **Card gate**: saves and loads check `fenykl_card_io_allowed()`; closed means dirty values
+- **Card gate**: saves and loads check `fovea_card_io_allowed()`; closed means dirty values
   stay in RAM (closures are counted, and logged when the card is not mounted). Init with a closed gate applies defaults; the
   saver loads at the first open gate, and options set meanwhile keep their RAM value. Once a USB
   cable was seen the gate stays closed until power-off (README, card gate): changes made after
   that, or still unsaved then, are lost at power-off.
-- **Import:** `C:\FENYKL.CFG` (plain `name=value` lines, no header or CRC, `\r\n` allowed) is read
+- **Import:** `C:\FOVEA.CFG` (plain `name=value` lines, no header or CRC, `\r\n` allowed) is read
   after the slots and applied with the same parser (unknown names are carried as in a slot), marks
   the config dirty and is deleted after the next completed save. One of 4 KiB or more, or one whose
   read fails, is neither applied nor deleted (logged E). Hand-editing CF0/CF1 is not supported
   (the CRC rejects it).
 
 Cost (a minimal demo build): `cfg.c` 5.6 KiB code, 5.3 KiB `.bss` (4 KiB text buffer, 1 KiB carried lines,
-128 B `touched`), 44 B `.fenykl_cfg` per option plus its strings, the saver's 4 KiB stack from
+128 B `touched`), 44 B `.fovea_cfg` per option plus its strings, the saver's 4 KiB stack from
 `fw_malloc`. The load is at most three file reads and their CRC passes, once per boot.
 
 ## 4. Decisions
@@ -120,7 +120,7 @@ Cost (a minimal demo build): `cfg.c` 5.6 KiB code, 5.3 KiB `.bss` (4 KiB text bu
   so one file cannot be replaced atomically; the reader decides which file is current.
 - **Carry unknown and invalid lines**: dev builds with different module sets
   must not lose configuration. Costs a 1 KiB buffer and one lookup per line on save.
-- **One-shot import** `FENYKL.CFG` for PC edits instead of a PC tool.
+- **One-shot import** `FOVEA.CFG` for PC edits instead of a PC tool.
 - **Debounced save in an own task**: plugins without a main loop still save; a
   user stepping through values does not cause a card write per step. It is not the log flusher:
   a slow flush does not delay a save, and a late load's `on_change` runs in the saver.

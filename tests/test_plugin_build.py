@@ -9,8 +9,8 @@ import re
 import pytest
 from conftest import needs_toolchain
 
-from fenykl import plugin, sdk
-from fenykl.payload import (
+from fovea import plugin, sdk
+from fovea.payload import (
     HEADER_SIZE,
     check_image,
     describe,
@@ -41,7 +41,7 @@ def test_example_builds(example, target, tmp_path):
     header = parse_header(image)
     assert header.entry == HEADER_SIZE
     assert header.load == sdk.target(target).load
-    assert b"C:\\FENYKL.LOG" in image
+    assert b"C:\\FOVEA.LOG" in image
     assert (tmp_path / "isacheck").is_dir() == HAVE_GHIDRA
 
 
@@ -78,16 +78,16 @@ def test_log_and_cfg_link_for_the_em10ii(tmp_path):
     (tmp_path / "plugin.toml").write_text('targets = ["em10ii"]\n')
     (tmp_path / "main.c").write_text(
         '#include "cfg.h"\n#include "log.h"\n'
-        'static FENYKL_LOG_MODULE(m, "m", FENYKL_LOG_INFO);\n'
-        'FENYKL_CFG_BOOL(opt, "opt", "Opt", NULL, 0);\n'
+        'static FOVEA_LOG_MODULE(m, "m", FOVEA_LOG_INFO);\n'
+        'FOVEA_CFG_BOOL(opt, "opt", "Opt", NULL, 0);\n'
         "void plugin_main(uint32_t b, uint32_t s)\n"
-        "{ fenykl_log_init(NULL); fenykl_log_task_start(); fenykl_cfg_init();\n"
-        '  fenykl_cfg_task_start(); fenykl_log_info(&m, "%u", opt); fenykl_log_flush(); }\n'
+        "{ fovea_log_init(NULL); fovea_log_task_start(); fovea_cfg_init();\n"
+        '  fovea_cfg_task_start(); fovea_log_info(&m, "%u", opt); fovea_log_flush(); }\n'
     )
     image = plugin.build(tmp_path, tmp_path / "out", sdk.target("em10ii")).read_bytes()
     assert check_image(image) is None
     symbols = (tmp_path / "out" / "plugin.map").read_text()
-    for name in ("flog_flusher_task", "fcfg_saver_task", "fenykl_card_io_allowed"):
+    for name in ("flog_flusher_task", "fcfg_saver_task", "fovea_card_io_allowed"):
         assert f" {name}\n" in symbols
 
 
@@ -120,20 +120,20 @@ def test_plugin_may_not_list_a_slot_the_sdk_binds(tmp_path):
 
 # ---- CPU1 sources ----
 
-WORKER = """#include <fenykl.h>
-FENYKL_CPU1_WORKER(work);
+WORKER = """#include <fovea.h>
+FOVEA_CPU1_WORKER(work);
 void work(void *arg)
 {
-	while (!fenykl_cpu1_stop_requested())
+	while (!fovea_cpu1_stop_requested())
 		fw_OlyTaskSleep(1);
 	CALL;
 }
 """
-MAIN = """#include <fenykl.h>
+MAIN = """#include <fovea.h>
 void work_cpu1(void);
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
-	fenykl_cpu1_start(work_cpu1, 0);
+	fovea_cpu1_start(work_cpu1, 0);
 }
 """
 
@@ -189,8 +189,8 @@ def test_cpu1_sources_need_a_target_with_the_cpu1_capability(tmp_path):
 def test_target_and_capability_macros_reach_the_plugin(tmp_path):
     (tmp_path / "plugin.toml").write_text('targets = ["epl3"]\n')
     (tmp_path / "main.c").write_text(
-        "#include <fenykl.h>\n"
-        '_Static_assert(FENYKL_TARGET_EPL3 && FENYKL_HAS_CPU1, "target macros");\n'
+        "#include <fovea.h>\n"
+        '_Static_assert(FOVEA_TARGET_EPL3 && FOVEA_HAS_CPU1, "target macros");\n'
         "void plugin_main(uint32_t b, uint32_t s) { (void)b; (void)s; }\n"
     )
     plugin.build(tmp_path, tmp_path / "out", sdk.target("epl3"))
@@ -217,9 +217,9 @@ def test_log_call_with_more_than_four_arguments_does_not_build(tmp_path):
     (tmp_path / "plugin.toml").write_text('targets = ["epl3"]\n')
     (tmp_path / "main.c").write_text(
         '#include "log.h"\n'
-        'static FENYKL_LOG_MODULE(m, "m", FENYKL_LOG_INFO);\n'
+        'static FOVEA_LOG_MODULE(m, "m", FOVEA_LOG_INFO);\n'
         "void plugin_main(uint32_t b, uint32_t s)\n"
-        '{ fenykl_log_info(&m, "%u %u %u %u %u", 1, 2, 3, 4, 5); }\n'
+        '{ fovea_log_info(&m, "%u %u %u %u %u", 1, 2, 3, 4, 5); }\n'
     )
     with pytest.raises(plugin.BuildError, match="at most 4 log arguments"):
         plugin.build(tmp_path, tmp_path / "out", sdk.target("epl3"))
@@ -230,7 +230,7 @@ def sprintf_plugin(tmp_path, words):
     args = "".join(f", {i}" for i in range(words))
     (tmp_path / "plugin.toml").write_text('targets = ["epl3"]\n')
     (tmp_path / "main.c").write_text(
-        "#include <fenykl.h>\n"
+        "#include <fovea.h>\n"
         "static char buf[64];\n"
         "void plugin_main(uint32_t b, uint32_t s)\n"
         f'{{ b ? fw_sprintf(buf, "x") : fw_sprintf(buf, "%u"{args}); }}\n'
@@ -256,7 +256,7 @@ BODY_CAPABILITIES = ("afc", "lens", "batt", "shot", "img_exec", "peak", "exif")
 
 
 def test_main_names_no_firmware_symbol():
-    """main reaches the firmware only through the SDK (include/body.h and fenykl.h), so that every
+    """main reaches the firmware only through the SDK (include/body.h and fovea.h), so that every
     body with the capabilities builds it unchanged. Only main's own files are scanned: target values
     that SDK headers carry (log.h's timer, hud.h's canvas and palette) are not seen here."""
     found = [
@@ -341,12 +341,12 @@ def test_main_links_the_focus_meter_contrast_client_and_precap_for_the_em10ii(tm
     symbols = (tmp_path / "plugin.map").read_text()
     for name in (
         "feat_fmeter",
-        "fenykl_afc_poll",
-        "fenykl_cb_cam_cnt_frame_cb_afc_frame_cb",
-        "fenykl_cb_cam_req_done_cb_afc_done_cb",
+        "fovea_afc_poll",
+        "fovea_cb_cam_cnt_frame_cb_afc_frame_cb",
+        "fovea_cb_cam_req_done_cb_afc_done_cb",
         "fw_cam_request",
         "feat_precap",
-        "fenykl_cb_seq_frame_done_cb_precap_frame_done",
+        "fovea_cb_seq_frame_done_cb_precap_frame_done",
     ):
         assert f" {name}\n" in symbols
 
@@ -373,5 +373,5 @@ def test_main_builds_without_the_body_capabilities(tmp_path):
         "main_peak_mark",
     ):
         assert f" {name}\n" not in symbols
-    assert " fenykl_hook_img_exec\n" not in symbols
-    assert " fenykl_hook_exif_serialize\n" not in symbols
+    assert " fovea_hook_img_exec\n" not in symbols
+    assert " fovea_hook_exif_serialize\n" not in symbols

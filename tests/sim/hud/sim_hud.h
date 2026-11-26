@@ -28,7 +28,7 @@
 #define SIM_SUPER FW_GUI_SUPER
 #define SIM_STATE FW_GUI_STATE
 
-#if FENYKL_TARGET_EM10II
+#if FOVEA_TARGET_EM10II
 #define SIM_BUF0 0xA1E00000u
 #define SIM_BUF1 0xA1F00000u
 #define SIM_VRAM0 0x619ADF88u		/* the GUI's own place for the handles */
@@ -71,12 +71,12 @@ uint32_t c_free(void)
 	return 0;
 }
 
-static volatile uint8_t *sim_px(uint32_t buf, const struct fenykl_hud_elem *e, int r, int c)
+static volatile uint8_t *sim_px(uint32_t buf, const struct fovea_hud_elem *e, int r, int c)
 {
 	return (volatile uint8_t *)(buf + (e->y + r) * SIM_PITCH + e->x + c);
 }
 
-static void sim_fill(uint32_t buf, const struct fenykl_hud_elem *e, uint8_t v)
+static void sim_fill(uint32_t buf, const struct fovea_hud_elem *e, uint8_t v)
 {
 	for (int r = 0; r < e->h; r++)
 		for (int c = 0; c < e->w; c++)
@@ -84,7 +84,7 @@ static void sim_fill(uint32_t buf, const struct fenykl_hud_elem *e, uint8_t v)
 }
 
 /* 1 if the rectangle in buf is all v */
-static int sim_all(uint32_t buf, const struct fenykl_hud_elem *e, uint8_t v)
+static int sim_all(uint32_t buf, const struct fovea_hud_elem *e, uint8_t v)
 {
 	for (int r = 0; r < e->h; r++)
 		for (int c = 0; c < e->w; c++)
@@ -94,7 +94,7 @@ static int sim_all(uint32_t buf, const struct fenykl_hud_elem *e, uint8_t v)
 }
 
 /* 1 if the rectangle is the same in both buffers */
-static int sim_same(const struct fenykl_hud_elem *e)
+static int sim_same(const struct fovea_hud_elem *e)
 {
 	for (int r = 0; r < e->h; r++)
 		for (int c = 0; c < e->w; c++)
@@ -119,7 +119,7 @@ static char *sim_dec(char *o, int v)
 	return o;
 }
 
-#if FENYKL_TARGET_EM10II
+#if FOVEA_TARGET_EM10II
 /* Live view with the info display on the LCD, INFO screen basic info. */
 static void sim_setup_gui(void)
 {

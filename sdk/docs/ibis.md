@@ -14,7 +14,7 @@ to try first.
 ## 1. Hardware
 
 - The stabilizer has its own MCU. Its firmware is block 4 of the stock image (`04.ibis-code-01.bin`
-  after `fenykl unpack`, 64 KiB, type `OM`), a Renesas H8S-family core, big-endian: vector table
+  after `fovea unpack`, 64 KiB, type `OM`), a Renesas H8S-family core, big-endian: vector table
   0x000..0x13F, reset 0x56E (`mov.l #0x400934,er7`), code from 0x200, RAM 0x400000.., the
   stabilizer's own peripherals at 0xFF3F20xx (written through a busy flag at 0xFF3F20FF), a 10-bit
   ADC at 0xFF3F1000 (results 0xFF3F1010..16), the link's serial unit at 0xFF40D0xx [static].
@@ -133,7 +133,7 @@ flash, written only by 0x40..0x45.
 
 ## 5. What the camera sends [camera 2026-11-25]
 
-From the watch log (`olympus/FENYKL-iswatch-20261125-181910.LOG`), body on a table, single shots
+From the watch log (`olympus/lab/logs/FENYKL-iswatch-20261125-181910.LOG`), body on a table, single shots
 and a sequential burst. Frames as `[N][cmd][args]`, 16-bit values little-endian.
 
 - **IS turned off, or going to sleep:** `00` (version), `09` (stop detection), `24 1A 1B 1C 1D`
@@ -185,11 +185,11 @@ on the driver's interrupt path: about 115 bytes of stack while a frame is copied
 the original runs.
 
 ```sh
-uv run fenykl plugin build sdk/projects/iswatch     # -> sdk/projects/iswatch/build/epl3/FENYKL.BIN
+uv run fovea plugin build sdk/projects/iswatch     # -> sdk/projects/iswatch/build/epl3/FOVEA.BIN
 ```
 
-Copy `FENYKL.BIN` to the card root in place of the main plugin (its features are absent meanwhile).
-Lines in `C:\FENYKL.LOG` (module `iswatch`):
+Copy `FOVEA.BIN` to the card root in place of the main plugin (its features are absent meanwhile).
+Lines in `C:\FOVEA.LOG` (module `iswatch`):
 
 | line | meaning |
 |---|---|
@@ -259,7 +259,7 @@ Lines (module `isshift`):
 
 ### 7.2 Result: IS off, the stage does not move [camera 2026-11-25]
 
-Run 1 (`olympus/isshift-20261125/`: the log and shots 1..8, P1016657..664; IS off, adapted
+Run 1 (`olympus/lab/runs/isshift-20261125/`: the log and shots 1..8, P1016657..664; IS off, adapted
 manual lens, 1/50 s, ISO 200, JPEG only; shot 9 skipped, it only repeats shot 1's position). Every
 step went as planned: 8 moves, MCU status 0, and the read-back positions matched each target
 (61, 51, 41, 51 on axis 1, then 68, 58, 48, 58 on axis 2), with no "busy" or failed step.
@@ -280,7 +280,7 @@ when IS is turned on or off.
 
 ### 7.3 Result: with the IS power on, the stage moves [camera 2026-11-26]
 
-Run 2 (`olympus/isshift-run2-20261126-000323/`: log, shots 1..9 = P1016665..673; IS off, 1/50 s, ISO 200, JPEG): the build
+Run 2 (`olympus/lab/runs/isshift-run2-20261126-000323/`: log, shots 1..9 = P1016665..673; IS off, 1/50 s, ISO 200, JPEG): the build
 of 7.1 with `1C 01` before the start and `1C 00` after move 8, every status 0. Shift measured in
 the two in-focus regions (box print, cables; Hann-windowed phase correlation, green channel), in
 pixels against shot 1 (+x right, +y down); the regions agree within about 0.1 px, so the image
@@ -363,7 +363,7 @@ phases expect finer detail and less aliasing than one frame, not 4x the resoluti
 
 ### 7.5 Result: the first capture [camera 2026-11-26]
 
-Run 3 (`olympus/pxshift-20261126-002027/`: log, P1016678..681, merge outputs; IS off, 0.5 s, ISO 400, the 2 s
+Run 3 (`olympus/lab/runs/pxshift-20261126-002027/`: log, P1016678..681, merge outputs; IS off, 0.5 s, ISO 400, the 2 s
 self-timer for every shot, scene mostly in focus). The plugin side worked: settle, 4 moves, power
 off, every status 0, shot 1 exposed 0.2 s after the settle's last move. Measured shifts (the
 dominant tile cluster, 337..418 tiles per frame):
@@ -395,7 +395,7 @@ dominant tile cluster, 337..418 tiles per frame):
 
 ### 7.6 Result: the plugin fires the shots [camera 2026-11-26]
 
-Run 4 (`olympus/pxshift-auto-20261126-003830/`: log, P1016682..685, merge outputs, `compare-box.png` and
+Run 4 (`olympus/lab/runs/pxshift-auto-20261126-003830/`: log, P1016682..685, merge outputs, `compare-box.png` and
 `compare-detail.png`; IS off, 0.5 s, ISO 400, single frame, nobody touching the camera). The
 first run of the shutter injection (7.4): 10 s after `ready` the plugin fired shot 1, then each
 shot 1.5 s after its move; every injected level showed in `trg_snapshot` (02 half, 00 full, 02,
@@ -446,7 +446,7 @@ about 85 s. The sleep timer does not interfere: the injected presses count as us
 
 ### 7.8 Result: the 16-shot capture [camera 2026-11-26]
 
-Run 5 (`olympus/pxshift16-20261126-005350/`: log, P1016686..701, `merged.png`, `compare-box.png`,
+Run 5 (`olympus/lab/runs/pxshift16-20261126-005350/`: log, P1016686..701, `merged.png`, `compare-box.png`,
 `compare-detail.png` with one frame, the 4-shot merge of run 4 and this one; IS off, 0.5 s, ISO
 400, single frame, camera re-aimed by about 580 px since run 4, untouched during the run). All 16
 shots fired, every move as planned, power off, `capture done` at 85 s after power-on, every
@@ -501,7 +501,7 @@ within 0.05 px, merged RMS a tenth of the bicubic's) and a sub-pixel shift of a 
 
 ### 7.10 Result: the fast grid5 capture, merged in C [camera 2026-11-26]
 
-Run 6 (`olympus/pxshift16fast-20261126-011120/`: log, P1016718..733, `merged.png` from `pxmerge.c`, `compare-box.png`,
+Run 6 (`olympus/lab/runs/pxshift16fast-20261126-011120/`: log, P1016718..733, `merged.png` from `pxmerge.c`, `compare-box.png`,
 `compare-detail.png`; IS off, 1/15 s, ISO 800, single frame, untouched). All 16 shots fired and
 taken, no error line, `capture done` 35.3 s after power-on: 20 s from the first shot to the last,
 1.19..1.46 s between shots (was 4.5 s).
@@ -525,7 +525,7 @@ X = S*(u - dx), weighted by its overlap with each cell; the fill and comparison 
 Catmull-Rom at S. Outputs are streamed row by row (zlib PNG, hence `-lz`): 4x of 16 frames of
 4032x3024 took 20 s and peaked at 3.4 GB. `--selftest` checks 3x and 4x against the ideal 2x image.
 
-**Run 7** (`olympus/pxshift16raw-20261126-013948/`): the fast grid5 capture in RAW only
+**Run 7** (`olympus/lab/runs/pxshift16raw-20261126-013948/`): the fast grid5 capture in RAW only
 (P1016734..749 ORF, 1/60 s, ISO 800; the laptop screen), 16 shots, 1.2..1.4 s apart, no error.
 Two RAW pipelines, both with one tone curve (`raw_render.py`, `raw_bayer_merge.py`, kept in that
 folder):
@@ -537,7 +537,7 @@ folder):
   and 4x), gaps filled by normalized convolution, then LibRaw's colour matrix and the same tone
   curve. Green reached every 2x cell, red and blue 56%; brightness within 3% of LibRaw's.
 
-**Comparison** (published page "E-PL3 Pixel Shift"; local copy `olympus/pxshift-compare/`): the
+**Comparison** (published page "E-PL3 Pixel Shift"; local copy `olympus/lab/runs/pxshift-compare/`): the
 same patch of each scene from every result, plain and sharpened (one unsharp mask, radius 0.7
 frame pixels, amount 1.0). Every merge has less grain than one frame and removes the screen's
 sub-pixel moiré; sharpening makes a single frame grainy but leaves the merges clean; 3x and 4x hold
@@ -580,7 +580,7 @@ on the camera yet.
 
 ### 7.12.1 Result: the 16-frame burst [camera 2026-11-26]
 
-Run 8 (`olympus/pxburst-20261126-125403/`: log, P1016759..774 ORF, IS on, 1/125 s, ISO 800, sequential;
+Run 8 (`olympus/lab/runs/pxburst-20261126-125403/`: log, P1016759..774 ORF, IS on, 1/125 s, ISO 800, sequential;
 `raw-merged2.png`, `raw-bayer2.png`, `compare-burst.png`). The hook set 16 of 16 moves, no setprm
 failed, no CPU1 call; 16 frames exposed; the stock centres restored after. Frames 1..8 came 0.22..0.25 s
 apart (4.3 frames/s), frames 9..16 1.26..1.40 s apart: the camera's RAW buffer holds 8 frames.
@@ -613,7 +613,7 @@ retail mode on ...`, `ready: short-press Fn in live view for a 8-frame pixel-shi
 capture N starts in 2 s`, `burst released: 8 of 8 moves set ...`, `burst capture N done: ...`,
 `Fn ignored: a capture is running`. No on-screen feedback yet.
 
-**Run 9 [camera 2026-11-26]** (`olympus/pxretail-20261126-131344/FENYKL.LOG`): three captures by Fn in one boot, each:
+**Run 9 [camera 2026-11-26]** (`olympus/lab/runs/pxretail-20261126-131344/FENYKL.LOG`): three captures by Fn in one boot, each:
 settle within 0.2 s of the press, the burst 2 s after it, 8 of 8 moves set, 0 setprm failed, 0
 CPU1 calls, 8 frames exposed, the stock centres restored, ready again; no error line. The frames
 stayed on the card (not merged yet).

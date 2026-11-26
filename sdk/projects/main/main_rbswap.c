@@ -17,20 +17,20 @@ struct main_rbswap_state {
 
 static struct main_rbswap_state main_rbswap_st;
 
-static FENYKL_LOG_MODULE(main_rbswap_log, "rbswap", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_rbswap_log, "rbswap", FOVEA_LOG_INFO);
 
-static void main_rbswap_apply(const struct fenykl_cfg_opt *o, int32_t old);
+static void main_rbswap_apply(const struct fovea_cfg_opt *o, int32_t old);
 
-FENYKL_CFG_GROUP(main_grp_image, "Image", 3);
-FENYKL_CFG_BOOL(main_rbswap_on, "main.rbswap.on", "R/B swap", &main_grp_sys, 0,
+FOVEA_CFG_GROUP(main_grp_image, "Image", 3);
+FOVEA_CFG_BOOL(main_rbswap_on, "main.rbswap.on", "R/B swap", &main_grp_sys, 0,
 		.on_change = main_rbswap_apply);
 
-static void main_rbswap_apply(const struct fenykl_cfg_opt *o, int32_t old)
+static void main_rbswap_apply(const struct fovea_cfg_opt *o, int32_t old)
 {
 	(void)o;
 	(void)old;
 	main_rbswap_update();
-	fenykl_log_info(&main_rbswap_log, "R/B swap %s", main_rbswap_on ? "on" : "off");
+	fovea_log_info(&main_rbswap_log, "R/B swap %s", main_rbswap_on ? "on" : "off");
 }
 
 static uint32_t main_rbswap_le32(const uint8_t *b)
@@ -49,8 +49,8 @@ static void main_rbswap_barrier(void)
  */
 void main_rbswap_update(void)
 {
-	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
-	int32_t f[FENYKL_IMG_MAT_N], g[2];
+	volatile struct main_rbswap_hook_state *s = FOVEA_SHARED_PTR(main_rbswap_hk);
+	int32_t f[FOVEA_IMG_MAT_N], g[2];
 	int8_t t[MAIN_RBSWAP_TONE_N];
 	unsigned int next = (s->sel & 1) ^ 1;
 	bool film = main_film_look(f);
@@ -76,12 +76,12 @@ void main_rbswap_update(void)
 /* After the img_exec hook is installed. */
 void main_rbswap_start(void)
 {
-	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
+	volatile struct main_rbswap_hook_state *s = FOVEA_SHARED_PTR(main_rbswap_hk);
 
 	main_rbswap_update();
 	main_rbswap_st.installed = true;
 	main_rbswap_st.m_seq = s->m_seq;
-	fenykl_log_info(&main_rbswap_log, "R/B swap %s, film look %s", main_rbswap_on ? "on" : "off",
+	fovea_log_info(&main_rbswap_log, "R/B swap %s, film look %s", main_rbswap_on ? "on" : "off",
 			main_film_name());
 }
 
@@ -91,9 +91,9 @@ void main_rbswap_start(void)
  */
 void main_rbswap_tick(void)
 {
-	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
+	volatile struct main_rbswap_hook_state *s = FOVEA_SHARED_PTR(main_rbswap_hk);
 	struct main_rbswap_state *st = &main_rbswap_st;
-	uint16_t m[FENYKL_IMG_MAT_N], out[FENYKL_IMG_MAT_N];
+	uint16_t m[FOVEA_IMG_MAT_N], out[FOVEA_IMG_MAT_N];
 	uint32_t seq = s->m_seq, mode = s->m_mode;
 
 	if (!st->installed)
@@ -105,10 +105,10 @@ void main_rbswap_tick(void)
 		for (unsigned int i = 0; i < MAIN_RBSWAP_SNAP_BYTES; i++)
 			p[i] = s->p[i];
 		if (s->p_seq == pseq) {	/* not torn by a newer pass */
-			fenykl_log_dbg(&main_rbswap_log, "IMG_PARAM ucMode %02x (%u passes)", pmode,
+			fovea_log_dbg(&main_rbswap_log, "IMG_PARAM ucMode %02x (%u passes)", pmode,
 					pseq - st->p_seq);
 			for (unsigned int o = 0; o < MAIN_RBSWAP_SNAP_BYTES; o += 12)
-				fenykl_log_dbg(&main_rbswap_log, "  P+%02x %08x %08x %08x", o,
+				fovea_log_dbg(&main_rbswap_log, "  P+%02x %08x %08x %08x", o,
 						main_rbswap_le32(p + o), main_rbswap_le32(p + o + 4),
 						main_rbswap_le32(p + o + 8));
 			st->p_seq = pseq;
@@ -116,7 +116,7 @@ void main_rbswap_tick(void)
 	}
 	if (s->cpu1 && !st->cpu1_seen) {
 		st->cpu1_seen = true;
-		fenykl_log_err(&main_rbswap_log, "img_exec ran on CPU1 (%u passes, not swapped)",
+		fovea_log_err(&main_rbswap_log, "img_exec ran on CPU1 (%u passes, not swapped)",
 			       s->cpu1);
 	}
 	if (seq == st->m_seq)
@@ -125,26 +125,26 @@ void main_rbswap_tick(void)
 		st->m_seq = seq;
 		return;
 	}
-	for (unsigned int i = 0; i < FENYKL_IMG_MAT_N; i++) {
+	for (unsigned int i = 0; i < FOVEA_IMG_MAT_N; i++) {
 		m[i] = (uint16_t)s->m[i];
 		out[i] = (uint16_t)s->out[i];
 	}
 	if (s->m_seq != seq)
 		return;
-	fenykl_log_info(&main_rbswap_log, "still ucMode %02x: %u changed passes, M -> L x M", mode,
+	fovea_log_info(&main_rbswap_log, "still ucMode %02x: %u changed passes, M -> L x M", mode,
 			seq - st->m_seq);
 	for (unsigned int r = 0; r < 3; r++) {
-		fenykl_log_info(&main_rbswap_log, "  M%u   %04x %04x %04x", r, m[3 * r], m[3 * r + 1],
+		fovea_log_info(&main_rbswap_log, "  M%u   %04x %04x %04x", r, m[3 * r], m[3 * r + 1],
 				m[3 * r + 2]);
-		fenykl_log_info(&main_rbswap_log, "  LxM%u %04x %04x %04x", r, out[3 * r],
+		fovea_log_info(&main_rbswap_log, "  LxM%u %04x %04x %04x", r, out[3 * r],
 				out[3 * r + 1], out[3 * r + 2]);
 	}
-	fenykl_log_info(&main_rbswap_log, "  gains R %03x -> %03x  B %03x -> %03x", s->g_in[0],
+	fovea_log_info(&main_rbswap_log, "  gains R %03x -> %03x  B %03x -> %03x", s->g_in[0],
 			s->g_out[0], s->g_in[1], s->g_out[1]);
-	fenykl_log_info(&main_rbswap_log, "  sharp %d -> %d  contrast %d -> %d",
+	fovea_log_info(&main_rbswap_log, "  sharp %d -> %d  contrast %d -> %d",
 			s->t_in[MAIN_RBSWAP_SHARP], s->t_out[MAIN_RBSWAP_SHARP],
 			s->t_in[MAIN_RBSWAP_CONTRAST], s->t_out[MAIN_RBSWAP_CONTRAST]);
-	fenykl_log_info(&main_rbswap_log, "  sat %d -> %d  nf %d -> %d",
+	fovea_log_info(&main_rbswap_log, "  sat %d -> %d  nf %d -> %d",
 			s->t_in[MAIN_RBSWAP_SATURATION], s->t_out[MAIN_RBSWAP_SATURATION],
 			s->t_in[MAIN_RBSWAP_NF], s->t_out[MAIN_RBSWAP_NF]);
 	st->m_seq = seq;
@@ -152,20 +152,20 @@ void main_rbswap_tick(void)
 
 void main_rbswap_set_level(unsigned int level)
 {
-	fenykl_log_set_level(&main_rbswap_log, level);
+	fovea_log_set_level(&main_rbswap_log, level);
 }
 
 void main_rbswap_status(void)
 {
-	const volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
+	const volatile struct main_rbswap_hook_state *s = FOVEA_SHARED_PTR(main_rbswap_hk);
 
 	if (!main_rbswap_st.installed)
 		return;
-	fenykl_log_info(&main_rbswap_log, "rbswap %s: cls %u/%u/%u", s->enable ? "on" : "off",
+	fovea_log_info(&main_rbswap_log, "rbswap %s: cls %u/%u/%u", s->enable ? "on" : "off",
 			s->cls[0], s->cls[1], s->cls[2]);
-	fenykl_log_info(&main_rbswap_log, "  cls3 %u e1 %u swapped e1 %u e2 %u", s->cls[3], s->eng1,
+	fovea_log_info(&main_rbswap_log, "  cls3 %u e1 %u swapped e1 %u e2 %u", s->cls[3], s->eng1,
 			s->swaps[0], s->swaps[1]);
-	fenykl_log_info(&main_rbswap_log, "  identity %u no_param %u kept %u cpu1 %u", s->identity,
+	fovea_log_info(&main_rbswap_log, "  identity %u no_param %u kept %u cpu1 %u", s->identity,
 			s->no_param, s->kept, s->cpu1);
-	fenykl_log_info(&main_rbswap_log, "  toned %u tone kept %u", s->toned, s->t_kept);
+	fovea_log_info(&main_rbswap_log, "  toned %u tone kept %u", s->toned, s->t_kept);
 }

@@ -1,4 +1,4 @@
-/* Links at the fenykl payload address. */
+/* Links at the fovea payload address. */
 ENTRY(_start)
 SECTIONS
 {

@@ -1,8 +1,8 @@
 /*
  * Internals of the logging library shared by log_rec.c (both cores) and log.c (CPU0 flusher).
  */
-#ifndef _FENYKL_LOG_INT_H
-#define _FENYKL_LOG_INT_H
+#ifndef _FOVEA_LOG_INT_H
+#define _FOVEA_LOG_INT_H
 
 #include "log.h"
 
@@ -55,14 +55,14 @@ struct flog_ring0 {
 
 /*
  * Ring 1: CPU1 producers (serialised by the CPU1 interrupt mask), single consumer on CPU0. Only
- * CPU1 writes head, seq and dropped, only CPU0 writes tail; FENYKL_SHARED, used through the
+ * CPU1 writes head, seq and dropped, only CPU0 writes tail; FOVEA_SHARED, used through the
  * uncached alias on both cores. Full: the new record is dropped (its seq is used up, so the
  * flusher sees the gap). Plugins without cpu1_sources get no slots: any CPU1 record is dropped
  * and counted.
  */
-#ifndef FENYKL_PLUGIN_CPU1
-#error "FENYKL_PLUGIN_CPU1 comes from the build (library sources only)"
-#elif FENYKL_PLUGIN_CPU1
+#ifndef FOVEA_PLUGIN_CPU1
+#error "FOVEA_PLUGIN_CPU1 comes from the build (library sources only)"
+#elif FOVEA_PLUGIN_CPU1
 #define FLOG_RING1_RECORDS 128u
 #else
 #define FLOG_RING1_RECORDS 0u
@@ -76,11 +76,11 @@ struct flog_ring1 {
 
 #define FLOG_RING1_SLOT(i) ((i) % (FLOG_RING1_RECORDS ? FLOG_RING1_RECORDS : 1u))
 
-extern struct flog_ring1 fenykl_log_ring1;
+extern struct flog_ring1 fovea_log_ring1;
 
 static inline volatile struct flog_ring1 *flog_ring1(void)
 {
-	return FENYKL_SHARED_PTR(fenykl_log_ring1);
+	return FOVEA_SHARED_PTR(fovea_log_ring1);
 }
 
 static inline uint32_t flog_irq_save(void)
@@ -94,7 +94,7 @@ static inline uint32_t flog_irq_save(void)
 /* Records copied out of a ring per round: FLOG_BATCH + a text message's tail. */
 #define FLOG_STAGE_RECORDS 48u
 #define FLOG_BATCH 32u
-#define FLOG_LINE_MAX 320u /* prefix + FENYKL_LOG_TEXT_MAX + CR LF */
+#define FLOG_LINE_MAX 320u /* prefix + FOVEA_LOG_TEXT_MAX + CR LF */
 #define FLOG_OUT_SIZE 0x1000u
 #define FLOG_FMT_ARGS 4u
 #define FLOG_SUBST_SIZE 12u /* "<%08x>" and its NUL */
@@ -136,20 +136,20 @@ static inline unsigned int flog_text_slots(unsigned int len)
 
 /* All mutable state of the library but ring 1; the flusher's part is CPU0 task context only. */
 struct flog_state {
-	/* Set by fenykl_log_init once the streams start; CPU0 records before only count early. */
+	/* Set by fovea_log_init once the streams start; CPU0 records before only count early. */
 	volatile bool ready;
 	volatile uint32_t early;
 	volatile struct flog_ring0 ring0;
 
-	struct fenykl_log_config cfg;
-	struct fenykl_log_stats st;
+	struct fovea_log_config cfg;
+	struct fovea_log_stats st;
 	bool busy;			/* a flush holds the file and the stage buffers */
 	uint32_t last_flush;		/* timer_now at the start of the last flush */
 	uint32_t pending_slow;		/* duration of a slow flush, logged by the next one */
-	uint32_t t_init;		/* timer_now at fenykl_log_init */
+	uint32_t t_init;		/* timer_now at fovea_log_init */
 	bool init_pending;		/* the card part of init waits for the first open gate */
 
-	/* Card gate (fenykl_card_io_allowed), checked by every flush. */
+	/* Card gate (fovea_card_io_allowed), checked by every flush. */
 	bool gate_closed;
 	uint32_t gate_last;		/* timer_now at the last check while closed */
 	uint32_t gate_us;		/* closed time not yet in gate_ms */
@@ -171,7 +171,7 @@ struct flog_state {
 	bool tee_off;			/* the "capture is off" line was logged */
 	unsigned int tee_len;
 	uint8_t tee_copy[FLOG_TEE_SIZE];
-	char tee_line[FENYKL_LOG_TEXT_MAX];
+	char tee_line[FOVEA_LOG_TEXT_MAX];
 };
 
 extern struct flog_state flog;
@@ -183,4 +183,4 @@ extern struct flog_state flog;
  */
 void flog_tee_poll(void);
 
-#endif /* _FENYKL_LOG_INT_H */
+#endif /* _FOVEA_LOG_INT_H */

@@ -8,23 +8,23 @@
 
 struct fui_state fui;
 
-FENYKL_LOG_MODULE(fenykl_ui_log, "ui", FENYKL_LOG_INFO);
+FOVEA_LOG_MODULE(fovea_ui_log, "ui", FOVEA_LOG_INFO);
 
 /* --- page model (GUI task) --- */
 
-int fui_collect(const struct fenykl_cfg_opt *begin, const struct fenykl_cfg_opt *end)
+int fui_collect(const struct fovea_cfg_opt *begin, const struct fovea_cfg_opt *end)
 {
-	const struct fenykl_cfg_group *groups[FENYKL_UI_OPTS_MAX];
-	const struct fenykl_cfg_opt *o;
+	const struct fovea_cfg_group *groups[FOVEA_UI_OPTS_MAX];
+	const struct fovea_cfg_opt *o;
 	unsigned int n = 0, ng = 0, i;
 
 	for (o = begin; o < end; o++)
 		if (o->group)
 			n++;
-	if (!n || n > FENYKL_UI_OPTS_MAX)
-		return FENYKL_UI_EOPTS;
+	if (!n || n > FOVEA_UI_OPTS_MAX)
+		return FOVEA_UI_EOPTS;
 	for (o = begin; o < end; o++) {
-		const struct fenykl_cfg_group *g = o->group;
+		const struct fovea_cfg_group *g = o->group;
 
 		if (!g)
 			continue;
@@ -48,25 +48,25 @@ int fui_collect(const struct fenykl_cfg_opt *begin, const struct fenykl_cfg_opt 
 	return 0;
 }
 
-static void fui_set(const struct fenykl_cfg_opt *o, int32_t v)
+static void fui_set(const struct fovea_cfg_opt *o, int32_t v)
 {
-	int r = fenykl_cfg_set(o, v);
+	int r = fovea_cfg_set(o, v);
 
 	if (r) {
 		fui.st.set_fail++;
-		fenykl_log_warn(&fenykl_ui_log, "set %s = %d failed: %d", o->name, v, r);
+		fovea_log_warn(&fovea_ui_log, "set %s = %d failed: %d", o->name, v, r);
 		return;
 	}
 	fui.st.sets++;
-	fenykl_log_info(&fenykl_ui_log, "set %s = %d", o->name, v);
+	fovea_log_info(&fovea_ui_log, "set %s = %d", o->name, v);
 }
 
-static void fui_edit_clamp(const struct fenykl_cfg_opt *o, int64_t v)
+static void fui_edit_clamp(const struct fovea_cfg_opt *o, int64_t v)
 {
 	fui.edit_val = (int32_t)(v < o->min ? o->min : v > o->max ? o->max : v);
 }
 
-static enum fui_result fui_edit_key(const struct fenykl_cfg_opt *o, unsigned int code)
+static enum fui_result fui_edit_key(const struct fovea_cfg_opt *o, unsigned int code)
 {
 	int64_t step = o->step > 0 ? o->step : 1, v = fui.edit_val;
 
@@ -92,18 +92,18 @@ static enum fui_result fui_edit_key(const struct fenykl_cfg_opt *o, unsigned int
 }
 
 /* LEFT, RIGHT or OK on the cursor row. */
-static enum fui_result fui_row_key(const struct fenykl_cfg_opt *o, unsigned int code)
+static enum fui_result fui_row_key(const struct fovea_cfg_opt *o, unsigned int code)
 {
 	int d = code == FUI_KEY_LEFT ? -1 : 1;
 
 	switch (o->type) {
-	case FENYKL_CFG_BOOL:
+	case FOVEA_CFG_BOOL:
 		fui_set(o, !*o->value);
 		return FUI_REDRAW;
-	case FENYKL_CFG_ENUM:
+	case FOVEA_CFG_ENUM:
 		fui_set(o, (*o->value + d + o->max + 1) % (o->max + 1));
 		return FUI_REDRAW;
-	case FENYKL_CFG_INT:
+	case FOVEA_CFG_INT:
 		if (code == FUI_KEY_LEFT)
 			return FUI_NONE;
 		fui.edit = true;
@@ -115,7 +115,7 @@ static enum fui_result fui_row_key(const struct fenykl_cfg_opt *o, unsigned int 
 
 enum fui_result fui_key(unsigned int code)
 {
-	const struct fenykl_cfg_opt *o = fui.opts[fui.cursor];
+	const struct fovea_cfg_opt *o = fui.opts[fui.cursor];
 
 	if (fui.edit)
 		return fui_edit_key(o, code);
@@ -139,7 +139,7 @@ enum fui_result fui_key(unsigned int code)
 /* n dial steps: n > 0 moves the cursor down and increases an edited value. */
 enum fui_result fui_dial(int n)
 {
-	const struct fenykl_cfg_opt *o = fui.opts[fui.cursor];
+	const struct fovea_cfg_opt *o = fui.opts[fui.cursor];
 	int64_t step = o->step > 0 ? o->step : 1;
 	int c;
 
@@ -179,7 +179,7 @@ static void fui_dec(char *p, int32_t v)
 	*p = 0;
 }
 
-void fui_value_text(const struct fenykl_cfg_opt *o, uint16_t out[FUI_VALUE_LEN])
+void fui_value_text(const struct fovea_cfg_opt *o, uint16_t out[FUI_VALUE_LEN])
 {
 	const uint16_t *end = out + FUI_VALUE_LEN - 1;
 	bool editing = fui.edit && o == fui.opts[fui.cursor];
@@ -187,13 +187,13 @@ void fui_value_text(const struct fenykl_cfg_opt *o, uint16_t out[FUI_VALUE_LEN])
 	char num[12];
 
 	switch (o->type) {
-	case FENYKL_CFG_BOOL:
+	case FOVEA_CFG_BOOL:
 		p = fui_put(p, end, *o->value ? "On" : "Off");
 		break;
-	case FENYKL_CFG_ENUM:
+	case FOVEA_CFG_ENUM:
 		p = fui_put(p, end, (o->texts ? o->texts : o->names)[*o->value]);
 		break;
-	case FENYKL_CFG_INT:
+	case FOVEA_CFG_INT:
 		fui_dec(num, editing ? fui.edit_val : *o->value);
 		if (editing)
 			*p++ = FUI_ARROW_LEFT;
@@ -209,7 +209,7 @@ void fui_value_text(const struct fenykl_cfg_opt *o, uint16_t out[FUI_VALUE_LEN])
 
 bool fui_count_core(void)
 {
-	if (FENYKL_CORE_ID() == 0)
+	if (FOVEA_CORE_ID() == 0)
 		return false;
 	fui.st.cpu1_actions++;
 	return true;
@@ -217,9 +217,9 @@ bool fui_count_core(void)
 
 void fui_page_open(void)
 {
-	struct fenykl_cfg_stats cs;
+	struct fovea_cfg_stats cs;
 
-	fenykl_cfg_get_stats(&cs);
+	fovea_cfg_get_stats(&cs);
 	fui.fails_at_open = cs.save_fail;
 	fui.unsaved = false;
 	fui.edit = false;
@@ -232,7 +232,7 @@ void fui_page_close(void)
 	if (!fui.edit)
 		return;
 	fui.edit = false;
-	fenykl_log_info(&fenykl_ui_log, "edit of %s dropped", fui.opts[fui.cursor]->name);
+	fovea_log_info(&fovea_ui_log, "edit of %s dropped", fui.opts[fui.cursor]->name);
 }
 
 int fui_prepare(void)
@@ -240,11 +240,11 @@ int fui_prepare(void)
 	int r;
 
 	if (fui.installed)
-		return FENYKL_UI_EBUSY;
-	r = fui_collect(fenykl_cfg_start, fenykl_cfg_end);
+		return FOVEA_UI_EBUSY;
+	r = fui_collect(fovea_cfg_start, fovea_cfg_end);
 	if (r)
-		fenykl_log_err(&fenykl_ui_log, "no option with a group, or more than %u",
-			       FENYKL_UI_OPTS_MAX);
+		fovea_log_err(&fovea_ui_log, "no option with a group, or more than %u",
+			       FOVEA_UI_OPTS_MAX);
 	return r;
 }
 
@@ -254,13 +254,13 @@ bool fui_check_words(const struct fui_expect *tab, unsigned int n)
 
 	for (unsigned int i = 0; i < n; i++) {
 		const struct fui_expect *e = &tab[i];
-		uint32_t v = e->size == 1 ? fenykl_rd8(e->addr) :
-			     e->size == 2 ? fenykl_rd16(e->addr) : fenykl_rd32(e->addr);
+		uint32_t v = e->size == 1 ? fovea_rd8(e->addr) :
+			     e->size == 2 ? fovea_rd16(e->addr) : fovea_rd32(e->addr);
 
 		if (v == e->value)
 			continue;
 		ok = false;
-		fenykl_log_err(&fenykl_ui_log, "stock MISMATCH %s %08x = %x, expected %x", e->what,
+		fovea_log_err(&fovea_ui_log, "stock MISMATCH %s %08x = %x, expected %x", e->what,
 			       e->addr, v, e->value);
 	}
 	return ok;
@@ -268,18 +268,18 @@ bool fui_check_words(const struct fui_expect *tab, unsigned int n)
 
 void fui_tick_unsaved(void)
 {
-	struct fenykl_cfg_stats st;
-	bool dirty = fenykl_cfg_dirty(), unsaved;
+	struct fovea_cfg_stats st;
+	bool dirty = fovea_cfg_dirty(), unsaved;
 
-	fenykl_cfg_get_stats(&st);
-	unsaved = dirty && (!fenykl_card_io_allowed() || st.save_fail != fui.fails_at_open);
+	fovea_cfg_get_stats(&st);
+	unsaved = dirty && (!fovea_card_io_allowed() || st.save_fail != fui.fails_at_open);
 	if (unsaved && !fui.unsaved)
-		fenykl_log_warn(&fenykl_ui_log, "settings not saved: card io %d, save fails %u",
-				fenykl_card_io_allowed(), st.save_fail);
+		fovea_log_warn(&fovea_ui_log, "settings not saved: card io %d, save fails %u",
+				fovea_card_io_allowed(), st.save_fail);
 	fui.unsaved = unsaved;
 }
 
-void fenykl_ui_get_stats(struct fenykl_ui_stats *st)
+void fovea_ui_get_stats(struct fovea_ui_stats *st)
 {
 	*st = fui.st;
 }

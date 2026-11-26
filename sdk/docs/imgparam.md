@@ -75,7 +75,7 @@ Art filters supply their own curves ("[MOV_ART] ToyPhoto RGBGAMMA").
 ## Tone curves [camera 2026-11-17]
 
 Dumps of the pass blocks after stills and live-view passes (main_fdump.c; Natural, Contrast -2,
-Contrast +2, Gradation High Key; files kept in olympus/fdump-20261117/) against each other:
+Contrast +2, Gradation High Key; files kept in olympus/lab/runs/fdump-20261117/) against each other:
 
 - No curve table lives in the blocks. The pass takes a **pointer** to one of 25 fixed tables in the
   firmware image, 0x6E949CEC..0x6E94CEEB, 0x200 bytes apart: each 256 x u16, rising from 0 to
@@ -260,7 +260,7 @@ JPEG R/G/B per region:
 
 A look's Color Chrome Effect (Fuji: saturated colours darker) uses the stage on stills, while
 option "Film tone" is "Look", scaled by "Film strength". The body layer is `body.h`
-`fenykl_img_*`; the code is `main_curve.c` (binder), `main_rgb.c` and `main_rgb_px.c`.
+`fovea_img_*`; the code is `main_curve.c` (binder), `main_rgb.c` and `main_rgb_px.c`.
 
 - **R, G and B curves:** the camera's three curves all go through the same lift,
   `adj(x) = x + k x (1-x)^2` (x 0..1; slope 1 + k at black, 1 at white, at least 1 - k/3).

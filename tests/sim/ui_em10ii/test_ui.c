@@ -8,7 +8,7 @@
  * the app's pop method, the delete, forwarding to the default handler and the refusals.
  * plugin_main sets sim_exit_code to 0 or 1 + the number of the first failed check.
  */
-#include <fenykl.h>
+#include <fovea.h>
 #include "../../../sdk/lib/ui_int.h"
 
 #define SIM_MENU_APP (*(volatile uint32_t *)FW_MENU_APP)
@@ -46,17 +46,17 @@ uint32_t sim_exit_code = 99;
 
 static const char *const sim_levels[] = { "err", "warn", "info", "debug" };
 
-FENYKL_CFG_GROUP(sim_many, "Many", 1);
-FENYKL_CFG_BOOL(m0, "m.0", "Row zero", &sim_many, 0);
-FENYKL_CFG_BOOL(m1, "m.1", "M1", &sim_many, 1);
-FENYKL_CFG_BOOL(m2, "m.2", "M2", &sim_many, 0);
-FENYKL_CFG_BOOL(m3, "m.3", "M3", &sim_many, 0);
-FENYKL_CFG_BOOL(m4, "m.4", "M4", &sim_many, 0);
-FENYKL_CFG_BOOL(m5, "m.5", "M5", &sim_many, 0);
-FENYKL_CFG_BOOL(m6, "m.6", "M6", &sim_many, 0);
-FENYKL_CFG_BOOL(m7, "m.7", "M7", &sim_many, 0);
-FENYKL_CFG_GROUP(sim_sys, "System", 9);
-FENYKL_CFG_ENUM(level, "sim.level", "Log level", &sim_sys, 2, sim_levels);
+FOVEA_CFG_GROUP(sim_many, "Many", 1);
+FOVEA_CFG_BOOL(m0, "m.0", "Row zero", &sim_many, 0);
+FOVEA_CFG_BOOL(m1, "m.1", "M1", &sim_many, 1);
+FOVEA_CFG_BOOL(m2, "m.2", "M2", &sim_many, 0);
+FOVEA_CFG_BOOL(m3, "m.3", "M3", &sim_many, 0);
+FOVEA_CFG_BOOL(m4, "m.4", "M4", &sim_many, 0);
+FOVEA_CFG_BOOL(m5, "m.5", "M5", &sim_many, 0);
+FOVEA_CFG_BOOL(m6, "m.6", "M6", &sim_many, 0);
+FOVEA_CFG_BOOL(m7, "m.7", "M7", &sim_many, 0);
+FOVEA_CFG_GROUP(sim_sys, "System", 9);
+FOVEA_CFG_ENUM(level, "sim.level", "Log level", &sim_sys, 2, sim_levels);
 
 /* --- mocks (fw.S forwards here; A0, A1, D0, D1 in mreg[0..3]) --- */
 
@@ -141,9 +141,9 @@ static uint32_t entry(unsigned int i, unsigned int w)
 /* Stock firmware words the page checks and replaces, a menu app with the Custom list on top. */
 static void sim_stock(void)
 {
-	*(volatile uint32_t *)fenykl_slot_mode_cond_eyefi.address = fenykl_slot_mode_cond_eyefi.expected;
-	*(volatile uint32_t *)fenykl_slot_eyefi_ok_fn.address = fenykl_slot_eyefi_ok_fn.expected;
-	*(volatile uint32_t *)fenykl_slot_eyefi_right_fn.address = fenykl_slot_eyefi_right_fn.expected;
+	*(volatile uint32_t *)fovea_slot_mode_cond_eyefi.address = fovea_slot_mode_cond_eyefi.expected;
+	*(volatile uint32_t *)fovea_slot_eyefi_ok_fn.address = fovea_slot_eyefi_ok_fn.expected;
+	*(volatile uint32_t *)fovea_slot_eyefi_right_fn.address = fovea_slot_eyefi_right_fn.expected;
 	*(volatile uint32_t *)(FW_MENU_APP_VTABLE + 4) = FW_MENU_APP_EVENT_FN;
 	*(volatile uint32_t *)(FW_MENU_APP_VTABLE + 12) = FW_MENU_APP_POP_FN;
 	*(volatile uint16_t *)FW_CUSTOM_ROW_EYEFI = 0x193;
@@ -226,7 +226,7 @@ static bool page_ok(unsigned int pg, unsigned int n, unsigned int cur)
 
 static int row_ok(void)
 {
-	return fw_call_menu_row(rd32(fenykl_slot_eyefi_ok_fn.address), (void *)SIM_ACTUATOR);
+	return fw_call_menu_row(rd32(fovea_slot_eyefi_ok_fn.address), (void *)SIM_ACTUATOR);
 }
 
 /* An event to the top screen, as the app's event method sends it. */
@@ -257,30 +257,30 @@ static void check_install(void)
 {
 	sim_stock();
 	*(volatile uint32_t *)(FW_CUSTOM_ROW_EYEFI + 8) = 0x05FA0005;
-	CHECK(1, fenykl_ui_install() == FENYKL_UI_ESTOCK && !fui.installed);
-	CHECK(2, rd32(fenykl_slot_eyefi_ok_fn.address) == 0 &&
-		 rd32(fenykl_slot_mode_cond_eyefi.address) == fenykl_slot_mode_cond_eyefi.expected);
+	CHECK(1, fovea_ui_install() == FOVEA_UI_ESTOCK && !fui.installed);
+	CHECK(2, rd32(fovea_slot_eyefi_ok_fn.address) == 0 &&
+		 rd32(fovea_slot_mode_cond_eyefi.address) == fovea_slot_mode_cond_eyefi.expected);
 	/* a slot that holds something else: nothing stays replaced */
 	sim_stock();
-	*(volatile uint32_t *)fenykl_slot_mode_cond_eyefi.address = 0x60123456;
-	CHECK(3, fenykl_ui_install() == FENYKL_UI_ESTOCK && !fui.installed);
-	CHECK(4, rd32(fenykl_slot_eyefi_ok_fn.address) == 0 &&
-		 rd32(fenykl_slot_eyefi_right_fn.address) == 0 &&
+	*(volatile uint32_t *)fovea_slot_mode_cond_eyefi.address = 0x60123456;
+	CHECK(3, fovea_ui_install() == FOVEA_UI_ESTOCK && !fui.installed);
+	CHECK(4, rd32(fovea_slot_eyefi_ok_fn.address) == 0 &&
+		 rd32(fovea_slot_eyefi_right_fn.address) == 0 &&
 		 rd32(FW_CUSTOM_ROW_EYEFI + 8) == SIM_TITLE_KIND);
 	sim_stock();
-	CHECK(5, fenykl_ui_install() == 0 && fui.installed && fui.nopts == SIM_ROWS);
-	CHECK(6, fenykl_ui_install() == FENYKL_UI_EBUSY);
-	CHECK(7, rd32(fenykl_slot_eyefi_ok_fn.address) != 0 &&
-		 rd32(fenykl_slot_eyefi_right_fn.address) != 0 &&
+	CHECK(5, fovea_ui_install() == 0 && fui.installed && fui.nopts == SIM_ROWS);
+	CHECK(6, fovea_ui_install() == FOVEA_UI_EBUSY);
+	CHECK(7, rd32(fovea_slot_eyefi_ok_fn.address) != 0 &&
+		 rd32(fovea_slot_eyefi_right_fn.address) != 0 &&
 		 rd32(FW_CUSTOM_ROW_EYEFI + 8) == FUI_KIND_INLINE &&
-		 !memcmp((const char *)rd32(FW_CUSTOM_ROW_EYEFI + 12), "Fenykl", 7));
-	CHECK(8, fw_call_mode_cond(rd32(fenykl_slot_mode_cond_eyefi.address)) == 0);
+		 !memcmp((const char *)rd32(FW_CUSTOM_ROW_EYEFI + 12), "Fovea", sizeof "Fovea"));
+	CHECK(8, fw_call_mode_cond(rd32(fovea_slot_mode_cond_eyefi.address)) == 0);
 }
 
 static void check_open(void)
 {
 	/* RIGHT is swallowed; OK without a menu app or over another screen is refused, handled */
-	CHECK(10, fw_call_menu_row(rd32(fenykl_slot_eyefi_right_fn.address), (void *)SIM_ACTUATOR) == 1 &&
+	CHECK(10, fw_call_menu_row(rd32(fovea_slot_eyefi_right_fn.address), (void *)SIM_ACTUATOR) == 1 &&
 		  depth() == 2);
 	SIM_MENU_APP = 0;
 	CHECK(11, row_ok() == 1 && depth() == 2 && fui.st.refused == 1);

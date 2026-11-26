@@ -1,4 +1,4 @@
-"""The `fenykl` command line interface."""
+"""The `fovea` command line interface."""
 
 import argparse
 import hashlib
@@ -130,7 +130,7 @@ def cmd_toolchain_path(args: argparse.Namespace) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="fenykl", description="Unpack, repack and patch Olympus camera firmware."
+        prog="fovea", description="Unpack, repack and patch Olympus camera firmware."
     )
     commands = parser.add_subparsers(required=True, metavar="COMMAND")
 
@@ -198,25 +198,25 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=FIRMWARE_DIR.parent / "out" / "assets",
         metavar="DIR",
-        help="output directory (default: the gitignored out/assets of the fenykl "
+        help="output directory (default: the gitignored out/assets of the fovea "
         "checkout); copyrighted content, never commit it",
     )
     assets_dump.set_defaults(func=cmd_assets_dump)
 
     payload = commands.add_parser(
-        "payload", help="pack or inspect FENYKL.BIN payload images"
+        "payload", help="pack or inspect FOVEA.BIN payload images"
     )
     payload_commands = payload.add_subparsers(required=True, metavar="COMMAND")
     payload_pack = payload_commands.add_parser(
-        "pack", help="payload ELF (linked with a target's link.ld) -> FENYKL.BIN"
+        "pack", help="payload ELF (linked with a target's link.ld) -> FOVEA.BIN"
     )
     payload_pack.add_argument("elf", type=Path, metavar="PAYLOAD.ELF")
-    payload_pack.add_argument("output", type=Path, metavar="FENYKL.BIN")
+    payload_pack.add_argument("output", type=Path, metavar="FOVEA.BIN")
     payload_pack.set_defaults(func=cmd_payload_pack)
     payload_info = payload_commands.add_parser(
         "info", help="show the header and whether the loader accepts the image"
     )
-    payload_info.add_argument("file", type=Path, metavar="FENYKL.BIN")
+    payload_info.add_argument("file", type=Path, metavar="FOVEA.BIN")
     payload_info.add_argument(
         "--elf",
         type=Path,
@@ -229,7 +229,7 @@ def build_parser() -> argparse.ArgumentParser:
     plugin_commands = plugin.add_subparsers(required=True, metavar="COMMAND")
     plugin_build = plugin_commands.add_parser(
         "build",
-        help="compile, link and pack a plugin directory into FENYKL.BIN",
+        help="compile, link and pack a plugin directory into FOVEA.BIN",
     )
     plugin_build.add_argument("directory", type=Path, metavar="DIR")
     plugin_build.add_argument(
@@ -256,7 +256,7 @@ def build_parser() -> argparse.ArgumentParser:
     toolchain_commands = toolchain.add_subparsers(required=True, metavar="COMMAND")
     toolchain_path = toolchain_commands.add_parser(
         "path",
-        help="print the toolchain prefix: $FENYKL_TOOLCHAIN, else toolchain/install/ (need not exist)",
+        help="print the toolchain prefix: $FOVEA_TOOLCHAIN, else toolchain/install/ (need not exist)",
     )
     toolchain_path.set_defaults(func=cmd_toolchain_path)
     return parser

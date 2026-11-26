@@ -1,12 +1,12 @@
 Disassembly of section .hook:
 
 6e70a0ab <.hook>:
-6e70a0ab:	dd d0 02 0b 	call	6e7ba37b <fenykl_spawn>,[d2,d3,a2,a3],32
+6e70a0ab:	dd d0 02 0b 	call	6e7ba37b <fovea_spawn>,[d2,d3,a2,a3],32
 6e70a0af:	00 f0 20 
 
 Disassembly of section .text:
 
-6e7ba37b <fenykl_spawn>:
+6e7ba37b <fovea_spawn>:
 6e7ba37b:	80 0b       	mov	11,d0
 6e7ba37d:	f8 93 04    	movhu	d0,(4,sp)
 6e7ba380:	2c 00 40    	mov	16384,d0
@@ -26,7 +26,7 @@ Disassembly of section .text:
 6e7ba3a7:	ff 00 08 
 6e7ba3aa:	df f0 20    	ret	[d2,d3,a2,a3],32
 
-6e7ba3ad <fenykl_task>:
+6e7ba3ad <fovea_task>:
 6e7ba3ad:	cf f0       	movm	[d2,d3,a2,a3],(sp)
 6e7ba3af:	f8 fe f0    	add	-16,sp
 6e7ba3b2:	8a 64       	mov	100,d2
@@ -147,19 +147,22 @@ Disassembly of section .text:
 6e7ba4a6:	ca f6       	bra	6e7ba49c <.L5^B1>
 
 6e7ba4a8 <tname>:
-6e7ba4a8:	46 45       	mov	d1,(69,sp)
-6e7ba4aa:	4e 59       	mov	d3,(89,sp)
-6e7ba4ac:	4b 4c       	mov	a2,(76,sp)
+6e7ba4a8:	46 4f       	mov	d1,(79,sp)
+6e7ba4aa:	56          	asl2	d2
+6e7ba4ab:	45          	inc	a1
+6e7ba4ac:	41          	inc	a0
+6e7ba4ad:	00          	clr	d0
 6e7ba4ae:	00          	clr	d0
 
 6e7ba4af <path>:
 6e7ba4af:	43 3a       	mov	a0,(58,sp)
 6e7ba4b1:	5c 46       	mov	(70,sp),a0
-6e7ba4b3:	45          	inc	a1
-6e7ba4b4:	4e 59       	mov	d3,(89,sp)
-6e7ba4b6:	4b 4c       	mov	a2,(76,sp)
-6e7ba4b8:	2e 42 49    	mov	18754,d2
-6e7ba4bb:	4e 00       	mov	d3,(sp)
+6e7ba4b3:	4f 56       	mov	a3,(86,sp)
+6e7ba4b5:	45          	inc	a1
+6e7ba4b6:	41          	inc	a0
+6e7ba4b7:	2e 42 49    	mov	18754,d2
+6e7ba4ba:	4e 00       	mov	d3,(sp)
+6e7ba4bc:	00          	clr	d0
 
 6e7ba4bd <mode_r>:
 6e7ba4bd:	72          	mov	(a2),d0
@@ -167,16 +170,16 @@ Disassembly of section .text:
 
 6e7ba4bf <msg>:
 6e7ba4bf:	5b 66       	mov	(102,sp),d3
-6e7ba4c1:	65          	mov	d1,(a1)
-6e7ba4c2:	6e          	mov	d3,(a2)
-6e7ba4c3:	79          	mov	(a1),d2
-6e7ba4c4:	6b          	mov	d2,(a3)
-6e7ba4c5:	6c          	mov	d3,(a0)
-6e7ba4c6:	5d 20       	mov	(32,sp),a1
-6e7ba4c8:	73          	mov	(a3),d0
-6e7ba4c9:	74          	mov	(a0),d1
-6e7ba4ca:	61          	mov	d0,(a1)
-6e7ba4cb:	74          	mov	(a0),d1
-6e7ba4cc:	75          	mov	(a1),d1
-6e7ba4cd:	73          	mov	(a3),d0
+6e7ba4c1:	6f          	mov	d3,(a3)
+6e7ba4c2:	76          	mov	(a2),d1
+6e7ba4c3:	65          	mov	d1,(a1)
+6e7ba4c4:	61          	mov	d0,(a1)
+6e7ba4c5:	5d 20       	mov	(32,sp),a1
+6e7ba4c7:	73          	mov	(a3),d0
+6e7ba4c8:	74          	mov	(a0),d1
+6e7ba4c9:	61          	mov	d0,(a1)
+6e7ba4ca:	74          	mov	(a0),d1
+6e7ba4cb:	75          	mov	(a1),d1
+6e7ba4cc:	73          	mov	(a3),d0
+6e7ba4cd:	00          	clr	d0
 6e7ba4ce:	00          	clr	d0

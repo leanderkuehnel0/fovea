@@ -9,7 +9,7 @@
 
 #include <body.h>
 
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 /* main_img_hook.c: ctrl enters (in) and leaves img_exec; after the pass, its trace */
 void main_trace_inside(void *ctrl, bool in);
 void main_trace_exec_leave(void *ctrl, unsigned int r);

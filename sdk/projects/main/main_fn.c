@@ -10,10 +10,10 @@
 /* The actions of the target's capabilities (plugin.toml). */
 enum main_fn_action {
 	MAIN_FN_NONE,
-#if FENYKL_HAS_SHOT
+#if FOVEA_HAS_SHOT
 	MAIN_FN_SHOT,
 #endif
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 	MAIN_FN_FILM,
 #endif
 	MAIN_FN_ACTIONS,
@@ -21,20 +21,20 @@ enum main_fn_action {
 
 static const char *const main_fn_names[] = {
 	[MAIN_FN_NONE] = "none",
-#if FENYKL_HAS_SHOT
+#if FOVEA_HAS_SHOT
 	[MAIN_FN_SHOT] = "screenshot",
 #endif
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 	[MAIN_FN_FILM] = "filmlook",
 #endif
 };
 
 static const struct main_fn_act *const main_fn_acts[] = {
 	[MAIN_FN_NONE] = NULL,
-#if FENYKL_HAS_SHOT
+#if FOVEA_HAS_SHOT
 	[MAIN_FN_SHOT] = &act_shot,
 #endif
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 	[MAIN_FN_FILM] = &act_film,
 #endif
 };
@@ -53,27 +53,27 @@ struct main_fn_state {
 
 static struct main_fn_state main_fn_st;
 
-static FENYKL_LOG_MODULE(main_fn_log, "fn", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_fn_log, "fn", FOVEA_LOG_INFO);
 
 /* "filmlook" keeps its file name: it now opens the film quick panel (act_film.c). */
 static const char *const main_fn_texts[] = {
 	[MAIN_FN_NONE] = "Off",
-#if FENYKL_HAS_SHOT
+#if FOVEA_HAS_SHOT
 	[MAIN_FN_SHOT] = "Screenshot",
 #endif
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 	[MAIN_FN_FILM] = "Film panel",
 #endif
 };
 
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 #define MAIN_FN_DEFAULT MAIN_FN_FILM
 #else
 #define MAIN_FN_DEFAULT MAIN_FN_NONE
 #endif
 
-static FENYKL_CFG_GROUP(main_grp_keys, "Buttons", 2);
-FENYKL_CFG_ENUM(main_fn_action, "main.fn.action", "Fn button", &main_grp_keys, MAIN_FN_DEFAULT,
+static FOVEA_CFG_GROUP(main_grp_keys, "Buttons", 2);
+FOVEA_CFG_ENUM(main_fn_action, "main.fn.action", "Fn button", &main_grp_keys, MAIN_FN_DEFAULT,
 		main_fn_names, .texts = main_fn_texts);
 
 static const struct main_fn_act *main_fn_cur(void)
@@ -84,7 +84,7 @@ static const struct main_fn_act *main_fn_cur(void)
 }
 
 /* key task */
-static bool main_fn_claim(enum fenykl_key key, uint16_t gui, void *arg)
+static bool main_fn_claim(enum fovea_key key, uint16_t gui, void *arg)
 {
 	const struct main_fn_act *act = main_fn_cur();
 
@@ -94,35 +94,35 @@ static bool main_fn_claim(enum fenykl_key key, uint16_t gui, void *arg)
 	return act && act->claim();
 }
 
-static void main_fn_on_key(const struct fenykl_key_event *ev, void *arg)
+static void main_fn_on_key(const struct fovea_key_event *ev, void *arg)
 {
 	(void)arg;
-	if (ev->kind != FENYKL_KEY_SHORT)
+	if (ev->kind != FOVEA_KEY_SHORT)
 		return;
 	main_fn_st.press_us = ev->now_us;
 	main_fn_st.req++;
 }
 
-static struct fenykl_key_handler main_fn_key = {
-	.name = "fn", .keys = FENYKL_KEY_BIT(FENYKL_KEY_FN), .claim = main_fn_claim,
+static struct fovea_key_handler main_fn_key = {
+	.name = "fn", .keys = FOVEA_KEY_BIT(FOVEA_KEY_FN), .claim = main_fn_claim,
 	.on = main_fn_on_key, .long_stock = true, .enabled = true,
 };
 
 static void main_fn_install(void)
 {
 	struct main_fn_state *st = &main_fn_st;
-	int r = fenykl_key_add(&main_fn_key);
+	int r = fovea_key_add(&main_fn_key);
 
 	if (!r)
-		r = fenykl_key_install();
+		r = fovea_key_install();
 	if (r) {
 		st->failed = true;
-		fenykl_log_err(&main_fn_log, "key install %d: Fn stays stock", r);
+		fovea_log_err(&main_fn_log, "key install %d: Fn stays stock", r);
 		return;
 	}
 	st->installed = true;
 	st->done = st->req;
-	fenykl_log_info(&main_fn_log, "key layer installed for %s", main_fn_names[main_fn_action]);
+	fovea_log_info(&main_fn_log, "key layer installed for %s", main_fn_names[main_fn_action]);
 }
 
 void main_fn_tick(void)
@@ -140,7 +140,7 @@ void main_fn_tick(void)
 	if (st->busy) {
 		if (req != st->done) {
 			st->ignored += req - st->done;
-			fenykl_log_info(&main_fn_log, "%u Fn presses while %s is busy: ignored",
+			fovea_log_info(&main_fn_log, "%u Fn presses while %s is busy: ignored",
 					req - st->done, st->busy->name);
 			st->done = req;
 		}
@@ -151,11 +151,11 @@ void main_fn_tick(void)
 	if (req == st->done)
 		return;
 	if (req - st->done > 1)
-		fenykl_log_info(&main_fn_log, "%u Fn presses at once: one taken", req - st->done);
+		fovea_log_info(&main_fn_log, "%u Fn presses at once: one taken", req - st->done);
 	st->done = req;
 	act = main_fn_cur();
 	if (!act) {
-		fenykl_log_info(&main_fn_log, "Fn press after the option went to none: ignored");
+		fovea_log_info(&main_fn_log, "Fn press after the option went to none: ignored");
 		return;
 	}
 	if (!act->start(st->press_us))
@@ -164,11 +164,11 @@ void main_fn_tick(void)
 
 void main_fn_set_level(unsigned int level)
 {
-	fenykl_log_set_level(&main_fn_log, level);
-	fenykl_log_set_level(&fenykl_key_log, level);
+	fovea_log_set_level(&main_fn_log, level);
+	fovea_log_set_level(&fovea_key_log, level);
 	for (unsigned int i = 0; i < MAIN_FN_ACTIONS; i++)
 		if (main_fn_acts[i])
-			fenykl_log_set_level(main_fn_acts[i]->log, level);
+			fovea_log_set_level(main_fn_acts[i]->log, level);
 }
 
 void main_fn_status(void)
@@ -177,7 +177,7 @@ void main_fn_status(void)
 
 	if (!st->installed)
 		return;
-	fenykl_log_info(&main_fn_log, "fn %s: presses %u ignored %u, replays %u",
+	fovea_log_info(&main_fn_log, "fn %s: presses %u ignored %u, replays %u",
 			main_fn_names[main_fn_action], st->done, st->ignored,
 			main_fn_key.private.replays);
 	for (unsigned int i = 0; i < MAIN_FN_ACTIONS; i++)

@@ -4,7 +4,7 @@ import zlib
 import pytest
 from conftest import stock_image
 
-from fenykl.assets import AssetError, Bitmap, decode_bitmap, encode_png, read_assets
+from fovea.assets import AssetError, Bitmap, decode_bitmap, encode_png, read_assets
 
 
 def _header(width: int, height: int, fmt: int) -> bytes:

@@ -1,14 +1,14 @@
 /*
  * Logging library (sdk/lib/log.c) in the GDB simulator against the mocks in fw.S: a one-file card
- * (C:\FENYKL.LOG) in memory, a C sprintf, a settable timer_now and core id. Boots are simulated
+ * (C:\FOVEA.LOG) in memory, a C sprintf, a settable timer_now and core id. Boots are simulated
  * by clearing .bss and .shared as crt0 and the loader do; the state below (section .data.sim)
  * survives them. The file is dumped to stdout after every boot
  * for test_log_sim.py; plugin_main sets sim_exit_code to 0 or 1 + the number of the lowest
  * failed check.
  */
-#include <fenykl.h>
+#include <fovea.h>
 /* As the build defines it for the library: cpu1.c is a cpu1_sources file. */
-#define FENYKL_PLUGIN_CPU1 1
+#define FOVEA_PLUGIN_CPU1 1
 #include "../../../sdk/lib/log_int.h"
 
 #define SIM_PERSIST __attribute__((section(".data.sim")))
@@ -21,8 +21,8 @@
 #define SIM_TEE_SIZE 767u
 #define SIM_FAT_MOUNTED (*(volatile uint16_t *)0x6059C978u)
 #define SIM_PSW_IE 0x800u
-#define SIM_LOG_FP 1u	/* the handle of C:\FENYKL.LOG */
-#define SIM_ERR_FP 2u	/* the handle of C:\FENYKL.ERR */
+#define SIM_LOG_FP 1u	/* the handle of C:\FOVEA.LOG */
+#define SIM_ERR_FP 2u	/* the handle of C:\FOVEA.ERR */
 #define SIM_BOOT_GAP_US 1000000u
 #define SIM_IDLE_STEP_US 100000000u	/* flush period of the idle steps */
 #define SIM_MALLOC_MAX 0x3FFCu	/* api_memory_alloc 0x6E8639AE: "AllocMemory: Size Over!!!", NULL */
@@ -60,16 +60,16 @@ uint32_t sim_exit_code = 99;
 static struct sim_state sim SIM_PERSIST;
 static uint8_t sim_heap[0x9000] SIM_PERSIST;
 
-FENYKL_LOG_MODULE(sim_mod, "test", FENYKL_LOG_INFO);
+FOVEA_LOG_MODULE(sim_mod, "test", FOVEA_LOG_INFO);
 
 void sim_write(const void *buf, unsigned int len);
 void sim_burst1(unsigned int i), sim_spsc(unsigned int i); /* cpu1.c */
-extern char fenykl_bss_start[], fenykl_bss_end[];
+extern char fovea_bss_start[], fovea_bss_end[];
 
 static void sim_set_time(uint32_t t)
 {
-	sim.now = t & FENYKL_TIMER_MASK;
-	SIM_TIMER = FENYKL_TIMER_MASK - sim.now;
+	sim.now = t & FOVEA_TIMER_MASK;
+	SIM_TIMER = FOVEA_TIMER_MASK - sim.now;
 }
 
 static void sim_tick(uint32_t us)
@@ -229,9 +229,9 @@ uint32_t c_rpc_fopen(void)
 	const char *path = (const char *)mreg[0], *mode = (const char *)mreg[1];
 
 	sim.opens++;
-	if (sim_streq(path, "C:\\FENYKL.ERR"))
+	if (sim_streq(path, "C:\\FOVEA.ERR"))
 		return sim_streq(mode, "w") ? SIM_ERR_FP : 0;
-	if (!sim_streq(path, FENYKL_LOG_FILE))
+	if (!sim_streq(path, FOVEA_LOG_FILE))
 		return 0;
 	return sim_open_log(mode);
 }
@@ -276,7 +276,7 @@ uint32_t c_rpc_fwrite(void)
 
 uint32_t c_rpc_fremove(void)
 {
-	if (!sim_streq((const char *)mreg[0], FENYKL_LOG_FILE) || !sim.exists)
+	if (!sim_streq((const char *)mreg[0], FOVEA_LOG_FILE) || !sim.exists)
 		return (uint32_t)-1;
 	sim.exists = sim.size = 0;
 	sim.removes++;
@@ -317,22 +317,22 @@ static void sim_dump(void)
 /* A new boot: what crt0 (.bss) and the loader (.shared) clear. */
 static void sim_reboot(uint32_t us)
 {
-	volatile uint8_t *r1 = (volatile uint8_t *)FENYKL_UNCACHED(&fenykl_log_ring1);
+	volatile uint8_t *r1 = (volatile uint8_t *)FOVEA_UNCACHED(&fovea_log_ring1);
 
 	sim_dump();
-	for (char *p = fenykl_bss_start; p < fenykl_bss_end; p++)
+	for (char *p = fovea_bss_start; p < fovea_bss_end; p++)
 		*p = 0;
-	for (unsigned int i = 0; i < sizeof(fenykl_log_ring1); i++)
+	for (unsigned int i = 0; i < sizeof(fovea_log_ring1); i++)
 		r1[i] = 0;
 	sim.boot++;
 	sim_tick(us);
 }
 
-static struct fenykl_log_stats sim_stats(void)
+static struct fovea_log_stats sim_stats(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
-	fenykl_log_get_stats(&s);
+	fovea_log_get_stats(&s);
 	return s;
 }
 
@@ -346,17 +346,17 @@ static void sim_on_core1(void (*f)(unsigned int), unsigned int n)
 
 static void sim_burst0(unsigned int i)
 {
-	fenykl_log_info(&sim_mod, "burst0 %u", i);
+	fovea_log_info(&sim_mod, "burst0 %u", i);
 }
 
 static void sim_during(unsigned int i)
 {
-	fenykl_log_info(&sim_mod, "during %u", i);
+	fovea_log_info(&sim_mod, "during %u", i);
 }
 
 static void sim_hook_spsc(void)
 {
-	sim.hook_result = fenykl_log_flush();
+	sim.hook_result = fovea_log_flush();
 	sim_on_core1(sim_spsc, 60);
 }
 
@@ -367,7 +367,7 @@ static void sim_hook_evict(void)
 }
 
 /* Once both rings are drained. A ring 1 gap shows as [lost N] only with the next ring 1 record. */
-static bool sim_balanced(const struct fenykl_log_stats *s)
+static bool sim_balanced(const struct fovea_log_stats *s)
 {
 	return s->produced[0] == s->written[0] + s->lost[0] && s->lost[0] == s->overwritten0 &&
 	       s->produced[1] == s->written[1] + s->dropped1 && s->lost[1] <= s->dropped1;
@@ -387,11 +387,11 @@ static void sim_tee_put(const char *s)
 /* 1: init on a card without the file */
 static void sim_check_init(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
 	sim_set_time(5000000);
-	SIM_CHECK(1, fenykl_log_init(NULL) == 0);
-	SIM_CHECK(1, fenykl_log_init(NULL) == FENYKL_LOG_EBUSY);
+	SIM_CHECK(1, fovea_log_init(NULL) == 0);
+	SIM_CHECK(1, fovea_log_init(NULL) == FOVEA_LOG_EBUSY);
 	s = sim_stats();
 	SIM_CHECK(1, sim.opens_w == 1 && s.file_size == 0);
 }
@@ -401,24 +401,24 @@ static void sim_check_merge(void)
 {
 	static const char text45[] = "text-0123456789abcdefghijklmnopqrstuvwxyz-end";
 	static const char text25[] = "cpu1-text-0123456789-end!";
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
 	sim_tick(100);
-	fenykl_log_info(&sim_mod, "fmt %u %x %s %c", 7, 0xab, "str", 'z');
+	fovea_log_info(&sim_mod, "fmt %u %x %s %c", 7, 0xab, "str", 'z');
 	sim_tick(50);
 	SIM_CORE = 1;
-	fenykl_log_info(&sim_mod, "c1 %u", 1);
+	fovea_log_info(&sim_mod, "c1 %u", 1);
 	SIM_CORE = 0;
 	sim_tick(50);
-	fenykl_log_text(&sim_mod, FENYKL_LOG_INFO, text45, sizeof(text45) - 1);
-	fenykl_log_dbg(&sim_mod, "filtered");
+	fovea_log_text(&sim_mod, FOVEA_LOG_INFO, text45, sizeof(text45) - 1);
+	fovea_log_dbg(&sim_mod, "filtered");
 	sim_tick(50);
 	SIM_CORE = 1;
-	fenykl_log_text(&sim_mod, FENYKL_LOG_ERROR, text25, sizeof(text25) - 1);
+	fovea_log_text(&sim_mod, FOVEA_LOG_ERROR, text25, sizeof(text25) - 1);
 	SIM_CORE = 0;
 	sim_tick(50);
-	fenykl_log_warn(&sim_mod, "after %u", 2);
-	SIM_CHECK(2, fenykl_log_flush() == 0);
+	fovea_log_warn(&sim_mod, "after %u", 2);
+	SIM_CHECK(2, fovea_log_flush() == 0);
 	s = sim_stats();
 	SIM_CHECK(2, s.written[0] == 5 && s.written[1] == 3 && s.lost[0] == 0 && s.lost[1] == 0);
 }
@@ -427,16 +427,16 @@ static void sim_check_merge(void)
 static void sim_check_bad(void)
 {
 	static char long_text[300];
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
 	for (unsigned int i = 0; i < sizeof(long_text); i++)
 		long_text[i] = 'a' + i % 26;
-	fenykl_log_text(&sim_mod, FENYKL_LOG_INFO, long_text, sizeof(long_text));
-	fenykl_log_info(&sim_mod, "%s|", 0x12345678);
-	fenykl_log_info(&sim_mod, "%u %u %u %u %u", 1, 2, 3, 4);
-	fenykl_log_rec(&sim_mod, FENYKL_LOG_INFO, (const char *)0x100, 1, 2, 3, 4);
-	fenykl_log_rec((const struct fenykl_log_module *)0x200, FENYKL_LOG_INFO, "x", 0, 0, 0, 0);
-	SIM_CHECK(3, fenykl_log_flush() == 0);
+	fovea_log_text(&sim_mod, FOVEA_LOG_INFO, long_text, sizeof(long_text));
+	fovea_log_info(&sim_mod, "%s|", 0x12345678);
+	fovea_log_info(&sim_mod, "%u %u %u %u %u", 1, 2, 3, 4);
+	fovea_log_rec(&sim_mod, FOVEA_LOG_INFO, (const char *)0x100, 1, 2, 3, 4);
+	fovea_log_rec((const struct fovea_log_module *)0x200, FOVEA_LOG_INFO, "x", 0, 0, 0, 0);
+	SIM_CHECK(3, fovea_log_flush() == 0);
 	s = sim_stats();
 	SIM_CHECK(3, s.truncated == 1 && s.bad == 3);
 }
@@ -445,21 +445,21 @@ static void sim_check_bad(void)
 static void sim_check_wrap(void)
 {
 	sim_set_time(0x3FFFFF00);
-	fenykl_log_info(&sim_mod, "pre-wrap");
+	fovea_log_info(&sim_mod, "pre-wrap");
 	sim_set_time(0x100);
-	fenykl_log_info(&sim_mod, "post-wrap");
-	SIM_CHECK(5, fenykl_log_flush() == 0);
+	fovea_log_info(&sim_mod, "post-wrap");
+	SIM_CHECK(5, fovea_log_flush() == 0);
 }
 
 /* 6, 7: ring 0 keeps the newest, ring 1 drops the newest */
 static void sim_check_overflow(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
 	for (unsigned int i = 0; i < 600; i++)
 		sim_burst0(i);
 	sim_on_core1(sim_burst1, 200);
-	SIM_CHECK(6, fenykl_log_flush() == 0);
+	SIM_CHECK(6, fovea_log_flush() == 0);
 	s = sim_stats();
 	SIM_CHECK(6, s.overwritten0 == 600 - FLOG_RING0_RECORDS && s.lost[0] == s.overwritten0);
 	SIM_CHECK(7, s.dropped1 == 200 - FLOG_RING1_RECORDS && s.lost[1] == 0 && sim_balanced(&s));
@@ -468,14 +468,14 @@ static void sim_check_overflow(void)
 /* 8: CPU1 refills ring 1 while the flusher drains it; a nested flush is refused */
 static void sim_check_spsc(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
 	sim_on_core1(sim_spsc, 100);
 	sim.hook = sim_hook_spsc;
 	sim.hook_at = sim.sprintfs + 5;
-	SIM_CHECK(8, fenykl_log_flush() == 0);
+	SIM_CHECK(8, fovea_log_flush() == 0);
 	s = sim_stats();
-	SIM_CHECK(8, sim.hook_result == (uint32_t)FENYKL_LOG_EBUSY &&
+	SIM_CHECK(8, sim.hook_result == (uint32_t)FOVEA_LOG_EBUSY &&
 		     s.dropped1 == 200 - FLOG_RING1_RECORDS && s.lost[1] == s.dropped1 &&
 		     sim_balanced(&s));
 }
@@ -483,13 +483,13 @@ static void sim_check_spsc(void)
 /* 9: producers evict ring 0 records while the flusher drains it */
 static void sim_check_evict(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
 	for (unsigned int i = 0; i < 100; i++)
-		fenykl_log_info(&sim_mod, "pre %u", i);
+		fovea_log_info(&sim_mod, "pre %u", i);
 	sim.hook = sim_hook_evict;
 	sim.hook_at = sim.sprintfs + 3;
-	SIM_CHECK(9, fenykl_log_flush() == 0);
+	SIM_CHECK(9, fovea_log_flush() == 0);
 	s = sim_stats();
 	SIM_CHECK(9, sim_balanced(&s) && s.overwritten0 == 600 - FLOG_RING0_RECORDS + 156);
 }
@@ -497,7 +497,7 @@ static void sim_check_evict(void)
 /* 10: console tee */
 static void sim_check_tee(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
 	SIM_TEE_STATE1 = 1;
 	SIM_TEE_COUNT = 0;
@@ -512,7 +512,7 @@ static void sim_check_tee(void)
 	flog_tee_poll();
 	SIM_TEE_STATE1 = 2;
 	flog_tee_poll();
-	SIM_CHECK(10, fenykl_log_flush() == 0);
+	SIM_CHECK(10, fovea_log_flush() == 0);
 	s = sim_stats();
 	SIM_CHECK(10, s.tee_bytes == 11 + 2 + SIM_TEE_SIZE && s.tee_overflow == 1 &&
 		      s.tee_records == 3 + 4 + 1 + 1);
@@ -542,33 +542,33 @@ static void sim_boot1(void)
 /* 12: a record before init only counts; init appends to the file */
 static void sim_boot2(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
-	fenykl_log_info(&sim_mod, "early");
-	SIM_CHECK(12, fenykl_log_init(NULL) == 0);
+	fovea_log_info(&sim_mod, "early");
+	SIM_CHECK(12, fovea_log_init(NULL) == 0);
 	s = sim_stats();
 	SIM_CHECK(12, s.early == 1 && s.file_size > 0 && s.removed_size == 0 && sim.opens_w == 1);
-	sim.size = FENYKL_LOG_SIZE_CAP;
+	sim.size = FOVEA_LOG_SIZE_CAP;
 }
 
 static void sim_boot3(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
-	SIM_CHECK(13, fenykl_log_init(NULL) == 0);
+	SIM_CHECK(13, fovea_log_init(NULL) == 0);
 	s = sim_stats();
 	SIM_CHECK(13, s.removed_size == 0 && sim.removes == 0);
-	SIM_CHECK(13, s.file_size == FENYKL_LOG_SIZE_CAP && sim.size > FENYKL_LOG_SIZE_CAP);
-	sim.size = FENYKL_LOG_SIZE_CAP + 1;
+	SIM_CHECK(13, s.file_size == FOVEA_LOG_SIZE_CAP && sim.size > FOVEA_LOG_SIZE_CAP);
+	sim.size = FOVEA_LOG_SIZE_CAP + 1;
 }
 
 static void sim_boot4(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
-	SIM_CHECK(14, fenykl_log_init(NULL) == 0);
+	SIM_CHECK(14, fovea_log_init(NULL) == 0);
 	s = sim_stats();
-	SIM_CHECK(14, s.removed_size == FENYKL_LOG_SIZE_CAP + 1 && sim.removes == 1 &&
+	SIM_CHECK(14, s.removed_size == FOVEA_LOG_SIZE_CAP + 1 && sim.removes == 1 &&
 		      s.file_size == 0);
 	SIM_CHECK(14, sim.opens_w == 2);
 	sim.a_fails = 3;
@@ -578,10 +578,10 @@ static void sim_boot5(void)
 {
 	uint32_t size = sim.size;
 
-	SIM_CHECK(15, fenykl_log_init(NULL) == FENYKL_LOG_EAPPEND);
+	SIM_CHECK(15, fovea_log_init(NULL) == FOVEA_LOG_EAPPEND);
 	SIM_CHECK(15, sim.err_written && sim.size == size && sim_stats().open_fail == 1);
-	fenykl_log_info(&sim_mod, "after a failed init");
-	SIM_CHECK(15, fenykl_log_flush() == 0 && sim.size > size);
+	fovea_log_info(&sim_mod, "after a failed init");
+	SIM_CHECK(15, fovea_log_flush() == 0 && sim.size > size);
 	/* 16: no fw_malloc request the firmware refuses */
 	SIM_CHECK(16, sim.malloc_over == 0);
 }
@@ -589,30 +589,30 @@ static void sim_boot5(void)
 static void sim_log_gate(unsigned int from, unsigned int to)
 {
 	for (unsigned int i = from; i < to; i++)
-		fenykl_log_info(&sim_mod, "gate %u", i);
+		fovea_log_info(&sim_mod, "gate %u", i);
 }
 
 /* 17: init with the card not mounted takes records but does not touch the card */
 static void sim_boot6(void)
 {
 	uint32_t opens = sim.opens, size = sim.size;
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
 	SIM_FAT_MOUNTED = 0;
-	SIM_CHECK(17, fenykl_log_init(NULL) == FENYKL_LOG_ENOCARD);
+	SIM_CHECK(17, fovea_log_init(NULL) == FOVEA_LOG_ENOCARD);
 	sim_log_gate(0, 1);
 	sim_tick(2000000);
-	SIM_CHECK(17, fenykl_log_flush() == FENYKL_LOG_ENOCARD);
+	SIM_CHECK(17, fovea_log_flush() == FOVEA_LOG_ENOCARD);
 	sim_log_gate(1, 2);
 	sim_tick(2000000);
-	SIM_CHECK(17, fenykl_log_flush() == FENYKL_LOG_ENOCARD);
+	SIM_CHECK(17, fovea_log_flush() == FOVEA_LOG_ENOCARD);
 	s = sim_stats();
 	SIM_CHECK(17, sim.opens == opens && sim.size == size && s.queued[0] == 3);
 	SIM_CHECK(17, s.gate_skipped == 3 && s.gate_max_ms == 4000);
 	/* 18: the first flush after the mount does the init and writes everything */
 	SIM_FAT_MOUNTED = 1;
 	sim_tick(1000000);
-	SIM_CHECK(18, fenykl_log_flush() == 0);
+	SIM_CHECK(18, fovea_log_flush() == 0);
 	s = sim_stats();
 	SIM_CHECK(18, s.queued[0] == 0 && sim_balanced(&s) && s.file_size == size);
 	SIM_CHECK(18, s.gate_skipped == 3 && s.gate_max_ms == 5000);
@@ -622,19 +622,19 @@ static void sim_boot6(void)
 static void sim_boot7(void)
 {
 	uint32_t opens, size;
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
-	SIM_CHECK(19, fenykl_log_init(NULL) == 0);
+	SIM_CHECK(19, fovea_log_init(NULL) == 0);
 	sim_log_gate(0, 100);
-	SIM_CHECK(19, fenykl_log_flush() == 0);
+	SIM_CHECK(19, fovea_log_flush() == 0);
 	mock_usb_key = 0;
 	opens = sim.opens;
 	size = sim.size;
 	sim_log_gate(100, 200);
-	SIM_CHECK(19, fenykl_log_flush() == FENYKL_LOG_ENOCARD);
+	SIM_CHECK(19, fovea_log_flush() == FOVEA_LOG_ENOCARD);
 	sim_log_gate(200, 700);
 	sim_tick(2000000);
-	SIM_CHECK(19, fenykl_log_flush() == FENYKL_LOG_ENOCARD);
+	SIM_CHECK(19, fovea_log_flush() == FOVEA_LOG_ENOCARD);
 	s = sim_stats();
 	SIM_CHECK(19, sim.opens == opens && sim.size == size && s.flushes == 1);
 	SIM_CHECK(19, s.queued[0] == FLOG_RING0_RECORDS && s.overwritten0 == 88);
@@ -643,10 +643,10 @@ static void sim_boot7(void)
 	mock_usb_key = 1;
 	for (unsigned int i = 0; i < 2; i++) {
 		sim_tick(500000);
-		SIM_CHECK(20, fenykl_log_flush() == FENYKL_LOG_ENOCARD);
+		SIM_CHECK(20, fovea_log_flush() == FOVEA_LOG_ENOCARD);
 	}
 	s = sim_stats();
-	SIM_CHECK(20, !fenykl_card_io_allowed() && fenykl_card_usb_seen());
+	SIM_CHECK(20, !fovea_card_io_allowed() && fovea_card_usb_seen());
 	SIM_CHECK(20, sim.opens == opens && sim.size == size && s.flushes == 1);
 	SIM_CHECK(20, s.queued[0] == FLOG_RING0_RECORDS && s.overwritten0 == 88);
 	SIM_CHECK(20, s.gate_skipped == 4 && s.gate_max_ms == 3000);
@@ -657,23 +657,23 @@ static void sim_idle(unsigned int steps, int ret)
 {
 	for (unsigned int i = 0; i < steps; i++) {
 		sim_tick(SIM_IDLE_STEP_US);
-		SIM_CHECK(21, fenykl_log_flush() == ret);
+		SIM_CHECK(21, fovea_log_flush() == ret);
 	}
 }
 
 static void sim_boot8(void)
 {
-	struct fenykl_log_stats s;
+	struct fovea_log_stats s;
 
-	SIM_CHECK(21, fenykl_log_init(NULL) == 0);
-	fenykl_log_info(&sim_mod, "idle 0");
+	SIM_CHECK(21, fovea_log_init(NULL) == 0);
+	fovea_log_info(&sim_mod, "idle 0");
 	sim_idle(12, 0);
-	fenykl_log_info(&sim_mod, "idle 1");
+	fovea_log_info(&sim_mod, "idle 1");
 	sim_idle(12, 0);
 	SIM_FAT_MOUNTED = 0;
-	sim_idle(6, FENYKL_LOG_ENOCARD);
-	fenykl_log_info(&sim_mod, "idle 2");
-	sim_idle(10, FENYKL_LOG_ENOCARD);
+	sim_idle(6, FOVEA_LOG_ENOCARD);
+	fovea_log_info(&sim_mod, "idle 2");
+	sim_idle(10, FOVEA_LOG_ENOCARD);
 	SIM_FAT_MOUNTED = 1;
 	sim_idle(1, 0);
 	s = sim_stats();

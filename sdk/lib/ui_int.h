@@ -3,8 +3,8 @@
  * (ui_<camera>.c) and their simulator tests (tests/sim/ui*): the state, the page model and the
  * page lifecycle.
  */
-#ifndef _FENYKL_UI_INT_H
-#define _FENYKL_UI_INT_H
+#ifndef _FOVEA_UI_INT_H
+#define _FOVEA_UI_INT_H
 
 #include "cfg.h"
 #include "ui.h"
@@ -25,7 +25,7 @@
 #define FUI_VALUE_LEN 15		/* u16 incl. the NUL */
 #define FUI_LABEL_LEN 16		/* cfg labels: at most 15 characters */
 
-#if FENYKL_TARGET_EPL3
+#if FOVEA_TARGET_EPL3
 /* GUI data store slot 0xF: the item list the stock menu list view draws, written the way
    custom_menu_build writes it. */
 #define FUI_SLOT_ID 0xFu
@@ -34,7 +34,7 @@
 #define FUI_KIND_TEXT 9			/* v[] is a NUL-terminated UTF-16 string */
 #define FUI_HELP 0x455u			/* row help ids of the stock J list */
 #define FUI_HELP_SELECTED 0x45Bu
-#define FUI_TITLE 0x122u		/* "Fenykl" (the overridden Eye-Fi title) */
+#define FUI_TITLE 0x122u		/* "Fovea" (the overridden Eye-Fi title) */
 #define FUI_ARROW_LEFT 0xA05Fu		/* icon characters of the camera font */
 #define FUI_ARROW_RIGHT 0xA029u
 
@@ -52,16 +52,16 @@ struct fui_slot {
 	int8_t visible;			/* min(7, count - 7 * page) */
 	uint16_t page;			/* cursor / 7 */
 	uint16_t pad;
-	struct fui_row row[FENYKL_UI_OPTS_MAX];
+	struct fui_row row[FOVEA_UI_OPTS_MAX];
 };
 _Static_assert(sizeof(struct fui_row) == 0x24, "row layout");
 _Static_assert(sizeof(struct fui_slot) == 0x2D8, "slot 0xF layout");
 
 /* Lang ids lent to the page while it is open: the titles of custom_menu_items 0..20 (tabs A..D,
    never on screen with the page). Row k uses id k; the last one is the "not saved" header. */
-#define FUI_BORROWED (FENYKL_UI_OPTS_MAX + 1)
-#define FUI_TITLE_UNSAVED FENYKL_UI_OPTS_MAX
-#elif FENYKL_TARGET_EM10II
+#define FUI_BORROWED (FOVEA_UI_OPTS_MAX + 1)
+#define FUI_TITLE_UNSAVED FOVEA_UI_OPTS_MAX
+#elif FOVEA_TARGET_EM10II
 /* GUI data store slot 0x38 (data.gui_data_slot38): the model of the Custom menu list. Cells start
    at offsets = 2 mod 4, so the page is built with u16 accesses only. Titles and values are cells
    {u16 kind, u16 image, u16 lang, u16 style, u16 text[33]}; kind 5 draws text verbatim. */
@@ -98,27 +98,27 @@ enum fui_result {
 
 struct fui_state {
 	/* page model (GUI task) */
-	const struct fenykl_cfg_opt *opts[FENYKL_UI_OPTS_MAX];
+	const struct fovea_cfg_opt *opts[FOVEA_UI_OPTS_MAX];
 	unsigned int nopts, cursor;
 	bool edit;
 	int32_t edit_val;
 	uint32_t fails_at_open;		/* cfg save_fail when the page opened */
-	volatile bool unsaved;		/* fenykl_ui_tick: dirty and the card gate closed or a save failed */
-#if FENYKL_TARGET_EPL3
+	volatile bool unsaved;		/* fovea_ui_tick: dirty and the card gate closed or a save failed */
+#if FOVEA_TARGET_EPL3
 	struct fui_slot slot;
 #endif
 
 	bool installed;
-#if FENYKL_TARGET_EPL3
+#if FOVEA_TARGET_EPL3
 	/* language (GUI task while open; the tick otherwise) */
 	uint32_t lang_arr, lang_last_arr, lang_same;
 	volatile uint32_t lent_arr;	/* table the borrowed ids are set in, 0 if none */
 	uint32_t lent_orig[FUI_BORROWED];
 	uint8_t stray_ticks;
-	uint16_t labels[FENYKL_UI_OPTS_MAX][FUI_LABEL_LEN];
+	uint16_t labels[FOVEA_UI_OPTS_MAX][FUI_LABEL_LEN];
 
 	uint32_t stock_ok, stock_right;
-#elif FENYKL_TARGET_EM10II
+#elif FOVEA_TARGET_EM10II
 	/* the page screen on the menu app's stack (GUI task) */
 	uint32_t screen_vt[2];		/* its class: event, delete */
 	uint32_t screen;		/* the screen object: its vtable pointer */
@@ -128,7 +128,7 @@ struct fui_state {
 	uint16_t base[FUI_SLOT_SIZE / 2] __attribute__((aligned(4)));	/* the list's own slot */
 	uint16_t page[FUI_SLOT_SIZE / 2] __attribute__((aligned(4)));
 #endif
-	volatile struct fenykl_ui_stats st;
+	volatile struct fovea_ui_stats st;
 };
 
 extern struct fui_state fui;
@@ -147,22 +147,22 @@ bool fui_count_core(void);
 void fui_page_open(void);
 /* Bookkeeping of closing it: counter, a pending edit dropped (logged). */
 void fui_page_close(void);
-/* fenykl_ui_install's start: FENYKL_UI_EBUSY once installed, else the list from the registered
-   options (FENYKL_UI_EOPTS logged). */
+/* fovea_ui_install's start: FOVEA_UI_EBUSY once installed, else the list from the registered
+   options (FOVEA_UI_EOPTS logged). */
 int fui_prepare(void);
 /* Every word of tab[n] holds its value; each mismatch is logged. */
 bool fui_check_words(const struct fui_expect *tab, unsigned int n);
-/* fenykl_ui_tick's part on every body: fui.unsaved, its change to "not saved" logged. */
+/* fovea_ui_tick's part on every body: fui.unsaved, its change to "not saved" logged. */
 void fui_tick_unsaved(void);
 
-/* Fills the list from the options in [begin, end): 0 or FENYKL_UI_EOPTS. */
-int fui_collect(const struct fenykl_cfg_opt *begin, const struct fenykl_cfg_opt *end);
+/* Fills the list from the options in [begin, end): 0 or FOVEA_UI_EOPTS. */
+int fui_collect(const struct fovea_cfg_opt *begin, const struct fovea_cfg_opt *end);
 enum fui_result fui_key(unsigned int code);
 enum fui_result fui_dial(int n);
 /* The value column of option o (the cursor row shows the edit value with arrows). */
-void fui_value_text(const struct fenykl_cfg_opt *o, uint16_t out[FUI_VALUE_LEN]);
+void fui_value_text(const struct fovea_cfg_opt *o, uint16_t out[FUI_VALUE_LEN]);
 
-#if FENYKL_TARGET_EPL3
+#if FOVEA_TARGET_EPL3
 extern const uint16_t fui_borrowed_ids[FUI_BORROWED];
 
 /* Fills fui.slot from the model. */
@@ -177,7 +177,7 @@ unsigned int fui_on_entry(void *sm, unsigned int code, unsigned int p, void *p2)
 unsigned int fui_on_exit(void *sm, unsigned int code, unsigned int p, void *p2);
 unsigned int fui_on_key(void *sm, unsigned int code, unsigned int p, void *p2);
 unsigned int fui_on_sys(void *sm, unsigned int code, unsigned int p, void *p2);
-#elif FENYKL_TARGET_EM10II
+#elif FOVEA_TARGET_EM10II
 /* Fills fui.page from fui.base and the model. */
 void fui_build_page(void);
 #endif

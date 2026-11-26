@@ -15,8 +15,8 @@
 #define FEAT_FMETER_SEC_MS 1000u
 #define FEAT_FMETER_KEY_MF 0xFFFF0000u	/* log key of the own client's values */
 /* Own-client gates that hide the bar in MF; the others (half-press, fcs, slots) hold it. */
-#define FEAT_FMETER_MF_HIDE (FENYKL_AFC_G_SNAP | FENYKL_AFC_G_LV | FENYKL_AFC_G_MOVIE | \
-			     FENYKL_AFC_G_DRV | FENYKL_AFC_G_OFF)
+#define FEAT_FMETER_MF_HIDE (FOVEA_AFC_G_SNAP | FOVEA_AFC_G_LV | FOVEA_AFC_G_MOVIE | \
+			     FOVEA_AFC_G_DRV | FOVEA_AFC_G_OFF)
 
 /* The stock cells (main_layout.h) and their kinds in the bar. */
 #define FEAT_FMETER_CELL_PX (MAIN_LAYOUT_FMETER_CELL_W * MAIN_LAYOUT_FMETER_CELL_H)
@@ -25,7 +25,7 @@ enum feat_fmeter_kind { FEAT_FMETER_UNLIT, FEAT_FMETER_LIT, FEAT_FMETER_PEAK, FE
 			FEAT_FMETER_KINDS };
 
 struct feat_fmeter_state {
-	struct fenykl_hud_elem elem;
+	struct fovea_hud_elem elem;
 	uint8_t cell[FEAT_FMETER_KINDS][FEAT_FMETER_CELL_PX];
 	struct main_fmeter norm;
 	struct main_fmeter_bar drawn;	/* on screen; shown false while hidden */
@@ -45,29 +45,29 @@ static struct feat_fmeter_state feat_fmeter_st = {
 		.y = MAIN_LAYOUT_FMETER_Y,
 		.w = MAIN_LAYOUT_FMETER_W,
 		.h = MAIN_LAYOUT_FMETER_H,
-		.bg = FENYKL_HUD_CLEAR,
+		.bg = FOVEA_HUD_CLEAR,
 	},
 };
 
-static FENYKL_LOG_MODULE(feat_fmeter_log, "fmeter", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(feat_fmeter_log, "fmeter", FOVEA_LOG_INFO);
 
-FENYKL_CFG_BOOL(feat_fmeter_show, "main.fmeter.show", "Focus meter", &main_grp_hud, 1);
+FOVEA_CFG_BOOL(feat_fmeter_show, "main.fmeter.show", "Focus meter", &main_grp_hud, 1);
 
-_Static_assert(FENYKL_AF_AREA_NONE == MAIN_FMETER_AREA_NONE, "area none");
+_Static_assert(FOVEA_AF_AREA_NONE == MAIN_FMETER_AREA_NONE, "area none");
 
 /* Decodes image id into kind k's cell, the borders made black as in the stock scale's bar. */
 static int feat_fmeter_cell(unsigned int k, uint16_t id, uint8_t fill)
 {
 	uint8_t *px = feat_fmeter_st.cell[k];
-	int w, h, r = fenykl_hud_image(id, px, FEAT_FMETER_CELL_PX, &w, &h);
+	int w, h, r = fovea_hud_image(id, px, FEAT_FMETER_CELL_PX, &w, &h);
 
 	if (r || w != MAIN_LAYOUT_FMETER_CELL_W || h != MAIN_LAYOUT_FMETER_CELL_H) {
-		fenykl_log_err(&feat_fmeter_log, "image %u: %d, %dx%d", id, r, w, h);
-		return r ? r : FENYKL_HUD_EGLYPH;
+		fovea_log_err(&feat_fmeter_log, "image %u: %d, %dx%d", id, r, w, h);
+		return r ? r : FOVEA_HUD_EGLYPH;
 	}
 	for (int i = 0; i < FEAT_FMETER_CELL_PX; i++) {
 		if (px[i] == MAIN_LAYOUT_FMETER_IMG_BORDER)
-			px[i] = FENYKL_HUD_BLACK;
+			px[i] = FOVEA_HUD_BLACK;
 		else if (px[i] == MAIN_LAYOUT_FMETER_IMG_FILL)
 			px[i] = fill;
 	}
@@ -76,10 +76,10 @@ static int feat_fmeter_cell(unsigned int k, uint16_t id, uint8_t fill)
 
 static int feat_fmeter_start(void)
 {
-	struct fenykl_hud_elem *e = &feat_fmeter_st.elem;
+	struct fovea_hud_elem *e = &feat_fmeter_st.elem;
 	int r;
 
-	fenykl_afc_init();
+	fovea_afc_init();
 	r = feat_fmeter_cell(FEAT_FMETER_UNLIT, MAIN_LAYOUT_FMETER_IMG_WHITE,
 			     MAIN_LAYOUT_FMETER_UNLIT);
 	if (!r)
@@ -93,10 +93,10 @@ static int feat_fmeter_start(void)
 				     MAIN_LAYOUT_FMETER_IMG_FILL);
 	if (r)
 		return r;
-	r = fenykl_hud_add(e);
-	fenykl_log_info(&feat_fmeter_log, "element %dx%d at (%d,%d)", e->w, e->h, e->x, e->y);
+	r = fovea_hud_add(e);
+	fovea_log_info(&feat_fmeter_log, "element %dx%d at (%d,%d)", e->w, e->h, e->x, e->y);
 	if (r)
-		fenykl_log_err(&feat_fmeter_log, "hud add %d", r);
+		fovea_log_err(&feat_fmeter_log, "hud add %d", r);
 	return r;
 }
 
@@ -131,8 +131,8 @@ static void feat_fmeter_sample(struct main_fmeter_in *in, const volatile uint32_
 	struct feat_fmeter_state *st = &feat_fmeter_st;
 	uint32_t cw = rows * MAIN_FMETER_ROW_WORDS;
 	uint32_t word;
-	int area = fenykl_af_target_area();
-	bool fresh = false, all = fenykl_af_all_targets();
+	int area = fovea_af_target_area();
+	bool fresh = false, all = fovea_af_all_targets();
 
 	st->area = main_fmeter_area((const uint32_t *)(buf + FEAT_FMETER_H3 * cw), cols, rows, all,
 				    area);
@@ -151,9 +151,9 @@ static void feat_fmeter_sample(struct main_fmeter_in *in, const volatile uint32_
 /* AF: the firmware's client, fcs's buffer. */
 static void feat_fmeter_read_af(struct main_fmeter_in *in)
 {
-	struct fenykl_af_grid g;
+	struct fovea_af_grid g;
 
-	if (!fenykl_af_grid(&g))
+	if (!fovea_af_grid(&g))
 		return;
 	if (!g.cols || g.cols > MAIN_FMETER_ROW_WORDS || !g.rows || g.rows > FEAT_FMETER_ROWS_MAX ||
 	    g.chan_words != g.rows * MAIN_FMETER_ROW_WORDS)
@@ -169,15 +169,15 @@ static void feat_fmeter_read_af(struct main_fmeter_in *in)
  */
 static void feat_fmeter_read_mf(struct main_fmeter_in *in)
 {
-	const struct fenykl_afc *a = fenykl_afc_get();
-	const volatile uint32_t *buf = fenykl_afc_dma();
+	const struct fovea_afc *a = fovea_afc_get();
+	const volatile uint32_t *buf = fovea_afc_dma();
 
-	if (fenykl_afc_failed() || a->gates & FEAT_FMETER_MF_HIDE) {
+	if (fovea_afc_failed() || a->gates & FEAT_FMETER_MF_HIDE) {
 		in->hide = true;
 		return;
 	}
-	if (a->sm.state != FENYKL_AFC_ATTACHED ||
-	    buf[FEAT_FMETER_H3 * a->snap_rows * MAIN_FMETER_ROW_WORDS] == FENYKL_AFC_DMA_FILL)
+	if (a->sm.state != FOVEA_AFC_ATTACHED ||
+	    buf[FEAT_FMETER_H3 * a->snap_rows * MAIN_FMETER_ROW_WORDS] == FOVEA_AFC_DMA_FILL)
 		return;
 	feat_fmeter_sample(in, buf, a->snap_cols, a->snap_rows, a->snap_pat);
 	feat_fmeter_st.key = FEAT_FMETER_KEY_MF | feat_fmeter_st.area << 8 | a->snap_pat;
@@ -187,9 +187,9 @@ static void feat_fmeter_read_mf(struct main_fmeter_in *in)
 static void feat_fmeter_read(struct main_fmeter_in *in)
 {
 	in->hide = false;
-	in->half = fenykl_af_half();
+	in->half = fovea_af_half();
 	in->fresh = false;
-	if (fenykl_af_mf())
+	if (fovea_af_mf())
 		feat_fmeter_read_mf(in);
 	else
 		feat_fmeter_read_af(in);
@@ -207,28 +207,28 @@ static void feat_fmeter_hide(void)
 
 	if (!st->drawn.shown)
 		return;
-	fenykl_hud_hide(&st->elem);
+	fovea_hud_hide(&st->elem);
 	st->drawn.shown = false;
-	fenykl_log_dbg(&feat_fmeter_log, "hidden (show %d)", feat_fmeter_show);
+	fovea_log_dbg(&feat_fmeter_log, "hidden (show %d)", feat_fmeter_show);
 }
 
 /* Live view only: new values and frame callbacks of the last second, the bar and the gates. */
 static void feat_fmeter_log_sec(void)
 {
 	struct feat_fmeter_state *st = &feat_fmeter_st;
-	const struct fenykl_afc *a = fenykl_afc_get();
+	const struct fovea_afc *a = fovea_afc_get();
 	const struct main_fmeter_bar *b = &st->norm.bar;
 
 	if (st->now - st->sec_at < FEAT_FMETER_SEC_MS)
 		return;
 	st->sec_at = st->now;
-	if (fenykl_gui_live_view()) {
-		fenykl_log_dbg(&feat_fmeter_log, "%s values %u cb %u v %u",
-			       fenykl_af_mf() ? "mf" : "af", st->samples - st->sec_samples,
+	if (fovea_gui_live_view()) {
+		fovea_log_dbg(&feat_fmeter_log, "%s values %u cb %u v %u",
+			       fovea_af_mf() ? "mf" : "af", st->samples - st->sec_samples,
 			       a->cb.calls - st->sec_calls, st->last[FEAT_FMETER_H3]);
-		fenykl_log_dbg(&feat_fmeter_log, "  lit %u peak %u gates %03x %s",
+		fovea_log_dbg(&feat_fmeter_log, "  lit %u peak %u gates %03x %s",
 			       b->shown ? b->lit : 0, b->peak, a->gates,
-			       fenykl_afc_state_name[a->sm.state]);
+			       fovea_afc_state_name[a->sm.state]);
 	}
 	st->sec_samples = st->samples;
 	st->sec_calls = a->cb.calls;
@@ -242,7 +242,7 @@ static void feat_fmeter_tick(void)
 	int r;
 
 	st->now += MAIN_TICK_MS;
-	fenykl_afc_poll(feat_fmeter_show);
+	fovea_afc_poll(feat_fmeter_show);
 	if (!feat_fmeter_show) {
 		feat_fmeter_hide();
 		return;
@@ -258,43 +258,43 @@ static void feat_fmeter_tick(void)
 	}
 	if (feat_fmeter_same(&bar, &st->drawn))
 		return;
-	r = fenykl_hud_draw(&st->elem, feat_fmeter_paint, &bar);
+	r = fovea_hud_draw(&st->elem, feat_fmeter_paint, &bar);
 	if (r) {
 		if (st->refused++ == 0)
-			fenykl_log_warn(&feat_fmeter_log, "bar not drawn: %d", r);
+			fovea_log_warn(&feat_fmeter_log, "bar not drawn: %d", r);
 		return;
 	}
 	st->drawn = bar;
 	st->renders++;
-	fenykl_log_dbg(&feat_fmeter_log, "v %u l2 %d.%02d key %08x", in.v,
+	fovea_log_dbg(&feat_fmeter_log, "v %u l2 %d.%02d key %08x", in.v,
 		       st->norm.level / MAIN_FMETER_LOG2_ONE,
 		       st->norm.level % MAIN_FMETER_LOG2_ONE * 100 / MAIN_FMETER_LOG2_ONE, st->key);
-	fenykl_log_dbg(&feat_fmeter_log, "  lit %u peak %u area %u", bar.lit, bar.peak, st->area);
+	fovea_log_dbg(&feat_fmeter_log, "  lit %u peak %u area %u", bar.lit, bar.peak, st->area);
 }
 
 static void feat_fmeter_stop(void)
 {
-	fenykl_afc_end();
+	fovea_afc_end();
 	feat_fmeter_hide();
 }
 
 static void feat_fmeter_status(void)
 {
 	const struct feat_fmeter_state *st = &feat_fmeter_st;
-	const struct fenykl_afc *a = fenykl_afc_get();
+	const struct fovea_afc *a = fovea_afc_get();
 
-	fenykl_log_info(&feat_fmeter_log, "samples %u renders %u area %u lit %u", st->samples,
+	fovea_log_info(&feat_fmeter_log, "samples %u renders %u area %u lit %u", st->samples,
 			st->renders, st->area, st->drawn.lit);
 	if (st->refused)
-		fenykl_log_warn(&feat_fmeter_log, "refused %u", st->refused);
-	fenykl_log_info(&feat_fmeter_log, "mf %s gates %03x attaches %u err %s",
-			fenykl_afc_state_name[a->sm.state], a->gates, a->attaches,
-			fenykl_afc_err_name[a->sm.err]);
-	fenykl_log_info(&feat_fmeter_log, "  cb %u st %u cp %u err %u", a->cb.calls, a->cb.st,
+		fovea_log_warn(&feat_fmeter_log, "refused %u", st->refused);
+	fovea_log_info(&feat_fmeter_log, "mf %s gates %03x attaches %u err %s",
+			fovea_afc_state_name[a->sm.state], a->gates, a->attaches,
+			fovea_afc_err_name[a->sm.err]);
+	fovea_log_info(&feat_fmeter_log, "  cb %u st %u cp %u err %u", a->cb.calls, a->cb.st,
 			a->cb.cp, a->cb.err);
-	fenykl_log_info(&feat_fmeter_log, "  irq %u bad a0 %u other core %u gap %u us", a->cb.irq,
-			a->cb.bad_req, fenykl_afc_other_core(), a->cb.gap_us);
-	fenykl_log_info(&feat_fmeter_log, "  done %u stops by cb %u snaps %u torn %u", a->cb.done,
+	fovea_log_info(&feat_fmeter_log, "  irq %u bad a0 %u other core %u gap %u us", a->cb.irq,
+			a->cb.bad_req, fovea_afc_other_core(), a->cb.gap_us);
+	fovea_log_info(&feat_fmeter_log, "  done %u stops by cb %u snaps %u torn %u", a->cb.done,
 			a->cb.cb_stops, a->snaps, a->torn);
 }
 

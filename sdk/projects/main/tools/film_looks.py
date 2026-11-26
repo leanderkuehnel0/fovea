@@ -1,4 +1,4 @@
-"""Film looks for the fenykl main plugin: generates sdk/projects/main/main_film_looks.h.
+"""Film looks for the fovea main plugin: generates sdk/projects/main/main_film_looks.h.
 
 Each look is a 3x3 matrix L on the camera's linear RGB (after its own colour matrix). Rows sum to
 1.0: the camera keeps white neutral whatever we send (camera test 2026-11-09: the row sums of a
@@ -313,7 +313,7 @@ TONE_FIELDS = ("sharpness", "contrast", "saturation", "nf")  # main_rbswap.h ord
 CURVE_FIELDS = ("highlight", "shadow")
 CURVE_NONE = 0x7F
 TONE_KEEP = 0x7F
-NF = {"off": -2}  # fenykl_body.h FENYKL_IMG_NF_OFF; the other noise filter values are unmeasured
+NF = {"off": -2}  # fovea_body.h FOVEA_IMG_NF_OFF; the other noise filter values are unmeasured
 
 
 def curve_row(tone):

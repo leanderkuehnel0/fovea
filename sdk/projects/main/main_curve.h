@@ -6,7 +6,7 @@
 
 #include <body.h>
 
-#if FENYKL_HAS_IMG_EXEC && FENYKL_TARGET_EPL3
+#if FOVEA_HAS_IMG_EXEC && FOVEA_TARGET_EPL3
 /* plugin task: installs the hook */
 void main_curve_start(void);
 /* CPU0 task (option callbacks): takes the look's curve from main_film_curve */

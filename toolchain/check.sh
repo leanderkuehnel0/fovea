@@ -13,7 +13,7 @@ if [ "${1-}" = --isa-check ]; then
 fi
 work=${1:?$usage}
 here=$(cd "$(dirname "$0")" && pwd)
-MN103_BINUTILS=$(uv run --project "$here/.." fenykl toolchain path)/bin/mn10300-elf-
+MN103_BINUTILS=$(uv run --project "$here/.." fovea toolchain path)/bin/mn10300-elf-
 export MN103_BINUTILS
 cflags=$(cat "$here/cflags")
 

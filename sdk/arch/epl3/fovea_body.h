@@ -1,97 +1,97 @@
 /* E-PL3 part of body.h (included from there): the body API on the v1.6 firmware's data. */
-#ifndef FENYKL_BODY_TARGET_H
-#define FENYKL_BODY_TARGET_H
+#ifndef FOVEA_BODY_TARGET_H
+#define FOVEA_BODY_TARGET_H
 
-#define FENYKL_GUI_SS_REC 0x02u		/* every live-view screen */
-#define FENYKL_GUI_SS_MENU 0x03u	/* main menu */
-#define FENYKL_GUI_SS_PLAY 0x06u	/* single playback */
+#define FOVEA_GUI_SS_REC 0x02u		/* every live-view screen */
+#define FOVEA_GUI_SS_MENU 0x03u	/* main menu */
+#define FOVEA_GUI_SS_PLAY 0x06u	/* single playback */
 
-static inline uint16_t fenykl_gui_state(void)
+static inline uint16_t fovea_gui_state(void)
 {
-	return (uint16_t)(fenykl_rd8(FW_GUI_SUPER) << 8 | fenykl_rd8(FW_GUI_STATE));
+	return (uint16_t)(fovea_rd8(FW_GUI_SUPER) << 8 | fovea_rd8(FW_GUI_STATE));
 }
 
-static inline bool fenykl_gui_live_view(void)
+static inline bool fovea_gui_live_view(void)
 {
-	return fenykl_rd8(FW_GUI_SUPER) == FENYKL_GUI_SS_REC;
+	return fovea_rd8(FW_GUI_SUPER) == FOVEA_GUI_SS_REC;
 }
 
-static inline bool fenykl_gui_playback(void)
+static inline bool fovea_gui_playback(void)
 {
-	return fenykl_rd8(FW_GUI_SUPER) == FENYKL_GUI_SS_PLAY;
+	return fovea_rd8(FW_GUI_SUPER) == FOVEA_GUI_SS_PLAY;
 }
 
-static inline uint32_t fenykl_mem_pool(uint32_t *used, uint32_t *peak)
+static inline uint32_t fovea_mem_pool(uint32_t *used, uint32_t *peak)
 {
-	*used = fenykl_rd32(FW_MEM16K_USED);
-	*peak = fenykl_rd32(FW_MEM16K_PEAK);
+	*used = fovea_rd32(FW_MEM16K_USED);
+	*peak = fovea_rd32(FW_MEM16K_PEAK);
 	return 40u;
 }
 
-#if FENYKL_HAS_LENS
+#if FOVEA_HAS_LENS
 #define FBODY_PROP_AV 0xA03Au		/* setting 3001: shooting Av, u16 */
 
-static inline bool fenykl_lens_attached(void)
+static inline bool fovea_lens_attached(void)
 {
-	return fenykl_rd16(FW_LENS_ATTACHED) != 0;
+	return fovea_rd16(FW_LENS_ATTACHED) != 0;
 }
 
-static inline uint32_t fenykl_lens_focus_mm(void)
+static inline uint32_t fovea_lens_focus_mm(void)
 {
-	return fenykl_rd32(FW_LENS_OBJ_DST);
+	return fovea_rd32(FW_LENS_OBJ_DST);
 }
 
-static inline uint32_t fenykl_lens_focal_mm(void)
+static inline uint32_t fovea_lens_focal_mm(void)
 {
 	return fw_lens_focal_length_now() & 0xFFFFu;
 }
 
-static inline uint32_t fenykl_lens_av(void)
+static inline uint32_t fovea_lens_av(void)
 {
 	const volatile uint16_t *p = fw_prop_get_obj(FBODY_PROP_AV);
 
 	return p ? p[0] : 0;
 }
 
-static inline uint32_t fenykl_lens_iris_av(void)
+static inline uint32_t fovea_lens_iris_av(void)
 {
-	return fenykl_rd16(FW_AV_EFFECT);
+	return fovea_rd16(FW_AV_EFFECT);
 }
 #endif
 
-#if FENYKL_HAS_BATT
+#if FOVEA_HAS_BATT
 #define FBODY_BATT_SEM 5		/* SBCHKCORE: buffer and event of bchk_ad_read are shared */
 #define FBODY_BATT_SEM_MS 20		/* lock and read take 5-7 ms [camera] */
 #define FBODY_BATT_CH 4u		/* A/D channel of the battery voltage */
 #define FBODY_SRC_BATT 0x200u
 #define FBODY_SRC_BATT2 0x400u		/* a battery too (hfw_get_battery_state); 0x100 AC or DC */
 
-static inline int fenykl_batt_read(uint32_t *v)
+static inline int fovea_batt_read(uint32_t *v)
 {
 	if (fw_OlySemaphoreWait(FBODY_BATT_SEM, FBODY_BATT_SEM_MS))
-		return FENYKL_BATT_EBUSY;
+		return FOVEA_BATT_EBUSY;
 	/* bchk_ad_read waits forever on its event, so read only while the stock check does */
-	if (!fenykl_rd8(FW_POWER_SRC_CHECK)) {
+	if (!fovea_rd8(FW_POWER_SRC_CHECK)) {
 		fw_OlySemaphoreSignal(FBODY_BATT_SEM);
-		return FENYKL_BATT_ESTANDBY;
+		return FOVEA_BATT_ESTANDBY;
 	}
 	*v = fw_bchk_ad_read(FBODY_BATT_CH);
 	fw_OlySemaphoreSignal(FBODY_BATT_SEM);
 	return 0;
 }
 
-static inline uint32_t fenykl_power_src(void)
+static inline uint32_t fovea_power_src(void)
 {
-	return fenykl_rd16(FW_POWER_SRC);
+	return fovea_rd16(FW_POWER_SRC);
 }
 
-static inline bool fenykl_power_src_batt(uint32_t src)
+static inline bool fovea_power_src_batt(uint32_t src)
 {
 	return src == FBODY_SRC_BATT || src == FBODY_SRC_BATT2;
 }
 #endif
 
-#if FENYKL_HAS_AFC
+#if FOVEA_HAS_AFC
 #define FBODY_TF_MODE 0x05u		/* take_focus u8 mode_focus: 1 MF [camera] */
 #define FBODY_TF_MF 1u
 #define FBODY_PROP_AREA 0x84D1u		/* AF area mode, 2 = all targets */
@@ -110,58 +110,58 @@ static inline uint32_t fbody_prop_u8(unsigned int prop)
 	return p ? p[0] : 0xFFu;
 }
 
-static inline bool fenykl_af_mf(void)
+static inline bool fovea_af_mf(void)
 {
-	uint32_t tf = fenykl_rd32(FW_TAKE_FOCUS_PTR);
+	uint32_t tf = fovea_rd32(FW_TAKE_FOCUS_PTR);
 
-	return tf && fenykl_rd8(tf + FBODY_TF_MODE) == FBODY_TF_MF;
+	return tf && fovea_rd8(tf + FBODY_TF_MODE) == FBODY_TF_MF;
 }
 
-static inline bool fenykl_af_half(void)
+static inline bool fovea_af_half(void)
 {
-	return !(fenykl_rd8(FW_TRG_SNAPSHOT) & 1u);
+	return !(fovea_rd8(FW_TRG_SNAPSHOT) & 1u);
 }
 
-static inline int fenykl_af_target_area(void)
+static inline int fovea_af_target_area(void)
 {
 	uint32_t t = fbody_prop_u8(FBODY_PROP_TARGET);
 
-	if (t < FBODY_TARGETS && fenykl_rd8(FW_TAKE_FCS_AF_MODE2FCS + 2 * t + 1))
-		return (int)fenykl_rd8(FW_TAKE_FCS_AF_MODE2FCS + 2 * t);
-	return FENYKL_AF_AREA_NONE;
+	if (t < FBODY_TARGETS && fovea_rd8(FW_TAKE_FCS_AF_MODE2FCS + 2 * t + 1))
+		return (int)fovea_rd8(FW_TAKE_FCS_AF_MODE2FCS + 2 * t);
+	return FOVEA_AF_AREA_NONE;
 }
 
-static inline bool fenykl_af_all_targets(void)
+static inline bool fovea_af_all_targets(void)
 {
 	return fbody_prop_u8(FBODY_PROP_AREA) == FBODY_AREA_ALL;
 }
 
-static inline bool fenykl_af_grid(struct fenykl_af_grid *g)
+static inline bool fovea_af_grid(struct fovea_af_grid *g)
 {
-	uint32_t ctx = fenykl_rd32(FW_FCS_CONTRAST_CTX);
+	uint32_t ctx = fovea_rd32(FW_FCS_CONTRAST_CTX);
 
 	if (!ctx)
 		return false;
 	g->buf = (const volatile uint32_t *)FW_FCS_DMA_BUF;
-	g->chan_words = fenykl_rd32(FW_FCS_AREA_SIZE);
-	g->cols = (uint8_t)fenykl_rd8(ctx + FBODY_CTX_COLS);
-	g->rows = (uint8_t)fenykl_rd8(ctx + FBODY_CTX_ROWS);
-	g->pattern = (uint8_t)fenykl_rd8(ctx + FBODY_CTX_PATTERN);
-	g->cut3 = (uint16_t)fenykl_rd16(ctx + FBODY_CTX_CUT3);
+	g->chan_words = fovea_rd32(FW_FCS_AREA_SIZE);
+	g->cols = (uint8_t)fovea_rd8(ctx + FBODY_CTX_COLS);
+	g->rows = (uint8_t)fovea_rd8(ctx + FBODY_CTX_ROWS);
+	g->pattern = (uint8_t)fovea_rd8(ctx + FBODY_CTX_PATTERN);
+	g->cut3 = (uint16_t)fovea_rd16(ctx + FBODY_CTX_CUT3);
 	return true;
 }
 
-#define FENYKL_CNT_SET_SIZE 0x104u
-#define FENYKL_CNT_SET_INFO 0x90u
-#define FENYKL_CNT_SET_NUMBER 0x00u
-#define FENYKL_CNT_REQ_SIZE 0x40u
-#define FENYKL_CNT_EV_ST 0x400u		/* AF_ST */
-#define FENYKL_CNT_EV_CP 0x800u		/* AF_CP */
-#define FENYKL_CNT_EV_ERR 0u
-#define FENYKL_CNT_DMA_WORDS 512u	/* 4 channels x 5 rows x 16 words, 768 bytes of slack */
-#define FENYKL_CNT_DMA_ALIGN 64u
-#define FENYKL_CNT_DMA_STATS 0u
-#define FENYKL_CNT_STATS_CHANNELS 4u	/* HPF1, HPF2, HPF3, HPFV */
+#define FOVEA_CNT_SET_SIZE 0x104u
+#define FOVEA_CNT_SET_INFO 0x90u
+#define FOVEA_CNT_SET_NUMBER 0x00u
+#define FOVEA_CNT_REQ_SIZE 0x40u
+#define FOVEA_CNT_EV_ST 0x400u		/* AF_ST */
+#define FOVEA_CNT_EV_CP 0x800u		/* AF_CP */
+#define FOVEA_CNT_EV_ERR 0u
+#define FOVEA_CNT_DMA_WORDS 512u	/* 4 channels x 5 rows x 16 words, 768 bytes of slack */
+#define FOVEA_CNT_DMA_ALIGN 64u
+#define FOVEA_CNT_DMA_STATS 0u
+#define FOVEA_CNT_STATS_CHANNELS 4u	/* HPF1, HPF2, HPF3, HPFV */
 
 #define FBODY_TF_MOVIE 0x07u
 #define FBODY_TF_LV_MODE 0xD4u
@@ -194,24 +194,24 @@ struct fbody_cnt_req {
 	uint32_t r38, r3c;
 };
 
-_Static_assert(sizeof(struct fbody_cnt_req) == FENYKL_CNT_REQ_SIZE, "request is 0x40 bytes");
+_Static_assert(sizeof(struct fbody_cnt_req) == FOVEA_CNT_REQ_SIZE, "request is 0x40 bytes");
 
-static inline uint32_t fenykl_cnt_fcs_setting(uint8_t *pat, uint8_t *cols, uint8_t *rows)
+static inline uint32_t fovea_cnt_fcs_setting(uint8_t *pat, uint8_t *cols, uint8_t *rows)
 {
-	uint32_t tf = fenykl_rd32(FW_TAKE_FOCUS_PTR), ctx = fenykl_rd32(FW_FCS_CONTRAST_CTX);
+	uint32_t tf = fovea_rd32(FW_TAKE_FOCUS_PTR), ctx = fovea_rd32(FW_FCS_CONTRAST_CTX);
 	uint32_t set = ctx + FBODY_CTX_SETTING, p;
 
-	if (!tf || !ctx || fenykl_rd8(FW_FCS_AF_EVAL_STATE) != 2 || fenykl_af_half())
+	if (!tf || !ctx || fovea_rd8(FW_FCS_AF_EVAL_STATE) != 2 || fovea_af_half())
 		return 0;
-	if (fenykl_rd8(tf + FBODY_TF_MODE) == FBODY_TF_MF || fenykl_rd8(tf + FBODY_TF_MOVIE))
+	if (fovea_rd8(tf + FBODY_TF_MODE) == FBODY_TF_MF || fovea_rd8(tf + FBODY_TF_MOVIE))
 		return 0;
-	p = fenykl_rd8(ctx + FBODY_CTX_PATTERN);
-	if ((p != 0 && p != 0xD) || fenykl_rd8(ctx + FBODY_CTX_COLS) != FBODY_SNAP_COLS ||
-	    fenykl_rd8(ctx + FBODY_CTX_ROWS) != FBODY_SNAP_ROWS)
+	p = fovea_rd8(ctx + FBODY_CTX_PATTERN);
+	if ((p != 0 && p != 0xD) || fovea_rd8(ctx + FBODY_CTX_COLS) != FBODY_SNAP_COLS ||
+	    fovea_rd8(ctx + FBODY_CTX_ROWS) != FBODY_SNAP_ROWS)
 		return 0;
-	if (fenykl_rd16(set + FENYKL_CNT_SET_NUMBER) != FBODY_SET_ENDLESS ||
-	    fenykl_rd32(set + FBODY_SET_DMA) != FW_FCS_DMA_BUF ||
-	    fenykl_rd32(ctx + FBODY_CTX_REQ + 0x14u) != set)
+	if (fovea_rd16(set + FOVEA_CNT_SET_NUMBER) != FBODY_SET_ENDLESS ||
+	    fovea_rd32(set + FBODY_SET_DMA) != FW_FCS_DMA_BUF ||
+	    fovea_rd32(ctx + FBODY_CTX_REQ + 0x14u) != set)
 		return 0;
 	*pat = (uint8_t)p;
 	*cols = FBODY_SNAP_COLS;
@@ -219,14 +219,14 @@ static inline uint32_t fenykl_cnt_fcs_setting(uint8_t *pat, uint8_t *cols, uint8
 	return set;
 }
 
-static inline void fenykl_cnt_setting_prep(uint8_t *set, uint32_t dma)
+static inline void fovea_cnt_setting_prep(uint8_t *set, uint32_t dma)
 {
-	*(volatile uint16_t *)(set + FENYKL_CNT_SET_NUMBER) = FBODY_SET_ENDLESS;
+	*(volatile uint16_t *)(set + FOVEA_CNT_SET_NUMBER) = FBODY_SET_ENDLESS;
 	*(volatile uint16_t *)(set + FBODY_SET_UPDATE) = FBODY_SET_ALL;
 	*(uint32_t *)(set + FBODY_SET_DMA) = dma;
 }
 
-static inline void fenykl_cnt_req_prep(void *req, uint32_t set, uint32_t frame_cb, uint32_t done_cb,
+static inline void fovea_cnt_req_prep(void *req, uint32_t set, uint32_t frame_cb, uint32_t done_cb,
 				       uint32_t arg)
 {
 	struct fbody_cnt_req *rq = req;
@@ -236,70 +236,70 @@ static inline void fenykl_cnt_req_prep(void *req, uint32_t set, uint32_t frame_c
 	rq->setting = set;
 	rq->done_cb = done_cb;
 	rq->frame_cb = frame_cb;
-	rq->events = FENYKL_CNT_EV_ST | FENYKL_CNT_EV_CP;
+	rq->events = FOVEA_CNT_EV_ST | FOVEA_CNT_EV_CP;
 	rq->arg = arg;
 }
 
 /* Owner of a driver slot word: 0 empty, 1 set's, 2 foreign. */
 static inline uint32_t fbody_cnt_slot_owner(uint32_t slot, uint32_t set)
 {
-	uint32_t cl = fenykl_rd32(slot);
+	uint32_t cl = fovea_rd32(slot);
 
 	if (!cl)
 		return 0;
-	return fenykl_rd32(cl + FBODY_CL_SETTING) == set ? 1 : 2;
+	return fovea_rd32(cl + FBODY_CL_SETTING) == set ? 1 : 2;
 }
 
-static inline bool fenykl_cnt_foreign(uint32_t set)
+static inline bool fovea_cnt_foreign(uint32_t set)
 {
 	return fbody_cnt_slot_owner(FW_CNT_CLIENT, set) == 2 ||
 	       fbody_cnt_slot_owner(FW_CNT_QUEUED, set) == 2;
 }
 
 /* Stills screens of SS_REC: Basic, Histogram, H&S, STILL_OFF, STILL_OVER, level gauge. */
-static inline bool fenykl_cnt_lv(void)
+static inline bool fovea_cnt_lv(void)
 {
-	uint32_t st = fenykl_rd8(FW_GUI_STATE);
+	uint32_t st = fovea_rd8(FW_GUI_STATE);
 
-	if (fenykl_rd8(FW_GUI_SUPER) != FENYKL_GUI_SS_REC)
+	if (fovea_rd8(FW_GUI_SUPER) != FOVEA_GUI_SS_REC)
 		return false;
 	return (st >= 0x03 && st <= 0x05) || (st >= 0x09 && st <= 0x0B);
 }
 
-static inline bool fenykl_cnt_movie(void)
+static inline bool fovea_cnt_movie(void)
 {
-	uint32_t tf = fenykl_rd32(FW_TAKE_FOCUS_PTR);
+	uint32_t tf = fovea_rd32(FW_TAKE_FOCUS_PTR);
 
-	return !tf || fenykl_rd8(tf + FBODY_TF_MOVIE) || fenykl_rd8(tf + FBODY_TF_LV_MODE);
+	return !tf || fovea_rd8(tf + FBODY_TF_MOVIE) || fovea_rd8(tf + FBODY_TF_LV_MODE);
 }
 
-static inline bool fenykl_cnt_drv_dbg(void)
+static inline bool fovea_cnt_drv_dbg(void)
 {
-	return fenykl_rd16(FW_CNT_DRV_DBG) != 0;
+	return fovea_rd16(FW_CNT_DRV_DBG) != 0;
 }
 #endif
 
-#if FENYKL_HAS_SHOT
-#define FENYKL_DISP_LV_PITCH 1600u	/* 800x600 YUYV */
-#define FENYKL_DISP_LV_BYTES (FENYKL_DISP_LV_PITCH * 600u)
+#if FOVEA_HAS_SHOT
+#define FOVEA_DISP_LV_PITCH 1600u	/* 800x600 YUYV */
+#define FOVEA_DISP_LV_BYTES (FOVEA_DISP_LV_PITCH * 600u)
 /* The panel shows the top-left 720 x 480 of the OSD planes, 16:9: 853 x 480 at square pixels. */
-#define FENYKL_DISP_W 720u
-#define FENYKL_DISP_H 480u
-#define FENYKL_DISP_SQUARE_W 853u	/* 720 * 32 / 27 */
-#define FENYKL_OSD_LAYERS 3u
-#define FENYKL_OSD_PLANE_W 896u
-#define FENYKL_OSD_PLANE_H 600u
-#define FENYKL_OSD_BPP { 4, 8, 4 }
+#define FOVEA_DISP_W 720u
+#define FOVEA_DISP_H 480u
+#define FOVEA_DISP_SQUARE_W 853u	/* 720 * 32 / 27 */
+#define FOVEA_OSD_LAYERS 3u
+#define FOVEA_OSD_PLANE_W 896u
+#define FOVEA_OSD_PLANE_H 600u
+#define FOVEA_OSD_BPP { 4, 8, 4 }
 /* osd_palettes: layer 1 256 entries, layer 0 16 (+0x400), layer 2 8 (+0x440) */
-#define FENYKL_OSD_PAL_ENTRIES { 16, 256, 8 }
-#define FENYKL_OSD_PAL_FIRST { 256, 0, 272 }
-#define FENYKL_OSD_PAL_TOTAL (256u + 16u + 8u)
+#define FOVEA_OSD_PAL_ENTRIES { 16, 256, 8 }
+#define FOVEA_OSD_PAL_FIRST { 256, 0, 272 }
+#define FOVEA_OSD_PAL_TOTAL (256u + 16u + 8u)
 /* bottom to top [inferred from camera OSD dumps; L1 on top (osdcard)]; 0x1A4 is logged at debug */
-#define FENYKL_OSD_STACK { 2, 0, 1 }
+#define FOVEA_OSD_STACK { 2, 0, 1 }
 /* img3: the face/AF frames, 8 bpp palette indices, index 0 transparent; above img1, below the OSD */
-#define FENYKL_FRAMES_PITCH 448u
-#define FENYKL_FRAMES_H 240u
-#define FENYKL_FRAMES_PAL 8u
+#define FOVEA_FRAMES_PITCH 448u
+#define FOVEA_FRAMES_H 240u
+#define FOVEA_FRAMES_PAL 8u
 
 #define FBODY_FLIP_ENTRIES 3u
 #define FBODY_RECFILE_BLOCKS 256u
@@ -313,146 +313,146 @@ struct fbody_osd_vram {
 };
 
 /* display shadow slot per layer: osd0 = L1, osd1 = L0, osd2 = L2 */
-static const uint8_t fbody_osd_shadow_slot[FENYKL_OSD_LAYERS] = { 1, 0, 2 };
+static const uint8_t fbody_osd_shadow_slot[FOVEA_OSD_LAYERS] = { 1, 0, 2 };
 
-static inline uint32_t fenykl_cached(uint32_t a)
+static inline uint32_t fovea_cached(uint32_t a)
 {
 	return (a & 0x3FFFFFFFu) | 0x40000000u;
 }
 
-static inline bool fenykl_dram(uint32_t a, uint32_t bytes)
+static inline bool fovea_dram(uint32_t a, uint32_t bytes)
 {
-	return fenykl_dram_ptr(a, 4) && fenykl_cached(a) + bytes <= FW_IMAGE_START;
+	return fovea_dram_ptr(a, 4) && fovea_cached(a) + bytes <= FW_IMAGE_START;
 }
 
-static inline uint32_t fenykl_disp_lv(void)
+static inline uint32_t fovea_disp_lv(void)
 {
-	return fenykl_rd32(FW_MOV_IMG1_SHADOW);
+	return fovea_rd32(FW_MOV_IMG1_SHADOW);
 }
 
-static inline bool fenykl_disp_lv_pos(uint32_t lv, uint32_t *x, uint32_t *y)
+static inline bool fovea_disp_lv_pos(uint32_t lv, uint32_t *x, uint32_t *y)
 {
 	for (unsigned int i = 0; i < FBODY_FLIP_ENTRIES; i++) {
 		uint32_t e = FW_MOV_DISP_FLIP_TBL + 16 * i;
 
-		if ((fenykl_rd32(e) & 0x1FFFFFFFu) != (lv & 0x1FFFFFFFu))
+		if ((fovea_rd32(e) & 0x1FFFFFFFu) != (lv & 0x1FFFFFFFu))
 			continue;
-		*x = fenykl_rd32(e + 4);
-		*y = fenykl_rd32(e + 8);
+		*x = fovea_rd32(e + 4);
+		*y = fovea_rd32(e + 8);
 		return true;
 	}
 	return false;
 }
 
-static inline uint32_t fenykl_disp_img1_x(void)
+static inline uint32_t fovea_disp_img1_x(void)
 {
-	return fenykl_rd32(FW_DISP_IMG1_X);
+	return fovea_rd32(FW_DISP_IMG1_X);
 }
 
-static inline uint32_t fenykl_disp_img1_y(void)
+static inline uint32_t fovea_disp_img1_y(void)
 {
-	return fenykl_rd32(FW_DISP_IMG1_Y);
+	return fovea_rd32(FW_DISP_IMG1_Y);
 }
 
-static inline uint32_t fenykl_disp_mix(void)
+static inline uint32_t fovea_disp_mix(void)
 {
-	return fenykl_rd32(FW_DISP_MIX);
+	return fovea_rd32(FW_DISP_MIX);
 }
 
-static inline unsigned int fenykl_osd_bpp(unsigned int l)
+static inline unsigned int fovea_osd_bpp(unsigned int l)
 {
-	return fenykl_rd8(FW_GPI_LAYER_BPP + l);
+	return fovea_rd8(FW_GPI_LAYER_BPP + l);
 }
 
-static inline uint32_t fenykl_osd_draw_buf(void)
+static inline uint32_t fovea_osd_draw_buf(void)
 {
-	return fenykl_rd8(FW_GPI_DRAW_BUF);
+	return fovea_rd8(FW_GPI_DRAW_BUF);
 }
 
-static inline uint32_t fenykl_osd_hide_mask(void)
+static inline uint32_t fovea_osd_hide_mask(void)
 {
-	return fenykl_rd16(FW_GPI_HIDE_MASK);
+	return fovea_rd16(FW_GPI_HIDE_MASK);
 }
 
-static inline uint32_t fenykl_osd_buf(unsigned int l, unsigned int b)
+static inline uint32_t fovea_osd_buf(unsigned int l, unsigned int b)
 {
-	uint32_t h = fenykl_rd32(FW_GPI_LAYER_VRAM + 4 * (l * 2 + b));
+	uint32_t h = fovea_rd32(FW_GPI_LAYER_VRAM + 4 * (l * 2 + b));
 	const volatile struct fbody_osd_vram *v =
 		(const volatile struct fbody_osd_vram *)(uintptr_t)h;
 
-	if (!fenykl_dram(h, sizeof(*v)) || v->width != FENYKL_OSD_PLANE_W ||
-	    v->height != FENYKL_OSD_PLANE_H || !fenykl_dram(v->pdata, 0))
+	if (!fovea_dram(h, sizeof(*v)) || v->width != FOVEA_OSD_PLANE_W ||
+	    v->height != FOVEA_OSD_PLANE_H || !fovea_dram(v->pdata, 0))
 		return 0;
 	return v->pdata;
 }
 
-static inline uint32_t fenykl_osd_shown(unsigned int l)
+static inline uint32_t fovea_osd_shown(unsigned int l)
 {
-	return fenykl_rd32(FW_OSD_SHADOW + 4 * fbody_osd_shadow_slot[l]);
+	return fovea_rd32(FW_OSD_SHADOW + 4 * fbody_osd_shadow_slot[l]);
 }
 
-static inline const uint8_t *fenykl_osd_palettes(void)
+static inline const uint8_t *fovea_osd_palettes(void)
 {
 	return (const uint8_t *)FW_OSD_PALETTES;
 }
 
-static inline uint32_t fenykl_frames_shown(void)
+static inline uint32_t fovea_frames_shown(void)
 {
-	return fenykl_rd32(FW_DISP_IMG3_SHADOW);
+	return fovea_rd32(FW_DISP_IMG3_SHADOW);
 }
 
-static inline void fenykl_frames_geom(uint16_t *w, uint16_t *h, uint16_t *to_w, uint16_t *to_h)
+static inline void fovea_frames_geom(uint16_t *w, uint16_t *h, uint16_t *to_w, uint16_t *to_h)
 {
-	*w = (uint16_t)fenykl_rd16(FW_DISP_IMG3_GEOM + 4);
-	*h = (uint16_t)fenykl_rd16(FW_DISP_IMG3_GEOM + 6);
-	*to_w = (uint16_t)fenykl_rd16(FW_DISP_IMG3_GEOM + 12);
-	*to_h = (uint16_t)fenykl_rd16(FW_DISP_IMG3_GEOM + 14);
+	*w = (uint16_t)fovea_rd16(FW_DISP_IMG3_GEOM + 4);
+	*h = (uint16_t)fovea_rd16(FW_DISP_IMG3_GEOM + 6);
+	*to_w = (uint16_t)fovea_rd16(FW_DISP_IMG3_GEOM + 12);
+	*to_h = (uint16_t)fovea_rd16(FW_DISP_IMG3_GEOM + 14);
 }
 
-static inline const uint8_t *fenykl_frames_palette(void)
+static inline const uint8_t *fovea_frames_palette(void)
 {
 	return (const uint8_t *)FW_FRAME_PALETTE;
 }
 
-static inline bool fenykl_recfile_fits(uint32_t bytes)
+static inline bool fovea_recfile_fits(uint32_t bytes)
 {
 	uint32_t blocks = (bytes + FBODY_RECFILE_BLOCK - 1) / FBODY_RECFILE_BLOCK;
 	unsigned int run = 0;
 
 	for (unsigned int i = 0; i < FBODY_RECFILE_BLOCKS; i++) {
-		run = fenykl_rd8(FW_RECFILE_USED + i) ? 0 : run + 1;
+		run = fovea_rd8(FW_RECFILE_USED + i) ? 0 : run + 1;
 		if (run >= blocks)
 			return true;
 	}
 	return false;
 }
 
-static inline uint32_t fenykl_recfile_alloc(uint32_t bytes)
+static inline uint32_t fovea_recfile_alloc(uint32_t bytes)
 {
 	return fw_recfile_alloc(bytes);
 }
 
-static inline void fenykl_recfile_free(uint32_t buf)
+static inline void fovea_recfile_free(uint32_t buf)
 {
 	fw_recfile_free(buf);
 }
 #endif
 
-#if FENYKL_HAS_IMG_EXEC
-#define FENYKL_IMG_CTRL_FLAG 0x54u	/* u32 ulFlag */
-#define FENYKL_IMG_CTRL_PARAM 0x60u	/* IMG_PARAM *pImgParam */
-#define FENYKL_IMG_CTRL_MODE 0xC4u	/* u8 ucMode */
-#define FENYKL_IMG_FLAG_ENGINE2 0x10000000u
-#define FENYKL_IMG_PARAM_MAT 0x18u	/* s16 ashMat[9] */
-#define FENYKL_IMG_MAT_N 9
+#if FOVEA_HAS_IMG_EXEC
+#define FOVEA_IMG_CTRL_FLAG 0x54u	/* u32 ulFlag */
+#define FOVEA_IMG_CTRL_PARAM 0x60u	/* IMG_PARAM *pImgParam */
+#define FOVEA_IMG_CTRL_MODE 0xC4u	/* u8 ucMode */
+#define FOVEA_IMG_FLAG_ENGINE2 0x10000000u
+#define FOVEA_IMG_PARAM_MAT 0x18u	/* s16 ashMat[9] */
+#define FOVEA_IMG_MAT_N 9
 /*
  * u16 white-balance gains of a WB pass, 0x80 = 1.0 [camera, 2026-11-09: IMG_PARAM snapshots of
  * stills: Daylight R 0x106 G 0x80 0x80 B 0xBD, Tungsten R 0x9A B 0x13D, Auto in between; G fixed].
  * +0x32 / +0x34 hold the Daylight R / B for every WB setting; ucMode 3 passes repeat R at +0x44.
  */
-#define FENYKL_IMG_PARAM_GAIN_R 0x2Au
-#define FENYKL_IMG_PARAM_GAIN_B 0x30u
-#define FENYKL_IMG_PARAM_GAIN_R2 0x44u
+#define FOVEA_IMG_PARAM_GAIN_R 0x2Au
+#define FOVEA_IMG_PARAM_GAIN_B 0x30u
+#define FOVEA_IMG_PARAM_GAIN_R2 0x44u
 /*
  * s8 picture-mode tone of a pass, the menu's value as is [camera 2026-11-17, IMG_PARAM snapshots
  * against the JPEGs' EXIF: Natural 0/0/0 -> 00 00 / 00, Contrast -2 Sharpness +2 -> FE 02,
@@ -462,13 +462,13 @@ static inline void fenykl_recfile_free(uint32_t buf)
  * per-ucMode handler of table 0x6E96AAAC (0x6E75AF37), whose 0x6E762D3D copies them into the
  * pass's setup (contrast and saturation forced 0 with IMG_PARAM ulFlag bit 0x20000).
  */
-#define FENYKL_IMG_PARAM_SHARP 0x4Cu
-#define FENYKL_IMG_PARAM_CONTRAST 0x4Du
-#define FENYKL_IMG_PARAM_SATURATION 0x50u
-#define FENYKL_IMG_PARAM_NF 0x51u
-#define FENYKL_IMG_TONE_MIN (-2)
-#define FENYKL_IMG_TONE_MAX 2
-#define FENYKL_IMG_NF_OFF (-2)
+#define FOVEA_IMG_PARAM_SHARP 0x4Cu
+#define FOVEA_IMG_PARAM_CONTRAST 0x4Du
+#define FOVEA_IMG_PARAM_SATURATION 0x50u
+#define FOVEA_IMG_PARAM_NF 0x51u
+#define FOVEA_IMG_TONE_MIN (-2)
+#define FOVEA_IMG_TONE_MAX 2
+#define FOVEA_IMG_NF_OFF (-2)
 
 /* img_mode_class 0x6E762F48 for ucMode 0..0x1D; larger values are class 3 */
 static const uint8_t fbody_img_class[0x1E] = {
@@ -476,7 +476,7 @@ static const uint8_t fbody_img_class[0x1E] = {
 	3, 3, 2, 2, 2, 2, 2, 3, 0, 0, 0, 0, 2, 2,
 };
 
-static inline unsigned int fenykl_img_mode_class(unsigned int mode)
+static inline unsigned int fovea_img_mode_class(unsigned int mode)
 {
 	return mode < sizeof(fbody_img_class) ? fbody_img_class[mode] : 3;
 }
@@ -492,24 +492,24 @@ static inline unsigned int fenykl_img_mode_class(unsigned int mode)
 #define FBODY_IMG_OUT_HW 0x8Eu
 #define FBODY_IMG_F_2PLANE 0x10000u
 
-static inline void fenykl_img_out1(const void *ctrl, struct fenykl_img_out *o)
+static inline void fovea_img_out1(const void *ctrl, struct fovea_img_out *o)
 {
 	uint32_t c = (uint32_t)ctrl;
 
-	o->addr = fenykl_rd32(c + FBODY_IMG_W1);
-	o->w = (uint16_t)fenykl_rd16(c + FBODY_IMG_OUT_HW);
-	o->h = (uint16_t)fenykl_rd16(c + FBODY_IMG_OUT_HW + 2);
-	o->y_step = fenykl_rd32(c + FENYKL_IMG_CTRL_FLAG) & FBODY_IMG_F_2PLANE ? 1 : 2;
+	o->addr = fovea_rd32(c + FBODY_IMG_W1);
+	o->w = (uint16_t)fovea_rd16(c + FBODY_IMG_OUT_HW);
+	o->h = (uint16_t)fovea_rd16(c + FBODY_IMG_OUT_HW + 2);
+	o->y_step = fovea_rd32(c + FOVEA_IMG_CTRL_FLAG) & FBODY_IMG_F_2PLANE ? 1 : 2;
 }
 
-static inline uint32_t fenykl_img_out2_addr(const void *ctrl)
+static inline uint32_t fovea_img_out2_addr(const void *ctrl)
 {
-	return fenykl_rd32((uint32_t)ctrl + FBODY_IMG_W1B);
+	return fovea_rd32((uint32_t)ctrl + FBODY_IMG_W1B);
 }
 
-static inline uint32_t fenykl_img_work_addr(const void *ctrl)
+static inline uint32_t fovea_img_work_addr(const void *ctrl)
 {
-	return fenykl_rd32((uint32_t)ctrl + FBODY_IMG_W2);
+	return fovea_rd32((uint32_t)ctrl + FBODY_IMG_W2);
 }
 
 /*
@@ -520,8 +520,8 @@ static inline uint32_t fenykl_img_work_addr(const void *ctrl)
  * only while this core's dirty byte is set. Live view builds other blocks and does not use path A
  * [camera 2026-11-18].
  */
-#define FENYKL_IMG_CURVE_N 256u
-#define FENYKL_IMG_CURVE_MAX 0x3FFu
+#define FOVEA_IMG_CURVE_N 256u
+#define FOVEA_IMG_CURVE_MAX 0x3FFu
 #define FBODY_IMG_STILL_MODE_MAX 5u
 #define FBODY_BLK_BYTES 1948u
 #define FBODY_BLK_FLAGS 0x38u
@@ -532,26 +532,26 @@ static inline uint32_t fenykl_img_work_addr(const void *ctrl)
 #define FBODY_GAMMA_BUF 0x20u		/* three u16[256] for computed curves */
 #define FBODY_GAMMA_BUF_END 0x620u
 
-static inline bool fenykl_img_still_build(const void *ctrl, const void *blk)
+static inline bool fovea_img_still_build(const void *ctrl, const void *blk)
 {
-	return ctrl && fenykl_rd8((uint32_t)ctrl + FENYKL_IMG_CTRL_MODE) <= FBODY_IMG_STILL_MODE_MAX &&
-	       fenykl_dram((uint32_t)blk, FBODY_BLK_BYTES);
+	return ctrl && fovea_rd8((uint32_t)ctrl + FOVEA_IMG_CTRL_MODE) <= FBODY_IMG_STILL_MODE_MAX &&
+	       fovea_dram((uint32_t)blk, FBODY_BLK_BYTES);
 }
 
-static inline uint32_t fenykl_img_ycurve(const void *blk)
+static inline uint32_t fovea_img_ycurve(const void *blk)
 {
-	return fenykl_rd32((uint32_t)blk + FBODY_BLK_YCURVE);
+	return fovea_rd32((uint32_t)blk + FBODY_BLK_YCURVE);
 }
 
-static inline bool fenykl_img_ycurve_stock(uint32_t p)
+static inline bool fovea_img_ycurve_stock(uint32_t p)
 {
 	return p >= FW_IMG_YCURVES && p < FW_IMG_YCURVES_END && !(p & 1u);
 }
 
-static inline void fenykl_img_set_ycurve(void *blk, const uint16_t *curve)
+static inline void fovea_img_set_ycurve(void *blk, const uint16_t *curve)
 {
-	fenykl_wr32((uint32_t)blk + FBODY_BLK_YCURVE, (uint32_t)curve);
-	fenykl_wr8(FW_IMG_LUT_DIRTY + FENYKL_CORE_ID(), 1);
+	fovea_wr32((uint32_t)blk + FBODY_BLK_YCURVE, (uint32_t)curve);
+	fovea_wr8(FW_IMG_LUT_DIRTY + FOVEA_CORE_ID(), 1);
 }
 
 /* A curve the RGB setup may pack: one of the camera's, or one computed into the state. */
@@ -562,15 +562,15 @@ static inline bool fbody_rgb_curve_ok(uint32_t p, uint32_t state)
 	if (p >= FW_IMG_RGB_CURVES && p < FW_IMG_RGB_CURVES_END)
 		return true;
 	return p >= state + FBODY_GAMMA_BUF &&
-	       p + 2u * FENYKL_IMG_CURVE_N <= state + FBODY_GAMMA_BUF_END;
+	       p + 2u * FOVEA_IMG_CURVE_N <= state + FBODY_GAMMA_BUF_END;
 }
 
-static inline bool fenykl_img_rgb_curves(uint32_t state, const uint16_t **t)
+static inline bool fovea_img_rgb_curves(uint32_t state, const uint16_t **t)
 {
-	if (!fenykl_dram(state, FBODY_GAMMA_BUF_END))
+	if (!fovea_dram(state, FBODY_GAMMA_BUF_END))
 		return false;
 	for (unsigned int k = 0; k < 3; k++) {
-		uint32_t p = fenykl_rd32(state + FBODY_GAMMA_RGB + 4u * k);
+		uint32_t p = fovea_rd32(state + FBODY_GAMMA_RGB + 4u * k);
 
 		if (!fbody_rgb_curve_ok(p, state))
 			return false;
@@ -579,60 +579,60 @@ static inline bool fenykl_img_rgb_curves(uint32_t state, const uint16_t **t)
 	return true;
 }
 
-static inline bool fenykl_img_rgb_on(const void *blk)
+static inline bool fovea_img_rgb_on(const void *blk)
 {
-	return (fenykl_rd32((uint32_t)blk + FBODY_BLK_FLAGS) & FBODY_BLK_RGB_ON) != 0;
+	return (fovea_rd32((uint32_t)blk + FBODY_BLK_FLAGS) & FBODY_BLK_RGB_ON) != 0;
 }
 
-static inline uint32_t *fenykl_img_rgb_table(void *blk)
+static inline uint32_t *fovea_img_rgb_table(void *blk)
 {
 	return (uint32_t *)((uint8_t *)blk + FBODY_BLK_RGB);
 }
 
-static inline void fenykl_img_rgb_reload(void)
+static inline void fovea_img_rgb_reload(void)
 {
-	fenykl_wr8(FW_IMG_RGB_DIRTY + FENYKL_CORE_ID(), 1);
+	fovea_wr8(FW_IMG_RGB_DIRTY + FOVEA_CORE_ID(), 1);
 }
 
-static inline void fenykl_img_reload(void)
+static inline void fovea_img_reload(void)
 {
-	fenykl_wr8(FW_IMG_LUT_DIRTY + FENYKL_CORE_ID(), 1);
-	fenykl_img_rgb_reload();
+	fovea_wr8(FW_IMG_LUT_DIRTY + FOVEA_CORE_ID(), 1);
+	fovea_img_rgb_reload();
 }
 #endif
 
-#if FENYKL_HAS_EXIF
+#if FOVEA_HAS_EXIF
 /*
  * A still's EXIF record as exif_serialize gets it (sdk/docs/exif.md): the values of the file's
  * tags at the offsets of the tag table 0x6E9FBF8C, little-endian, copied into the TIFF data at
  * the end of the call. Rationals are u32 numerator, u32 denominator; APEX values 256 x Av.
  * [static; the tags' file bytes checked against P1016296.JPG]
  */
-#define FENYKL_EXIF_REC_BYTES 0x3F28u	/* EXIFPARAM (debug print 0x6E7B9C02) */
-#define FENYKL_EXIF_DESC 0x5A8u		/* 0x010E ImageDescription, char[32]: "OLYMPUS DIGITAL CAMERA",
+#define FOVEA_EXIF_REC_BYTES 0x3F28u	/* EXIFPARAM (debug print 0x6E7B9C02) */
+#define FOVEA_EXIF_DESC 0x5A8u		/* 0x010E ImageDescription, char[32]: "OLYMPUS DIGITAL CAMERA",
 					   space padded, NUL last */
-#define FENYKL_EXIF_TEXT_N 32u
-#define FENYKL_EXIF_MAXAP 0x940u	/* 0x9205 MaxApertureValue, rational (0/256 without a lens) */
-#define FENYKL_EXIF_FOCAL 0x950u	/* 0x920A FocalLength, rational mm (0/10) */
-#define FENYKL_EXIF_FNUMBER 0x958u	/* 0x829D FNumber, rational (0/10) */
-#define FENYKL_EXIF_LENS_MODEL 0xA84u	/* Olympus Equipment 0x0203 LensModel, char[32], NUL padded */
-#define FENYKL_EXIF_MAXAP_MIN 0xAA8u	/* 0x0205 MaxApertureAtMinFocal, u16 256 x Av */
-#define FENYKL_EXIF_MAXAP_MAX 0xAAAu	/* 0x0206 MaxApertureAtMaxFocal, u16 256 x Av */
-#define FENYKL_EXIF_FOCAL_MIN 0xAACu	/* 0x0207 MinFocalLength, u16 mm */
-#define FENYKL_EXIF_FOCAL_MAX 0xAAEu	/* 0x0208 MaxFocalLength, u16 mm */
-#define FENYKL_EXIF_MAXAP_LENS 0xAB2u	/* 0x020A MaxAperture, u16 256 x Av */
+#define FOVEA_EXIF_TEXT_N 32u
+#define FOVEA_EXIF_MAXAP 0x940u	/* 0x9205 MaxApertureValue, rational (0/256 without a lens) */
+#define FOVEA_EXIF_FOCAL 0x950u	/* 0x920A FocalLength, rational mm (0/10) */
+#define FOVEA_EXIF_FNUMBER 0x958u	/* 0x829D FNumber, rational (0/10) */
+#define FOVEA_EXIF_LENS_MODEL 0xA84u	/* Olympus Equipment 0x0203 LensModel, char[32], NUL padded */
+#define FOVEA_EXIF_MAXAP_MIN 0xAA8u	/* 0x0205 MaxApertureAtMinFocal, u16 256 x Av */
+#define FOVEA_EXIF_MAXAP_MAX 0xAAAu	/* 0x0206 MaxApertureAtMaxFocal, u16 256 x Av */
+#define FOVEA_EXIF_FOCAL_MIN 0xAACu	/* 0x0207 MinFocalLength, u16 mm */
+#define FOVEA_EXIF_FOCAL_MAX 0xAAEu	/* 0x0208 MaxFocalLength, u16 mm */
+#define FOVEA_EXIF_MAXAP_LENS 0xAB2u	/* 0x020A MaxAperture, u16 256 x Av */
 
-/* firmware RAM below the code image, either alias (fenykl_dram without the shot group) */
-static inline bool fenykl_exif_rec(const void *rec)
+/* firmware RAM below the code image, either alias (fovea_dram without the shot group) */
+static inline bool fovea_exif_rec(const void *rec)
 {
 	uint32_t a = (uint32_t)rec;
 
-	return fenykl_dram_ptr(a, 4) &&
-	       ((a & 0x3FFFFFFFu) | 0x40000000u) + FENYKL_EXIF_REC_BYTES <= FW_IMAGE_START;
+	return fovea_dram_ptr(a, 4) &&
+	       ((a & 0x3FFFFFFFu) | 0x40000000u) + FOVEA_EXIF_REC_BYTES <= FW_IMAGE_START;
 }
 #endif
 
-#if FENYKL_HAS_PEAK
+#if FOVEA_HAS_PEAK
 /*
  * Line pass: a second engine-2 pass on a copy of the live-view pass's IMG_CTRL. Output 2 (the
  * face-detection output, Y8, 640x480 stock) whole at 320x240 and its area halved: the resizer
@@ -640,13 +640,13 @@ static inline bool fenykl_exif_rec(const void *rec)
  * (DISPLAY command 6); a flip writes the img2 shadow, address and enable bit under the update hold,
  * as disp_img1_set_addr_locked does for img1.
  */
-#define FENYKL_PEAK_CTRL_SIZE 0xC8u
-#define FENYKL_PEAK_LN_W 320u
-#define FENYKL_PEAK_LN_H 240u
-#define FENYKL_PEAK_LUM_BYTES (2u * 0x1E3C0u)	/* two RECFILE blocks */
-#define FENYKL_PEAK_LUT_N 256u
-#define FENYKL_PEAK_SHADOW_N 6u
-#define FENYKL_OVL_RED 0xFF0000FFu		/* R << 24 | G << 16 | B << 8 | alpha [camera] */
+#define FOVEA_PEAK_CTRL_SIZE 0xC8u
+#define FOVEA_PEAK_LN_W 320u
+#define FOVEA_PEAK_LN_H 240u
+#define FOVEA_PEAK_LUM_BYTES (2u * 0x1E3C0u)	/* two RECFILE blocks */
+#define FOVEA_PEAK_LUT_N 256u
+#define FOVEA_PEAK_SHADOW_N 6u
+#define FOVEA_OVL_RED 0xFF0000FFu		/* R << 24 | G << 16 | B << 8 | alpha [camera] */
 
 #define FBODY_C_W1 0x10u		/* output 1: display, YUYV */
 #define FBODY_C_W1B 0x14u		/* output 2: face detection, Y8 */
@@ -709,14 +709,14 @@ struct fbody_custom {
 	uint8_t color_range;
 };
 
-struct fenykl_ovl {
+struct fovea_ovl {
 	struct fbody_wh from_area, from_target, from_coord, to_target, to_coord;
 	struct fbody_layer layer;
 	struct fbody_custom custom;
 	uint32_t fmt, conv, alpha;	/* stock img2 setup */
 };
 
-static const uint16_t fbody_shadow_off[FENYKL_PEAK_SHADOW_N] = {
+static const uint16_t fbody_shadow_off[FOVEA_PEAK_SHADOW_N] = {
 	FBODY_X_LUT_A, FBODY_X_LUT_B, FBODY_X_EDGE_A, FBODY_X_LIM_A, FBODY_X_EDGE_B, FBODY_X_LIM_B,
 };
 
@@ -735,19 +735,19 @@ static inline uint32_t fbody_c8(const void *c, uint32_t off)
 	return ((const uint8_t *)c)[off];
 }
 
-static inline bool fenykl_peak_lv_pass(const void *ctrl)
+static inline bool fovea_peak_lv_pass(const void *ctrl)
 {
-	uint32_t flag = fenykl_rd32((uint32_t)ctrl + FENYKL_IMG_CTRL_FLAG);
-	uint32_t need = FENYKL_IMG_FLAG_ENGINE2 | FBODY_F_OUT2;
+	uint32_t flag = fovea_rd32((uint32_t)ctrl + FOVEA_IMG_CTRL_FLAG);
+	uint32_t need = FOVEA_IMG_FLAG_ENGINE2 | FBODY_F_OUT2;
 
-	if (fenykl_rd8((uint32_t)ctrl + FENYKL_IMG_CTRL_MODE) != FBODY_MODE_LV)
+	if (fovea_rd8((uint32_t)ctrl + FOVEA_IMG_CTRL_MODE) != FBODY_MODE_LV)
 		return false;
 	if ((flag & need) != need)
 		return false;
 	return !(flag & (FBODY_F_ALT_CTX | FBODY_F_2000 | FBODY_F_2PLANE | FBODY_F_ART));
 }
 
-static inline bool fenykl_peak_same_layout(const void *a, const void *b)
+static inline bool fovea_peak_same_layout(const void *a, const void *b)
 {
 	static const uint8_t off16[] = {
 		FBODY_C_OUT_HW, FBODY_C_OUT_HW + 2, FBODY_C_OUT2_HW, FBODY_C_OUT2_HW + 2,
@@ -761,7 +761,7 @@ static inline bool fenykl_peak_same_layout(const void *a, const void *b)
 	return fbody_c16(a, FBODY_C_LUM_HW) == fbody_c16(b, FBODY_C_LUM_HW);
 }
 
-static inline const char *fenykl_peak_layout(const void *ctrl, struct fenykl_peak_layout *l)
+static inline const char *fovea_peak_layout(const void *ctrl, struct fovea_peak_layout *l)
 {
 	uint32_t hw = fbody_c16(ctrl, FBODY_C_OUT_HW), vw = fbody_c16(ctrl, FBODY_C_OUT_HW + 2);
 	uint32_t a2w = fbody_c16(ctrl, FBODY_C_AREA2_HW), a2v = fbody_c16(ctrl, FBODY_C_AREA2_HW + 2);
@@ -776,9 +776,9 @@ static inline const char *fenykl_peak_layout(const void *ctrl, struct fenykl_pea
 		return "output 2 area not handled";
 	if (!hw || !vw || hw > 2048 || vw > 2048)
 		return "output 1 not handled";
-	if (lum > FENYKL_PEAK_LUM_BYTES)
+	if (lum > FOVEA_PEAK_LUM_BYTES)
 		return "LUM output too large";
-	*l = (struct fenykl_peak_layout){
+	*l = (struct fovea_peak_layout){
 		.out1_bytes = hw * vw * 2,
 		.ln_w = (uint16_t)(a2w / 2), .ln_h = (uint16_t)(a2v / 2),
 		.x = (uint16_t)fbody_c16(ctrl, FBODY_C_AREA_HS),
@@ -791,99 +791,99 @@ static inline const char *fenykl_peak_layout(const void *ctrl, struct fenykl_pea
 	return NULL;
 }
 
-static inline void fenykl_peak_line_ctrl(void *copy, const struct fenykl_peak_layout *l,
+static inline void fovea_peak_line_ctrl(void *copy, const struct fovea_peak_layout *l,
 					 uint32_t out1, uint32_t line, uint32_t lum)
 {
 	uint32_t c = (uint32_t)copy;
 
-	fenykl_wr32(c + FBODY_C_W1, out1);
-	fenykl_wr32(c + FBODY_C_W1B, line);
-	fenykl_wr32(c + FBODY_C_W1C, 0);
-	fenykl_wr32(c + FBODY_C_W1D, 0);
-	fenykl_wr32(c + FBODY_C_W2, 0);
-	fenykl_wr32(c + FBODY_C_FNRY, 0);
-	fenykl_wr32(c + FBODY_C_FNRC, 0);
-	fenykl_wr32(c + FBODY_C_LUM, lum);
-	fbody_set16(copy, FBODY_C_OUT2_HW, FENYKL_PEAK_LN_W);
-	fbody_set16(copy, FBODY_C_OUT2_HW + 2, FENYKL_PEAK_LN_H);
+	fovea_wr32(c + FBODY_C_W1, out1);
+	fovea_wr32(c + FBODY_C_W1B, line);
+	fovea_wr32(c + FBODY_C_W1C, 0);
+	fovea_wr32(c + FBODY_C_W1D, 0);
+	fovea_wr32(c + FBODY_C_W2, 0);
+	fovea_wr32(c + FBODY_C_FNRY, 0);
+	fovea_wr32(c + FBODY_C_FNRC, 0);
+	fovea_wr32(c + FBODY_C_LUM, lum);
+	fbody_set16(copy, FBODY_C_OUT2_HW, FOVEA_PEAK_LN_W);
+	fbody_set16(copy, FBODY_C_OUT2_HW + 2, FOVEA_PEAK_LN_H);
 	fbody_set16(copy, FBODY_C_AREA2_HW, l->ln_w);
 	fbody_set16(copy, FBODY_C_AREA2_HW + 2, l->ln_h);
 }
 
-static inline uint32_t fenykl_peak_out1(const void *ctrl)
+static inline uint32_t fovea_peak_out1(const void *ctrl)
 {
-	return fenykl_rd32((uint32_t)ctrl + FBODY_C_W1) & FBODY_PHYS;
+	return fovea_rd32((uint32_t)ctrl + FBODY_C_W1) & FBODY_PHYS;
 }
 
-static inline void fenykl_peak_shadow_patch(uint32_t *saved, uint32_t coring,
+static inline void fovea_peak_shadow_patch(uint32_t *saved, uint32_t coring,
 					    const uint16_t *lut_zero)
 {
-	uint32_t patch[FENYKL_PEAK_SHADOW_N];
+	uint32_t patch[FOVEA_PEAK_SHADOW_N];
 
-	for (unsigned int i = 0; i < FENYKL_PEAK_SHADOW_N; i++)
-		saved[i] = fenykl_rd32(FW_IMG_CTX_E2 + fbody_shadow_off[i]);
+	for (unsigned int i = 0; i < FOVEA_PEAK_SHADOW_N; i++)
+		saved[i] = fovea_rd32(FW_IMG_CTX_E2 + fbody_shadow_off[i]);
 	patch[0] = (uint32_t)lut_zero;
 	patch[1] = (uint32_t)lut_zero;
 	patch[2] = (saved[2] & 0xFFu) | coring << 8 | FBODY_EDGE_GAIN << 16;
 	patch[3] = FBODY_EDGE_LIM;
 	patch[4] = (saved[4] & 0xFFu) | coring << 8 | FBODY_EDGE_GAIN << 16;
 	patch[5] = FBODY_EDGE_LIM;
-	for (unsigned int i = 0; i < FENYKL_PEAK_SHADOW_N; i++)
-		fenykl_wr32(FW_IMG_CTX_E2 + fbody_shadow_off[i], patch[i]);
-	fenykl_wr8(FW_IMG_LUT_DIRTY, 1);
-	fenykl_wr8(FW_IMG_LUT_DIRTY + 2, 1);
+	for (unsigned int i = 0; i < FOVEA_PEAK_SHADOW_N; i++)
+		fovea_wr32(FW_IMG_CTX_E2 + fbody_shadow_off[i], patch[i]);
+	fovea_wr8(FW_IMG_LUT_DIRTY, 1);
+	fovea_wr8(FW_IMG_LUT_DIRTY + 2, 1);
 }
 
 /* The registers and LUT RAM are written: the next pass must load the stock LUTs again. */
-static inline void fenykl_peak_shadow_restore(const uint32_t *saved)
+static inline void fovea_peak_shadow_restore(const uint32_t *saved)
 {
-	for (unsigned int i = 0; i < FENYKL_PEAK_SHADOW_N; i++)
-		fenykl_wr32(FW_IMG_CTX_E2 + fbody_shadow_off[i], saved[i]);
-	fenykl_wr8(FW_IMG_LUT_DIRTY, 1);
-	fenykl_wr8(FW_IMG_LUT_DIRTY + 2, 1);
+	for (unsigned int i = 0; i < FOVEA_PEAK_SHADOW_N; i++)
+		fovea_wr32(FW_IMG_CTX_E2 + fbody_shadow_off[i], saved[i]);
+	fovea_wr8(FW_IMG_LUT_DIRTY, 1);
+	fovea_wr8(FW_IMG_LUT_DIRTY + 2, 1);
 }
 
-static inline bool fenykl_disp_rear(void)
+static inline bool fovea_disp_rear(void)
 {
-	return fenykl_rd8(FW_DISP_DEV) == FBODY_DEV_TFT;
+	return fovea_rd8(FW_DISP_DEV) == FBODY_DEV_TFT;
 }
 
-static inline bool fenykl_lv_magnified(void)
+static inline bool fovea_lv_magnified(void)
 {
-	return fenykl_rd8(FW_CAMTOP_STATE) == FBODY_CAMTOP_CLIP;
+	return fovea_rd8(FW_CAMTOP_STATE) == FBODY_CAMTOP_CLIP;
 }
 
-static inline bool fenykl_gui_still_lv(void)
+static inline bool fovea_gui_still_lv(void)
 {
-	uint32_t s = fenykl_rd8(FW_GUI_STATE);
+	uint32_t s = fovea_rd8(FW_GUI_STATE);
 
-	if (!fenykl_gui_live_view())
+	if (!fovea_gui_live_view())
 		return false;
 	/* STILL_BASIC, STILL_HISTO, STILL_HS, STILL_OFF, STILL_SLOPE */
 	return s == 0x03u || s == 0x04u || s == 0x05u || s == 0x09u || s == 0x0Bu;
 }
 
-static inline uint32_t fenykl_disp_lv_latched(void)
+static inline uint32_t fovea_disp_lv_latched(void)
 {
-	return fenykl_rd32(FW_DISP_IMG1_LATCHED) & FBODY_PHYS;
+	return fovea_rd32(FW_DISP_IMG1_LATCHED) & FBODY_PHYS;
 }
 
-static inline bool fenykl_ovl_free(void)
+static inline bool fovea_ovl_free(void)
 {
-	return fenykl_rd32(FW_DISP_IMG2_SHADOW) == 0;
+	return fovea_rd32(FW_DISP_IMG2_SHADOW) == 0;
 }
 
 /* disp_hw_hold: false holds the register update, true releases it. */
 static inline void fbody_disp_hold(bool release)
 {
-	uint32_t bits = fenykl_rd32(FW_DISP_HOLD_STATE) == 0x10u ? 0x20u : 0x60u;
+	uint32_t bits = fovea_rd32(FW_DISP_HOLD_STATE) == 0x10u ? 0x20u : 0x60u;
 	uint32_t reg = release ? FW_DISP_UPD_RELEASE : FW_DISP_UPD_HOLD;
 
-	fenykl_wr32(reg, fenykl_rd32(reg) | bits);
+	fovea_wr32(reg, fovea_rd32(reg) | bits);
 }
 
 /* DISPLAY command 6 for img2 alone; addr 0 takes it down. */
-static inline unsigned int fbody_ovl_custom(struct fenykl_ovl *o, uint32_t addr)
+static inline unsigned int fbody_ovl_custom(struct fovea_ovl *o, uint32_t addr)
 {
 	o->layer = (struct fbody_layer){
 		.from_area = &o->from_area, .from_target = &o->from_target,
@@ -897,29 +897,29 @@ static inline unsigned int fbody_ovl_custom(struct fenykl_ovl *o, uint32_t addr)
 	return fw_api_disp_Disp_LayerCustom(&o->custom);
 }
 
-static inline void fenykl_ovl_flip(uint32_t buf)
+static inline void fovea_ovl_flip(uint32_t buf)
 {
-	fenykl_wr32(FW_DISP_IMG2_SHADOW, buf);
+	fovea_wr32(FW_DISP_IMG2_SHADOW, buf);
 	fbody_disp_hold(false);
-	fenykl_wr32(FW_DISP_IMG2_ADDR, buf);
-	fenykl_wr32(FW_DISP_LAYER_EN, fenykl_rd32(FW_DISP_LAYER_EN) | FBODY_EN_IMG2);
+	fovea_wr32(FW_DISP_IMG2_ADDR, buf);
+	fovea_wr32(FW_DISP_LAYER_EN, fovea_rd32(FW_DISP_LAYER_EN) | FBODY_EN_IMG2);
 	fbody_disp_hold(true);
 }
 
-static inline unsigned int fenykl_ovl_show(struct fenykl_ovl *o, uint32_t buf, uint16_t w,
+static inline unsigned int fovea_ovl_show(struct fovea_ovl *o, uint32_t buf, uint16_t w,
 					   uint16_t h, uint16_t to_x, uint16_t to_y, uint16_t to_w,
 					   uint16_t to_h)
 {
 	uint32_t psw;
 	unsigned int r;
 
-	o->fmt = fenykl_rd32(FW_DISP_IMG2_FMT);
-	o->conv = fenykl_rd32(FW_DISP_IMG2_CONV);
-	o->alpha = fenykl_rd32(FW_DISP_IMG2_ALPHA);
-	fenykl_wr32(FW_DISP_IMG2_ALPHA, FBODY_ALPHA_FULL);
-	fenykl_wr32(FW_DISP_IMG2_FMT, (o->fmt & FBODY_FMT_KEEP) | FBODY_FMT3 | 2 * FBODY_ALPHA_FULL);
-	fenykl_wr32(FW_DISP_IMG2_CONV, 0);
-	o->from_area = (struct fbody_wh){ FENYKL_PEAK_LN_W, FENYKL_PEAK_LN_H };
+	o->fmt = fovea_rd32(FW_DISP_IMG2_FMT);
+	o->conv = fovea_rd32(FW_DISP_IMG2_CONV);
+	o->alpha = fovea_rd32(FW_DISP_IMG2_ALPHA);
+	fovea_wr32(FW_DISP_IMG2_ALPHA, FBODY_ALPHA_FULL);
+	fovea_wr32(FW_DISP_IMG2_FMT, (o->fmt & FBODY_FMT_KEEP) | FBODY_FMT3 | 2 * FBODY_ALPHA_FULL);
+	fovea_wr32(FW_DISP_IMG2_CONV, 0);
+	o->from_area = (struct fbody_wh){ FOVEA_PEAK_LN_W, FOVEA_PEAK_LN_H };
 	o->from_target = (struct fbody_wh){ w, h };
 	o->from_coord = (struct fbody_wh){ 0, 0 };
 	o->to_target = (struct fbody_wh){ to_w, to_h };
@@ -928,30 +928,30 @@ static inline unsigned int fenykl_ovl_show(struct fenykl_ovl *o, uint32_t buf, u
 	if (r)
 		return r;
 	/* Enabled now: a DISPLAY commit may be far off while only the live view flips. */
-	psw = fenykl_irq_save();
-	fenykl_ovl_flip(buf);
-	fenykl_irq_restore(psw);
+	psw = fovea_irq_save();
+	fovea_ovl_flip(buf);
+	fovea_irq_restore(psw);
 	return 0;
 }
 
-static inline uint32_t fenykl_ovl_latched(void)
+static inline uint32_t fovea_ovl_latched(void)
 {
-	return fenykl_rd32(FW_DISP_IMG2_LATCHED) & FBODY_PHYS;
+	return fovea_rd32(FW_DISP_IMG2_LATCHED) & FBODY_PHYS;
 }
 
-static inline unsigned int fenykl_ovl_hide(struct fenykl_ovl *o)
+static inline unsigned int fovea_ovl_hide(struct fovea_ovl *o)
 {
 	unsigned int r = fbody_ovl_custom(o, 0);
-	uint32_t psw = fenykl_irq_save();
+	uint32_t psw = fovea_irq_save();
 
-	fenykl_wr32(FW_DISP_IMG2_SHADOW, 0);
+	fovea_wr32(FW_DISP_IMG2_SHADOW, 0);
 	fbody_disp_hold(false);
-	fenykl_wr32(FW_DISP_LAYER_EN, fenykl_rd32(FW_DISP_LAYER_EN) & ~FBODY_EN_IMG2);
-	fenykl_wr32(FW_DISP_IMG2_ALPHA, o->alpha);
-	fenykl_wr32(FW_DISP_IMG2_FMT, o->fmt);
-	fenykl_wr32(FW_DISP_IMG2_CONV, o->conv);
+	fovea_wr32(FW_DISP_LAYER_EN, fovea_rd32(FW_DISP_LAYER_EN) & ~FBODY_EN_IMG2);
+	fovea_wr32(FW_DISP_IMG2_ALPHA, o->alpha);
+	fovea_wr32(FW_DISP_IMG2_FMT, o->fmt);
+	fovea_wr32(FW_DISP_IMG2_CONV, o->conv);
 	fbody_disp_hold(true);
-	fenykl_irq_restore(psw);
+	fovea_irq_restore(psw);
 	return r;
 }
 #endif

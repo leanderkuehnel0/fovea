@@ -1,4 +1,4 @@
-/* Simulator harness for the pinned loader bytes (tests/test_fenykl_loader.py).
+/* Simulator harness for the pinned loader bytes (tests/test_fovea_loader.py).
 
    _sim_start plays usr1_task: it CALLs the hooked tail at 0x6E70A0AB (hook + stock `ret [d2],8`)
    with canaries in D2/D3/A2/A3, checks that they and SP survive, then enters the task recorded by the
@@ -104,7 +104,7 @@ _sim_start:
 	ret	[d2,d3,a2,a3],0x30
 
 /* OlyTaskSelfEnd(); ret [],8. The first call ends USTART1 (returns here, the real one sleeps
-   forever), the second one ends the FENYKL task: check the records and exit. */
+   forever), the second one ends the FOVEA task: check the records and exit. */
 	MOCK	OlyTaskSelfEnd
 	COUNT	_selfend_count
 	cmp	1,d0

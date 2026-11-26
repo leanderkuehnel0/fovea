@@ -1,8 +1,4 @@
-# fenykl
-
-<p align="center">
-  <em>Prometheus stole fire from the Olympians in a fennel stalk.</em>
-</p>
+# fovea
 
 > [!WARNING]
 > Most of the code and research in this repository was produced by a liberal application of frontier LLMs.
@@ -12,7 +8,9 @@
 > You have been warned. Pick your poison.
 
 
-fenykl is a project providing a firmware mod for early era Olympus Micro Four Thirds cameras. It consists of a small firmware patch that provides a mod loader to load a second stage binary from the SD card. 
+fovea is a project providing a firmware mod for early era Olympus Micro Four Thirds cameras. It consists of a small firmware patch that provides a mod loader to load a second stage binary from the SD card. 
+
+fovea started as a fork of [fenykl](https://github.com/atx/fenykl) by Josef Gajdusek.
 
 
 > [!WARNING]
@@ -31,7 +29,7 @@ Only the E-PL3 is supported. Support for the the E-M10 Mark II is underway.
 ## High level overview of function
 
 This repository provides code that can patch an original firmware image (not distributed here, but the binaries are floating on the internets) to 
-include a "mod loader". This mod loader then looks for a `FENYKL.BIN` binary on the SD card and if it finds it, it loads it into memory and executes it. 
+include a "mod loader". This mod loader then looks for a `FOVEA.BIN` binary on the SD card and if it finds it, it loads it into memory and executes it. 
 This allows safe recovery and updating without having to reflash the entire firmware image every time.
 
 Internally, the mod then works its magic by hooking internal firmware functions and controlling various camera functions.
@@ -60,7 +58,7 @@ plugins do. It downloads the sources (arguments: download directory, build direc
 host C/C++ compiler and make, about 3.5 GB in the build directory and about 15 minutes:
 
 ```sh
-toolchain/build.sh /tmp/fenykl-dl /tmp/fenykl-build
+toolchain/build.sh /tmp/fovea-dl /tmp/fovea-build
 ```
 
 This then installs the toolchain into `toolchain/install/` in the repo. 
@@ -70,9 +68,12 @@ Patch the firmware:
 
 ```sh
 uv sync
-uv run fenykl patch apply epl3/fenykl-loader --output E0869999.BIN
-# wrote E0869999.BIN (46596160 bytes, sha256 ac1db3e8cc54a1f41c4daba261a5058c228f94640548a53ba4be7d93ad509c32)
+uv run fovea patch apply epl3/fovea-loader --output E0869999.BIN
+# wrote E0869999.BIN (46596160 bytes, sha256 c1f2bd955542b1a3bf52c52ab5ef74f4195122cb1cdf4da27373c077fc04ca18)
 ```
+
+Coming from fenykl: this loader opens `FOVEA.BIN` instead of `FENYKL.BIN`, so flash it once as described
+below. Settings in `FENYKL.CF0`/`FENYKL.CF1` are not carried over; delete the old `FENYKL.*` files.
 
 Flash it from the SD card:
 
@@ -93,27 +94,27 @@ If the camera just boots into live view in step 4, the update did not start. Try
 OK firmly before switching on.
 
 > [!CAUTION]
-> **Never run a USB firmware update from a PC with `FENYKL.BIN` on the card**. 
+> **Never run a USB firmware update from a PC with `FOVEA.BIN` on the card**. 
 
 ### Building and installing the main plugin
 
 ```sh
-uv run fenykl plugin build sdk/projects/main
-uv run fenykl payload info sdk/projects/main/build/epl3/FENYKL.BIN   # must end with "loader accepts"
+uv run fovea plugin build sdk/projects/main
+uv run fovea payload info sdk/projects/main/build/epl3/FOVEA.BIN   # must end with "loader accepts"
 ```
 
-Copy `sdk/projects/main/build/epl3/FENYKL.BIN` into the **root** of the card, not into `DCOLYMP/`.
+Copy `sdk/projects/main/build/epl3/FOVEA.BIN` into the **root** of the card, not into `DCOLYMP/`.
 
-The plugin stores its settings in `FENYKL.CF0`/`FENYKL.CF1` and writes a log to `FENYKL.LOG` in the
+The plugin stores its settings in `FOVEA.CF0`/`FOVEA.CF1` and writes a log to `FOVEA.LOG` in the
 card root. Delete the `.CF*` files to reset the settings.
 
-If anything goes wrong, switch off (take the battery out if the camera hangs), delete `FENYKL.BIN`
+If anything goes wrong, switch off (take the battery out if the camera hangs), delete `FOVEA.BIN`
 from the card on a PC, and the camera boots like stock again.
 
 ## Settings page
 
-To configure fenykl and verify that it got loaded, 
-go into MENU > Custom menu, tab **J** > last row **Fenykl**, then OK.
+To configure fovea and verify that it got loaded, 
+go into MENU > Custom menu, tab **J** > last row **Fovea**, then OK.
 
 A changed setting takes effect at once and is saved two seconds later.
 

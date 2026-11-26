@@ -7,7 +7,7 @@
  * the tone curves the pass loads. Right after a still's develop pass (ucMode 01) the hook copies
  * those regions, the pass's IMG_PARAM and IMG_CTRL into a static buffer; after each still the next
  * live-view pass (ucMode 07) is taken the same way. The plugin task writes each snapshot to
- * C:\FENYKL.Snn (still) or C:\FENYKL.Lnn (live view), nn counting from 00 per boot, at most
+ * C:\FOVEA.Snn (still) or C:\FOVEA.Lnn (live view), nn counting from 00 per boot, at most
  * MAIN_FDUMP_MAX of each.
  *
  * File: per region a 16-byte header {"RGN:", u32 address, u32 length, u32 0} and its bytes, all
@@ -16,7 +16,7 @@
 #include "main.h"
 #include "main_fdump.h"
 
-#if FENYKL_HAS_IMG_EXEC && FENYKL_TARGET_EPL3 && MAIN_FDUMP
+#if FOVEA_HAS_IMG_EXEC && FOVEA_TARGET_EPL3 && MAIN_FDUMP
 
 #define MAIN_FDUMP_MAX 8u
 #define MAIN_FDUMP_STILL_FLAG 0x04000000u
@@ -53,7 +53,7 @@ struct main_fdump_state {
 
 static struct main_fdump_state main_fdump_st;
 
-static FENYKL_LOG_MODULE(main_fdump_log, "fdump", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_fdump_log, "fdump", FOVEA_LOG_INFO);
 
 static void main_fdump_copy(uint8_t *dst, uint32_t src, uint32_t len)
 {
@@ -69,19 +69,19 @@ void main_fdump_after(void *ctrl)
 	uint32_t c = (uint32_t)ctrl, mode, flag, param, off = 0;
 	bool still;
 
-	if (FENYKL_CORE_ID() != 0 || !ctrl || st->state != MAIN_FDUMP_IDLE)
+	if (FOVEA_CORE_ID() != 0 || !ctrl || st->state != MAIN_FDUMP_IDLE)
 		return;
-	mode = fenykl_rd8(c + FENYKL_IMG_CTRL_MODE);
-	flag = fenykl_rd32(c + FENYKL_IMG_CTRL_FLAG);
+	mode = fovea_rd8(c + FOVEA_IMG_CTRL_MODE);
+	flag = fovea_rd32(c + FOVEA_IMG_CTRL_FLAG);
 	still = mode == 0x01 && (flag & MAIN_FDUMP_STILL_FLAG) && st->stills < MAIN_FDUMP_MAX;
 	if (!still && !(mode == 0x07 && st->want_lv && st->lvs < MAIN_FDUMP_MAX))
 		return;
-	param = fenykl_rd32(c + FENYKL_IMG_CTRL_PARAM);
+	param = fovea_rd32(c + FOVEA_IMG_CTRL_PARAM);
 	st->mode = mode;
 	st->flag = flag;
 	st->param_addr = param;
 	main_fdump_copy(st->ctrl, c, MAIN_FDUMP_IMG_CTRL_BYTES);
-	if (param && fenykl_dram(param, MAIN_FDUMP_IMG_PARAM_BYTES))
+	if (param && fovea_dram(param, MAIN_FDUMP_IMG_PARAM_BYTES))
 		main_fdump_copy(st->param, param, MAIN_FDUMP_IMG_PARAM_BYTES);
 	for (unsigned int i = 0; i < MAIN_FDUMP_N; i++) {
 		main_fdump_copy(st->ram + off, main_fdump_ram[i].addr, main_fdump_ram[i].len);
@@ -96,16 +96,16 @@ static int main_fdump_region(void *fp, uint32_t addr, uint32_t len, const uint8_
 {
 	uint32_t head[4] = { 0x3A4E4752u, addr, len, 0 };	/* "RGN:" */
 
-	if (fenykl_fwrite(head, 1, sizeof(head), fp) != (int)sizeof(head))
+	if (fovea_fwrite(head, 1, sizeof(head), fp) != (int)sizeof(head))
 		return 0;
-	return fenykl_fwrite(bytes, 1, len, fp) == (int)len;
+	return fovea_fwrite(bytes, 1, len, fp) == (int)len;
 }
 
 static void main_fdump_write(struct main_fdump_state *st)
 {
 	bool still = st->mode == 0x01;
-	uint32_t n = still ? st->stills : st->lvs, off = 0, t0 = FENYKL_TIMER_NOW();
-	char path[] = "C:\\FENYKL.S00", line[64];
+	uint32_t n = still ? st->stills : st->lvs, off = 0, t0 = FOVEA_TIMER_NOW();
+	char path[] = "C:\\FOVEA.S00", line[64];
 	void *fp;
 	int ok = 1;
 
@@ -114,16 +114,16 @@ static void main_fdump_write(struct main_fdump_state *st)
 	path[12] = (char)('0' + n % 10u);
 	for (unsigned int i = 0; i < sizeof(line); i++)
 		line[i] = ' ';
-	fenykl_sprintf(line, "FENYKL FDUMP ucMode %02x flag %08x param %08x", st->mode, st->flag,
+	fovea_sprintf(line, "FOVEA FDUMP ucMode %02x flag %08x param %08x", st->mode, st->flag,
 		       st->param_addr);
 	line[sizeof(line) - 1] = '\n';
-	fp = fenykl_fopen(path, "w");
+	fp = fovea_fopen(path, "w");
 	if (!fp) {
 		st->failed++;
-		fenykl_log_warn(&main_fdump_log, "%s: open failed", path);
+		fovea_log_warn(&main_fdump_log, "%s: open failed", path);
 		return;
 	}
-	ok &= fenykl_fwrite(line, 1, sizeof(line), fp) == (int)sizeof(line);
+	ok &= fovea_fwrite(line, 1, sizeof(line), fp) == (int)sizeof(line);
 	ok &= main_fdump_region(fp, st->param_addr, MAIN_FDUMP_IMG_PARAM_BYTES, st->param);
 	ok &= main_fdump_region(fp, 0, MAIN_FDUMP_IMG_CTRL_BYTES, st->ctrl);
 	for (unsigned int i = 0; i < MAIN_FDUMP_N && ok; i++) {
@@ -131,28 +131,28 @@ static void main_fdump_write(struct main_fdump_state *st)
 					st->ram + off);
 		off += main_fdump_ram[i].len;
 	}
-	fenykl_fclose(fp);
+	fovea_fclose(fp);
 	if (still)
 		st->stills++;
 	else
 		st->lvs++;
 	if (!ok)
 		st->failed++;
-	fenykl_log_info(&main_fdump_log, "%s: ucMode %02x, %s, %u ms", path, st->mode,
+	fovea_log_info(&main_fdump_log, "%s: ucMode %02x, %s, %u ms", path, st->mode,
 			ok ? "written" : "short write",
-			FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW()) / 1000u);
-	fenykl_log_info(&main_fdump_log, "  tone sharp %d contrast %d sat %d nf %d",
-			(int8_t)st->param[FENYKL_IMG_PARAM_SHARP],
-			(int8_t)st->param[FENYKL_IMG_PARAM_CONTRAST],
-			(int8_t)st->param[FENYKL_IMG_PARAM_SATURATION],
-			(int8_t)st->param[FENYKL_IMG_PARAM_NF]);
+			FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW()) / 1000u);
+	fovea_log_info(&main_fdump_log, "  tone sharp %d contrast %d sat %d nf %d",
+			(int8_t)st->param[FOVEA_IMG_PARAM_SHARP],
+			(int8_t)st->param[FOVEA_IMG_PARAM_CONTRAST],
+			(int8_t)st->param[FOVEA_IMG_PARAM_SATURATION],
+			(int8_t)st->param[FOVEA_IMG_PARAM_NF]);
 }
 
 void main_fdump_tick(void)
 {
 	struct main_fdump_state *st = &main_fdump_st;
 
-	if (st->state != MAIN_FDUMP_TAKEN || !fenykl_card_io_allowed())
+	if (st->state != MAIN_FDUMP_TAKEN || !fovea_card_io_allowed())
 		return;
 	main_fdump_write(st);
 	__asm__ volatile("" ::: "memory");

@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from conftest import EPL3, POWERON, SIM, region, run_in_simulator  # noqa: E402
 
-from fenykl import sdk  # noqa: E402
+from fovea import sdk  # noqa: E402
 
 GBEMU = sdk.SDK / "projects" / "gbemu"
 FRAMES = 4  # BENCH_FRAMES in bench.c

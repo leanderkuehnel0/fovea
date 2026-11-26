@@ -4,13 +4,13 @@ Status: E-PL3: camera-proven in a probe plugin (8 clean attach/detach cycles, S-
 time afterwards); used by the `main` focus meter in MF. E-M10 II: camera-proven in `main` (4 MF
 attach/stop cycles, S-AF locking afterwards).
 The pending stop while live view is off (section 3) is simulator-tested only (`tests/sim/afc/`).
-Built for targets with the `afc` capability; a plugin that does not call `fenykl_afc_*` gets no byte
+Built for targets with the `afc` capability; a plugin that does not call `fovea_afc_*` gets no byte
 of it (`--gc-sections`, including the DMA buffer in `.shared`).
 
 The library is camera-independent: every firmware layout (request, contrast_setting, events, DMA
 buffer, the foreign-client and live-view tests, the snapshot conditions) comes from the body's
-`fenykl_cnt_*` functions and `FENYKL_CNT_*` constants (`include/body.h`, afc group, implemented in
-`arch/<camera>/fenykl_body.h`).
+`fovea_cnt_*` functions and `FOVEA_CNT_*` constants (`include/body.h`, afc group, implemented in
+`arch/<camera>/fovea_body.h`).
 
 ## 1. What it does
 
@@ -20,13 +20,13 @@ camera is in MF stills live view, so the hardware writes the grid of HPF values 
 DMA buffer every frame (~60 per second), and detaches before the firmware could want the block.
 
 - **contrast_setting:** a snapshot of fcs's own, taken whenever through AF runs in S-AF or C-AF
-  framing (`fenykl_cnt_fcs_setting`: fcs running, the stills framing grid, number 0xFFFF, fcs's DMA
+  framing (`fovea_cnt_fcs_setting`: fcs running, the stills framing grid, number 0xFFFF, fcs's DMA
   buffers, fcs's request pointing at it, no half-press; two copies must agree on the parameter part
-  `FENYKL_CNT_SET_INFO`). At each attach the copy gets number = 0xFFFF, the update bits and the
-  library's DMA buffer (`fenykl_cnt_setting_prep`). **No snapshot, no attach:** a camera that framed
+  `FOVEA_CNT_SET_INFO`). At each attach the copy gets number = 0xFFFF, the update bits and the
+  library's DMA buffer (`fovea_cnt_setting_prep`). **No snapshot, no attach:** a camera that framed
   only in MF since power-on cannot attach (logged once at INFO). The snapshot is in RAM only.
-- **DMA buffer:** `FENYKL_CNT_DMA_WORDS` in `.shared`, used only through the uncached alias, filled
-  with `FENYKL_AFC_DMA_FILL` before each attach (the DMA writes from the second frame on).
+- **DMA buffer:** `FOVEA_CNT_DMA_WORDS` in `.shared`, used only through the uncached alias, filled
+  with `FOVEA_AFC_DMA_FILL` before each attach (the DMA writes from the second frame on).
 - **Detach:** `contrast_setting.number = 0`; the driver checks it after the frame-start callback of
   each frame, unlinks the client and calls the done callback (12-18 ms on the E-PL3). The task writes
   it on a gate; the frame callback writes it itself on a half-press (fastest detach) and at every
@@ -42,7 +42,7 @@ DMA buffer every frame (~60 per second), and detaches before the firmware could 
 | events | 0x400 frame start, 0x800 data complete | 0x001 frame start, 0x002 data complete, 0x200 error |
 | contrast_setting | 0x104 bytes (fcs ctx +0x378), DMA +0x88, update u16 0x1FFF | 0x228 bytes (fcs ctx +0xD24), cnt DMA +0x8C and fc DMA +0x90 (both set to the library's buffer), update u32 0x60FFF |
 | snapshot grid | pattern 0 or 0xD, 7 x 5 | pattern 0, 9 x 9 (vdiv - area_add = 9 rows) |
-| DMA buffer | 2 KiB: HPF1, HPF2, HPF3, HPFV, 5 rows each | 4.5 KiB, 128-byte aligned: cnt (HPF1..3, HPFV) at 0, fc (HPF1..3) at 2.5 KiB, 9 rows each; `fenykl_afc_dma` returns fc |
+| DMA buffer | 2 KiB: HPF1, HPF2, HPF3, HPFV, 5 rows each | 4.5 KiB, 128-byte aligned: cnt (HPF1..3, HPFV) at 0, fc (HPF1..3) at 2.5 KiB, 9 rows each; `fovea_afc_dma` returns fc |
 | foreign client | slot words 0x605AEFA0/A4, client +8 = setting | list `*(*(u32 *)0x618485BC + 4)`, node +0 setting, +0xC next, pool of 2 |
 | live view | GUI super 0x02, states 0x03..0x05, 0x09..0x0B | GUI super 0x01, state 0x08 |
 | movie | take_focus +7, lv_mode +0xD4 | take_focus +8 |
@@ -59,26 +59,26 @@ Header `sdk/include/afc.h` (the reference).
 
 | Call | Context | Does |
 | --- | --- | --- |
-| `fenykl_afc_init()` | CPU0 task, once | starts the clock (no attach in the first 5 s) |
-| `fenykl_afc_poll(enable)` | plugin task, every 10..50 ms | snapshot, gates (`enable` false = gate `G_OFF`), callback errors, state machine, attach or stop |
-| `fenykl_afc_end()` | CPU0 task | stop for good (err `END`); no poll needed afterwards |
-| `fenykl_afc_get()` | any | the library state (read-only): state machine, callback counters, gates, grid, snapshot |
-| `fenykl_afc_dma()` | any | the statistics buffer (`FENYKL_CNT_STATS_CHANNELS` from HPF1): channel c, area i at `c * rows * 16 + i / cols * 16 + i % cols` |
-| `fenykl_afc_failed()` | any | an error stopped the client for the boot |
-| `fenykl_afc_other_core()` | any | callbacks that ran on another core |
+| `fovea_afc_init()` | CPU0 task, once | starts the clock (no attach in the first 5 s) |
+| `fovea_afc_poll(enable)` | plugin task, every 10..50 ms | snapshot, gates (`enable` false = gate `G_OFF`), callback errors, state machine, attach or stop |
+| `fovea_afc_end()` | CPU0 task | stop for good (err `END`); no poll needed afterwards |
+| `fovea_afc_get()` | any | the library state (read-only): state machine, callback counters, gates, grid, snapshot |
+| `fovea_afc_dma()` | any | the statistics buffer (`FOVEA_CNT_STATS_CHANNELS` from HPF1): channel c, area i at `c * rows * 16 + i / cols * 16 + i % cols` |
+| `fovea_afc_failed()` | any | an error stopped the client for the boot |
+| `fovea_afc_other_core()` | any | callbacks that ran on another core |
 
-Data is valid while the state is `ATTACHED` and the area's words are not `FENYKL_AFC_DMA_FILL`.
+Data is valid while the state is `ATTACHED` and the area's words are not `FOVEA_AFC_DMA_FILL`.
 
 ## 3. State machine (`afc_sm.c`)
 
 idle -> attaching (`cam_request`) -> attached (first callback) -> detaching (number = 0, by the task or
 the frame callback) -> idle (done callback) or off.
 
-- **Attach** only when every gate is clear for 0.5 s, 5 s after `fenykl_afc_init` and 1 s after the
-  last done callback. Gates (`gates`, `FENYKL_AFC_G_*`): 001 no snapshot, 002 not MF, 004 GUI not on a
-  stills live-view screen (`fenykl_cnt_lv`), 008 movie (`fenykl_cnt_movie`), 010 half or full press,
-  020 fcs contrast state not idle, 040 a foreign client linked in the driver (`fenykl_cnt_foreign`),
-  080 driver debug mode (`fenykl_cnt_drv_dbg`), 100 disabled by the caller.
+- **Attach** only when every gate is clear for 0.5 s, 5 s after `fovea_afc_init` and 1 s after the
+  last done callback. Gates (`gates`, `FOVEA_AFC_G_*`): 001 no snapshot, 002 not MF, 004 GUI not on a
+  stills live-view screen (`fovea_cnt_lv`), 008 movie (`fovea_cnt_movie`), 010 half or full press,
+  020 fcs contrast state not idle, 040 a foreign client linked in the driver (`fovea_cnt_foreign`),
+  080 driver debug mode (`fovea_cnt_drv_dbg`), 100 disabled by the caller.
 - **Stop** at once when any gate fails (`task`), when the frame callback wrote number = 0 on a
   half-press (`cb`; its done may come before the task notices: a normal detach), or when no frame
   came for 0.5 s while attached (`stall`, why 0x200: live view went away before the GUI state did).

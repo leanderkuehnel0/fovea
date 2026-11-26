@@ -2,16 +2,16 @@
  * Record writers (sdk/docs/logging.md section 4.2). Built as CPU1 code: they run on either core,
  * from any context, and call nothing but the per-core PSW primitives.
  */
-#define FENYKL_CPU1 1
+#define FOVEA_CPU1 1
 #include "log_int.h"
 
-FENYKL_SHARED struct flog_ring1 fenykl_log_ring1;
+FOVEA_SHARED struct flog_ring1 fovea_log_ring1;
 
 static void flog_fill_fmt(volatile struct flog_slot *s, uint32_t meta,
-			  const struct fenykl_log_module *mod, const char *fmt,
+			  const struct fovea_log_module *mod, const char *fmt,
 			  uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
 {
-	s->w[0] = FENYKL_TIMER_NOW();
+	s->w[0] = FOVEA_TIMER_NOW();
 	s->w[1] = meta;
 	s->w[2] = (uint32_t)mod;
 	s->w[3] = (uint32_t)fmt;
@@ -23,7 +23,7 @@ static void flog_fill_fmt(volatile struct flog_slot *s, uint32_t meta,
 
 /* Text record i of a message: 20 bytes from text + 20 * i, zero padded. */
 static void flog_fill_text(volatile struct flog_slot *s, uint32_t t, uint32_t meta,
-			   const struct fenykl_log_module *mod, const uint8_t *text, unsigned int n)
+			   const struct fovea_log_module *mod, const uint8_t *text, unsigned int n)
 {
 	s->w[0] = t;
 	s->w[1] = meta;
@@ -63,13 +63,13 @@ static uint32_t flog_ring0_claim(volatile struct flog_ring0 *r)
 }
 
 /* Ring 0 under the CPU0 interrupt mask: evicts the oldest records when full. */
-static void flog_ring0_text(const struct fenykl_log_module *mod, unsigned int level,
+static void flog_ring0_text(const struct fovea_log_module *mod, unsigned int level,
 			    const uint8_t *text, unsigned int len, bool trunc)
 {
 	volatile struct flog_ring0 *r = &flog.ring0;
 	unsigned int k = flog_text_slots(len);
 	uint32_t psw = flog_irq_save();
-	uint32_t t = FENYKL_TIMER_NOW();
+	uint32_t t = FOVEA_TIMER_NOW();
 
 	for (unsigned int i = 0; i < k; i++) {
 		uint32_t h = flog_ring0_claim(r);
@@ -85,7 +85,7 @@ static void flog_ring0_text(const struct fenykl_log_module *mod, unsigned int le
 }
 
 /* Ring 1 under the CPU1 interrupt mask: drops the whole message when it does not fit. */
-static void flog_ring1_text(const struct fenykl_log_module *mod, unsigned int level,
+static void flog_ring1_text(const struct fovea_log_module *mod, unsigned int level,
 			    const uint8_t *text, unsigned int len, bool trunc)
 {
 	volatile struct flog_ring1 *r = flog_ring1();
@@ -100,7 +100,7 @@ static void flog_ring1_text(const struct fenykl_log_module *mod, unsigned int le
 		r->dropped += k;
 		goto out;
 	}
-	t = FENYKL_TIMER_NOW();
+	t = FOVEA_TIMER_NOW();
 	for (unsigned int i = 0; i < k; i++) {
 		unsigned int n = flog_text_chunk(len, i);
 
@@ -114,7 +114,7 @@ out:
 	fw_irq_mask_restore(psw);
 }
 
-static void flog_ring0_rec(const struct fenykl_log_module *mod, unsigned int level,
+static void flog_ring0_rec(const struct fovea_log_module *mod, unsigned int level,
 			   const char *fmt, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
 {
 	volatile struct flog_ring0 *r = &flog.ring0;
@@ -127,7 +127,7 @@ static void flog_ring0_rec(const struct fenykl_log_module *mod, unsigned int lev
 	fw_irq_mask_restore(psw);
 }
 
-static void flog_ring1_rec(const struct fenykl_log_module *mod, unsigned int level,
+static void flog_ring1_rec(const struct fovea_log_module *mod, unsigned int level,
 			   const char *fmt, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
 {
 	volatile struct flog_ring1 *r = flog_ring1();
@@ -146,10 +146,10 @@ out:
 	fw_irq_mask_restore(psw);
 }
 
-void fenykl_log_rec(const struct fenykl_log_module *mod, unsigned int level, const char *fmt,
+void fovea_log_rec(const struct fovea_log_module *mod, unsigned int level, const char *fmt,
 		    uint32_t a0, uint32_t a1, uint32_t a2, uint32_t a3)
 {
-	if (FENYKL_CORE_ID()) {
+	if (FOVEA_CORE_ID()) {
 		flog_ring1_rec(mod, level, fmt, a0, a1, a2, a3);
 		return;
 	}
@@ -160,14 +160,14 @@ void fenykl_log_rec(const struct fenykl_log_module *mod, unsigned int level, con
 	flog_ring0_rec(mod, level, fmt, a0, a1, a2, a3);
 }
 
-void fenykl_log_text(const struct fenykl_log_module *mod, unsigned int level, const char *text,
+void fovea_log_text(const struct fovea_log_module *mod, unsigned int level, const char *text,
 		     unsigned int len)
 {
-	bool trunc = len > FENYKL_LOG_TEXT_MAX;
+	bool trunc = len > FOVEA_LOG_TEXT_MAX;
 
 	if (trunc)
-		len = FENYKL_LOG_TEXT_MAX;
-	if (FENYKL_CORE_ID()) {
+		len = FOVEA_LOG_TEXT_MAX;
+	if (FOVEA_CORE_ID()) {
 		flog_ring1_text(mod, level, (const uint8_t *)text, len, trunc);
 		return;
 	}

@@ -2,10 +2,10 @@
    stop with its timeout, restart and the refusals, against a fake TCB of task 0x1002 and the
    mocks in fw.S. plugin_main sets sim_exit_code to 0 (pass) or 1 + the number of the
    lowest failed check. */
-#include <fenykl.h>
+#include <fovea.h>
 
 #define TCB 0xA07F0474u
-#define TABLE_1002 (*(volatile uint32_t *)FENYKL_UNCACHED(0x6E690A54u))
+#define TABLE_1002 (*(volatile uint32_t *)FOVEA_UNCACHED(0x6E690A54u))
 #define T16(off) (*(volatile uint16_t *)(TCB + (off)))
 #define T32(off) (*(volatile uint32_t *)(TCB + (off)))
 #define TCB_BYTES 0x60
@@ -26,7 +26,7 @@ void sim_enter_task(uint32_t entry, uint32_t arg);
 
 static int stop_flag(void)
 {
-	return FENYKL_SHARED_PTR(fenykl_cpu1_ctl)->stop;
+	return FOVEA_SHARED_PTR(fovea_cpu1_ctl)->stop;
 }
 
 /* The stock SCHEAP_DEBUG TCB, other bytes filled with a pattern. */
@@ -46,14 +46,14 @@ static void stock_tcb(void)
 		mock_args[i] = 0;
 }
 
-/* fenykl_cpu1_start returns `want` and writes nothing. */
+/* fovea_cpu1_start returns `want` and writes nothing. */
 static void refused(int check, int want)
 {
 	uint32_t before[TCB_BYTES / 4], starts = mock_args[0], purges = mock_args[7];
 
 	for (unsigned i = 0; i < TCB_BYTES / 4; i++)
 		before[i] = T32(4 * i);
-	CHECK(check, fenykl_cpu1_start(simworker_cpu1, (void *)0x1234) == want);
+	CHECK(check, fovea_cpu1_start(simworker_cpu1, (void *)0x1234) == want);
 	for (unsigned i = 0; i < TCB_BYTES / 4; i++)
 		CHECK(check, T32(4 * i) == before[i]);
 	CHECK(check, mock_args[0] == starts && mock_args[7] == purges);
@@ -67,57 +67,57 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	/* 1: not the stock TCB of task 0x1002 */
 	stock_tcb();
 	TABLE_1002 = 0x6E690000u; /* not an uncached TCB pointer */
-	refused(1, FENYKL_CPU1_ETCB);
-	CHECK(1, fenykl_cpu1_stop(10) == FENYKL_CPU1_ETCB && mock_args[2] == 0);
+	refused(1, FOVEA_CPU1_ETCB);
+	CHECK(1, fovea_cpu1_stop(10) == FOVEA_CPU1_ETCB && mock_args[2] == 0);
 
 	/* 2: the stock task is not dormant */
 	stock_tcb();
 	T16(0xC) = 4;
-	refused(2, FENYKL_CPU1_EBUSY);
+	refused(2, FOVEA_CPU1_EBUSY);
 
 	/* 3: borrow the stock TCB: D-cache purged, OlyTaskStart(0x1002), stop flag cleared */
 	stock_tcb();
-	FENYKL_SHARED_PTR(fenykl_cpu1_ctl)->stop = 1;
-	CHECK(3, fenykl_cpu1_start(simworker_cpu1, (void *)0xC0FFEE00u) == 0);
+	FOVEA_SHARED_PTR(fovea_cpu1_ctl)->stop = 1;
+	CHECK(3, fovea_cpu1_start(simworker_cpu1, (void *)0xC0FFEE00u) == 0);
 	CHECK(3, mock_args[0] == 1 && mock_args[1] == 0x1002 && mock_args[7] == 1);
 	CHECK(3, stop_flag() == 0);
 
-	/* 4: the entry FENYKL_CPU1_WORKER made runs as the kernel enters it, with the argument */
+	/* 4: the entry FOVEA_CPU1_WORKER made runs as the kernel enters it, with the argument */
 	sim_enter_task(T32(0x4C), T32(0x48));
 	CHECK(4, worker_runs == 1 && worker_arg == 0xC0FFEE00u && worker_stop_seen == 0);
 
 	/* 5: stop of the waiting task: the worker returns after 3 sleeps and sees the stop request */
 	T16(0xC) = 4;
 	mock_args[6] = 3;
-	CHECK(5, fenykl_cpu1_stop(100) == 0 && mock_args[5] == 3 && mock_args[2] == 0);
+	CHECK(5, fovea_cpu1_stop(100) == 0 && mock_args[5] == 3 && mock_args[2] == 0);
 	CHECK(5, stop_flag() == 1);
 	sim_enter_task(T32(0x4C), T32(0x48));
 	CHECK(5, worker_stop_seen == 1);
 
 	/* 6: restart: the borrowed TCB is accepted again */
-	CHECK(6, fenykl_cpu1_start(simworker_cpu1, (void *)0x77) == 0);
+	CHECK(6, fovea_cpu1_start(simworker_cpu1, (void *)0x77) == 0);
 	CHECK(6, mock_args[0] == 2 && T32(0x48) == 0x77 && stop_flag() == 0);
 
 	/* 7: not dormant */
 	T16(0xC) = 1;
-	CHECK(7, fenykl_cpu1_start(simworker_cpu1, (void *)0x88) == FENYKL_CPU1_EBUSY);
+	CHECK(7, fovea_cpu1_start(simworker_cpu1, (void *)0x88) == FOVEA_CPU1_EBUSY);
 	CHECK(7, mock_args[0] == 2 && T32(0x48) == 0x77);
 
 	/* 8: the worker does not return: OlyTaskStop after the timeout */
 	mock_args[4] = 1;
 	mock_args[5] = 0;
-	CHECK(8, fenykl_cpu1_stop(5) == FENYKL_CPU1_ETIMEOUT);
+	CHECK(8, fovea_cpu1_stop(5) == FOVEA_CPU1_ETIMEOUT);
 	CHECK(8, mock_args[5] == 5 && mock_args[2] == 1 && mock_args[3] == 0x1002);
 
 	/* 9: not even OlyTaskStop ends it */
 	T16(0xC) = 4;
 	mock_args[4] = 0;
-	CHECK(9, fenykl_cpu1_stop(2) == FENYKL_CPU1_EBUSY && mock_args[2] == 2);
+	CHECK(9, fovea_cpu1_stop(2) == FOVEA_CPU1_EBUSY && mock_args[2] == 2);
 
 	/* 10: the borrowed TCB with another stack is no longer ours */
 	T16(0xC) = 0x10;
 	T32(0x58) += 64;
-	refused(10, FENYKL_CPU1_ETCB);
+	refused(10, FOVEA_CPU1_ETCB);
 
 	sim_exit_code = fail ? 1 + __builtin_ctz(fail) : 0;
 }

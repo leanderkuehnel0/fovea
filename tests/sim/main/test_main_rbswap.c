@@ -30,7 +30,7 @@
    The test sets the look the task (main_rbswap.c) would: L = P for the R/B swap alone.
    The exit status keeps 8 bits: it is the mask's low 7 bits, plus 128 when a check of 128 or
    above failed; the whole mask goes to stdout ("fail mask ..."). */
-#include <fenykl.h>
+#include <fovea.h>
 
 #include "../../../sdk/projects/main/main_rbswap.h"
 
@@ -64,7 +64,7 @@ static uint8_t *const param = (uint8_t *)param_mem;
 
 static int16_t *mat(void)
 {
-	return (int16_t *)(param + FENYKL_IMG_PARAM_MAT);
+	return (int16_t *)(param + FOVEA_IMG_PARAM_MAT);
 }
 
 static int same(const volatile int16_t *a, const int16_t *b)
@@ -78,9 +78,9 @@ static int same(const volatile int16_t *a, const int16_t *b)
 /* One pass with ucMode `mode`, engine 2 if `eng2`, ashMat = `m`; returns the img_exec result. */
 static unsigned pass(unsigned mode, int eng2, const int16_t *m)
 {
-	ctrl[FENYKL_IMG_CTRL_MODE] = (uint8_t)mode;
-	*(uint32_t *)(ctrl + FENYKL_IMG_CTRL_FLAG) = eng2 ? FENYKL_IMG_FLAG_ENGINE2 : 0;
-	*(uint8_t **)(ctrl + FENYKL_IMG_CTRL_PARAM) = param;
+	ctrl[FOVEA_IMG_CTRL_MODE] = (uint8_t)mode;
+	*(uint32_t *)(ctrl + FOVEA_IMG_CTRL_FLAG) = eng2 ? FOVEA_IMG_FLAG_ENGINE2 : 0;
+	*(uint8_t **)(ctrl + FOVEA_IMG_CTRL_PARAM) = param;
 	memcpy(mat(), m, sizeof(camera));
 	for (int i = 0; i < 9; i++)
 		seen_mat[i] = 0x7777;
@@ -127,11 +127,11 @@ static uint16_t *gain_at(unsigned int off)
 	return (uint16_t *)(param + off);
 }
 
-FENYKL_HOOK(img_exec, main_rbswap_exec);
+FOVEA_HOOK(img_exec, main_rbswap_exec);
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
-	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
+	volatile struct main_rbswap_hook_state *s = FOVEA_SHARED_PTR(main_rbswap_hk);
 	volatile uint32_t *words = (volatile uint32_t *)s;
 	int16_t updated[9];
 	int fail = 0;
@@ -141,7 +141,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	for (unsigned i = 0; i < sizeof(struct main_rbswap_hook_state) / 4; i++)
 		words[i] = 0;
 
-	if (fenykl_hook_install(&fenykl_hook_img_exec) != 0)
+	if (fovea_hook_install(&fovea_hook_img_exec) != 0)
 		fail |= 1;
 
 	if (pass(7, 1, camera) != 0x2d00)
@@ -184,7 +184,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	if (!saw(pxm, updated) || s->kept != 1)
 		fail |= 64;
 
-	*(uint8_t **)(ctrl + FENYKL_IMG_CTRL_PARAM) = 0;
+	*(uint8_t **)(ctrl + FOVEA_IMG_CTRL_PARAM) = 0;
 	if (call_fw_exec_caller(ctrl) != 0x2d00 || s->no_param != 1)
 		fail |= 128;
 
@@ -226,7 +226,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 		param[0x10] = 0xA5;
 		pass(9, 0, camera);
 		if (!saw(camera, camera) || s->p_seq != before + 1 || s->p_mode != 9 ||
-		    s->p[0x10] != 0xA5 || memcmp((const void *)(s->p + FENYKL_IMG_PARAM_MAT), camera,
+		    s->p[0x10] != 0xA5 || memcmp((const void *)(s->p + FOVEA_IMG_PARAM_MAT), camera,
 						 sizeof(camera)))
 			fail |= 8192;
 		s->enable = 1;
@@ -310,7 +310,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 		fail |= 4096;
 	s->enable = 0;
 
-	fenykl_hook_remove(&fenykl_hook_img_exec);
+	fovea_hook_remove(&fovea_hook_img_exec);
 	{
 		char line[] = "fail mask 00000000\n";
 

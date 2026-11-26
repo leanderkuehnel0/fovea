@@ -1,5 +1,5 @@
 /*
- * birddetect6: the CPU1 worker (plugin.toml cpu1_sources, built with FENYKL_CPU1), the borrowed task
+ * birddetect6: the CPU1 worker (plugin.toml cpu1_sources, built with FOVEA_CPU1), the borrowed task
  * 0x1002 at priority 15. It first runs the self-test patterns through the network and its
  * post-processing (inject.c, pure code shared with CPU0), then serves one request at a time: copies
  * the requested 96x72 YUYV frame into the network input, runs the network and writes both 12x9
@@ -91,21 +91,21 @@ static void bd6_infer(volatile struct bd6_shared *s, uint32_t seq)
 	s->res_seq = seq;
 }
 
-FENYKL_CPU1_WORKER(bd6_worker);
+FOVEA_CPU1_WORKER(bd6_worker);
 void bd6_worker(void *arg)
 {
-	volatile struct bd6_shared *s = FENYKL_SHARED_PTR(bd6_shared);
+	volatile struct bd6_shared *s = FOVEA_SHARED_PTR(bd6_shared);
 	uint32_t done;
 
 	(void)arg;
-	s->core_id = FENYKL_CORE_ID();
+	s->core_id = FOVEA_CORE_ID();
 	bd6_net_init(&bd6_net);
 	bd6_selftest(s);
 	s->phase = 1;
 	done = s->req_seq;
 	s->res_seq = done;
 	s->phase = 2;
-	while (!fenykl_cpu1_stop_requested()) {
+	while (!fovea_cpu1_stop_requested()) {
 		uint32_t seq = s->req_seq;
 
 		if (seq != done) {

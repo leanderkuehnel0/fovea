@@ -1,5 +1,5 @@
-/* E-M10 Mark II v1.4 FENYKL.BIN boot loader.
-   The bytes flashed are pinned in patch.toml; tests/test_fenykl_loader.py checks that this source
+/* E-M10 Mark II v1.4 FOVEA.BIN boot loader.
+   The bytes flashed are pinned in patch.toml; tests/test_fovea_loader.py checks that this source
    still assembles to them.
 
    .hook replaces the final `call task_self_end,[],8` of the startup task Usr3 (USRSTART_THIRD, CPU0)
@@ -7,15 +7,15 @@
    Usr1 (priority 55, never blocking after it releases Usr3) has ended: an OK-held card update boot,
    which never reaches the end of Usr1, never runs the loader.
 
-   fenykl_spawn (.text, boot1 padding at 0x6005E000) returns to the stock behaviour at once unless the
+   fovea_spawn (.text, boot1 padding at 0x6005E000) returns to the stock behaviour at once unless the
    card mount gate is 1 (u16 0x61843F64, set by Usr3's mount request only on a power-switch power-on,
    so battery and card insertion wake boots never load). It then waits until section_wait has run
    for sec4 and sec5 (bits 3 and 4 of the loaded mask 0xA1C18044): from then on the section load
    guard 0x99700000 starts at 0x61010000 and no longer covers the payload area 0x60DA5000..0x60E10000,
-   which ends where sec5 starts. Only then it starts the FENYKL task, whose stack OlyTaskCreate fills
+   which ends where sec5 starts. Only then it starts the FOVEA task, whose stack OlyTaskCreate fills
    at once.
 
-   The task waits for fat_mounted[0], opens C:\FENYKL.BIN, reads it to LOAD through the cached alias
+   The task waits for fat_mounted[0], opens C:\FOVEA.BIN, reads it to LOAD through the cached alias
    (the file layer copies with the CPU through a bounce buffer), checks the header and the word sum,
    writes the D-cache back (dcache_flush_all) and calls the entry with D0 = load base, D1 = image
    size. Nothing is printed: the console path calls into sec5 while muted.
@@ -42,10 +42,10 @@
 	.equ TICKS,   100		/* OlyTaskSleep ticks between tries */
 
 	.section .hook,"ax"
-	call fenykl_spawn,[d2,d3,a2,a3],0x20
+	call fovea_spawn,[d2,d3,a2,a3],0x20
 
 	.text
-fenykl_spawn:			/* entered by the hook: no prologue */
+fovea_spawn:			/* entered by the hook: no prologue */
 	movhu (GATE),d0
 	cmp 1,d0
 	bne 2f
@@ -66,14 +66,14 @@ fenykl_spawn:			/* entered by the hook: no prologue */
 	mov STK,d0
 	mov d0,(12,sp)
 	mov tname,a0		/* A0 = name, A1 = entry, D0 = 2 (create and start), D1 = exinf */
-	mov fenykl_task,a1
+	mov fovea_task,a1
 	mov 2,d0
 	clr d1
 	call OlyTaskCreate,[d2,d3,a2,a3],0x34
 2:	call task_self_end,[],8	/* what the replaced instruction did */
 	ret [d2,d3,a2,a3],0x20
 
-fenykl_task:			/* started by the kernel: explicit prologue */
+fovea_task:			/* started by the kernel: explicit prologue */
 	movm [d2,d3,a2,a3],(sp)
 	add -16,sp
 	mov TRIES,d2
@@ -155,6 +155,10 @@ done:	call task_self_end,[],8		/* ext_tsk: the task becomes dormant and is not r
 7:	mov 1000,d0
 	call OlyTaskSleep,[d2],8
 	bra 7b
-tname:	.asciz "FENYKL"
-path:	.asciz "C:\\FENYKL.BIN"
+/* Each string has one byte of padding: the old name was a letter longer, and keeping the offsets keeps
+   the code bytes, the stub length and the stock bytes it covers (original_sha256) as they were. */
+tname:	.asciz "FOVEA"
+	.byte 0
+path:	.asciz "C:\\FOVEA.BIN"
+	.byte 0
 mode_r:	.asciz "r"

@@ -17,10 +17,10 @@ below (written after that run).
 ## Use
 
 ```sh
-uv run fenykl plugin build sdk/projects/gbemu     # -> sdk/projects/gbemu/build/epl3/FENYKL.BIN
+uv run fovea plugin build sdk/projects/gbemu     # -> sdk/projects/gbemu/build/epl3/FOVEA.BIN
 ```
 
-Copy `FENYKL.BIN` and the image to the card root. The image is named **`GAME.GB`** or
+Copy `FOVEA.BIN` and the image to the card root. The image is named **`GAME.GB`** or
 **`GAME.ROM`** (the first one found is used). The camera boots as stock. In live view a short
 **Fn** press starts the game and another one pauses it and gives all keys back to the camera; the
 game also stops while the camera shows anything but live view (MENU still opens the menu).
@@ -34,7 +34,7 @@ game also stops while the camera shows anything but live view (MENU still opens 
 | DEL | SELECT |
 | Fn | start / pause the emulator |
 
-`C:\FENYKL.LOG` says what happened: the name the image opened under and which spellings open,
+`C:\FOVEA.LOG` says what happened: the name the image opened under and which spellings open,
 the cartridge type and whether the header's checksums hold, where it draws, and after 120 frames
 and then every 600 the time per emulated frame, per blit, and the speed in percent of a Game Boy.
 

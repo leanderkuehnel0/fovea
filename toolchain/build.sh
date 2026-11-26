@@ -1,11 +1,11 @@
 #!/bin/sh
-# Builds the mn10300-elf cross toolchain for fenykl C payloads: GNU binutils + GCC (C only,
+# Builds the mn10300-elf cross toolchain for fovea C payloads: GNU binutils + GCC (C only,
 # freestanding, libgcc for the base MN10300 ISA only), no libc; plus the GDB instruction-set
 # simulator (mn10300-elf-run) used by the ABI tests in toolchain/abitest.
 #
 #   toolchain/build.sh <download-dir> <build-dir>
 #
-# Installs into the prefix `fenykl toolchain path` prints: $FENYKL_TOOLCHAIN if set, else
+# Installs into the prefix `fovea toolchain path` prints: $FOVEA_TOOLCHAIN if set, else
 # toolchain/install/ in this repo. JOBS is the make parallelism.
 # Tarballs are verified against the sha256 sums below; GMP/MPFR/MPC come from GCC's own
 # contrib/download_prerequisites, which pins their versions and checks sha512 sums.
@@ -19,7 +19,7 @@ set -eu
 dl=${1:?usage: build.sh <download-dir> <build-dir>}
 work=${2:?usage: build.sh <download-dir> <build-dir>}
 here=$(cd "$(dirname "$0")" && pwd)
-prefix=$(uv run --project "$here/.." fenykl toolchain path)
+prefix=$(uv run --project "$here/.." fovea toolchain path)
 jobs=${JOBS:-$(nproc)}
 target=mn10300-elf
 

@@ -1,12 +1,12 @@
 Disassembly of section .hook:
 
 6018d73a <.hook>:
-6018d73a:	dd c6 08 ed 	call	6005e000 <fenykl_spawn>,[d2,d3,a2,a3],32
+6018d73a:	dd c6 08 ed 	call	6005e000 <fovea_spawn>,[d2,d3,a2,a3],32
 6018d73e:	ff f0 20 
 
 Disassembly of section .text:
 
-6005e000 <fenykl_spawn>:
+6005e000 <fovea_spawn>:
 6005e000:	fc ac 64 3f 	movhu	(61843f64 <GATE>),d0
 6005e004:	84 61 
 6005e006:	a0 01       	cmp	1,d0
@@ -48,7 +48,7 @@ Disassembly of section .text:
 6005e055:	00 00 08 
 6005e058:	df f0 20    	ret	[d2,d3,a2,a3],32
 
-6005e05b <fenykl_task>:
+6005e05b <fovea_task>:
 6005e05b:	cf f0       	movm	[d2,d3,a2,a3],(sp)
 6005e05d:	f8 fe f0    	add	-16,sp
 6005e060:	8a 64       	mov	100,d2
@@ -173,19 +173,22 @@ Disassembly of section .text:
 6005e161:	ca f6       	bra	6005e157 <.L7^B1>
 
 6005e163 <tname>:
-6005e163:	46 45       	mov	d1,(69,sp)
-6005e165:	4e 59       	mov	d3,(89,sp)
-6005e167:	4b 4c       	mov	a2,(76,sp)
+6005e163:	46 4f       	mov	d1,(79,sp)
+6005e165:	56          	asl2	d2
+6005e166:	45          	inc	a1
+6005e167:	41          	inc	a0
+6005e168:	00          	clr	d0
 6005e169:	00          	clr	d0
 
 6005e16a <path>:
 6005e16a:	43 3a       	mov	a0,(58,sp)
 6005e16c:	5c 46       	mov	(70,sp),a0
-6005e16e:	45          	inc	a1
-6005e16f:	4e 59       	mov	d3,(89,sp)
-6005e171:	4b 4c       	mov	a2,(76,sp)
-6005e173:	2e 42 49    	mov	18754,d2
-6005e176:	4e 00       	mov	d3,(sp)
+6005e16e:	4f 56       	mov	a3,(86,sp)
+6005e170:	45          	inc	a1
+6005e171:	41          	inc	a0
+6005e172:	2e 42 49    	mov	18754,d2
+6005e175:	4e 00       	mov	d3,(sp)
+6005e177:	00          	clr	d0
 
 6005e178 <mode_r>:
 6005e178:	72          	mov	(a2),d0

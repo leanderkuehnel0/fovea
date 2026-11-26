@@ -1,5 +1,5 @@
 /* Simulator harness for test_api.c: plays the loader (garbage in .bss, `calls` to the payload entry
-   with D0 = load base, D1 = size, canaries in the caller's frame), then enters the FENYKL_TASK entry
+   with D0 = load base, D1 = size, canaries in the caller's frame), then enters the FOVEA_TASK entry
    test_task_task the way a task is entered. Exit status: see test_api.c; 100 = the payload wrote
    into the loader's frame, 101 = the task entry returned. */
 	.section .mock,"ax"
@@ -7,8 +7,8 @@
 _sim_start:
 	mov	0x6eaee000,a0
 	mov	a0,sp
-	mov	_fenykl_bss_start,a0
-	mov	_fenykl_bss_end,a1
+	mov	_fovea_bss_start,a0
+	mov	_fovea_bss_end,a1
 	mov	0xa5a5a5a5,d0
 1:	cmp	a1,a0
 	bcc	2f

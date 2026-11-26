@@ -1,10 +1,10 @@
-/* E-PL3 FENYKL.BIN boot loader v3.
-   The bytes flashed are pinned in patch.toml; tests/test_fenykl_loader.py checks that this source
+/* E-PL3 FOVEA.BIN boot loader v3.
+   The bytes flashed are pinned in patch.toml; tests/test_fovea_loader.py checks that this source
    still assembles to them.
 
-   .hook replaces the final `call OlyTaskSelfEnd,[],8` of usr1_task at 0x6E70A0AB. fenykl_spawn
-   (.text, over fileiftest_write_rec at 0x6E7BA37B) starts the FENYKL task and ends USTART1 as before.
-   The task retries opening C:\FENYKL.BIN until the card is mounted, reads it to LOAD, checks it and
+   .hook replaces the final `call OlyTaskSelfEnd,[],8` of usr1_task at 0x6E70A0AB. fovea_spawn
+   (.text, over fileiftest_write_rec at 0x6E7BA37B) starts the FOVEA task and ends USTART1 as before.
+   The task retries opening C:\FOVEA.BIN until the card is mounted, reads it to LOAD, checks it and
    calls its entry with D0 = load base, D1 = image size. An open that fails although fat_mounted[0] was
    already set before it means the file is missing: FILECLBK serves opens only after the mount and the
    DCF scan, so retrying would only add directory searches.
@@ -30,10 +30,10 @@
 	.equ TICKS,   100		/* OlyTaskSleep ticks between tries */
 
 	.section .hook,"ax"
-	call fenykl_spawn,[d2,d3,a2,a3],0x20
+	call fovea_spawn,[d2,d3,a2,a3],0x20
 
 	.text
-fenykl_spawn:			/* entered by the hook: no prologue */
+fovea_spawn:			/* entered by the hook: no prologue */
 	mov PRIO,d0
 	movhu d0,(4,sp)		/* OlyTaskCreate stack args: (4) pri u16, (8) stack size, (12) stack base */
 	mov STKSZ,d0
@@ -41,14 +41,14 @@ fenykl_spawn:			/* entered by the hook: no prologue */
 	mov STK,d0
 	mov d0,(12,sp)
 	mov tname,a0		/* A0 = name, A1 = entry, D0 = 2 (create and start), D1 = exinf */
-	mov fenykl_task,a1
+	mov fovea_task,a1
 	mov 2,d0
 	clr d1
 	call OlyTaskCreate,[d2,d3,a2,a3],0x30
 	call OlyTaskSelfEnd,[],8	/* what the replaced instruction did */
 	ret [d2,d3,a2,a3],0x20
 
-fenykl_task:			/* started by the kernel: explicit prologue */
+fovea_task:			/* started by the kernel: explicit prologue */
 	movm [d2,d3,a2,a3],(sp)
 	add -16,sp
 	mov TRIES,d2		/* fails cleanly while the card is not mounted */
@@ -130,7 +130,12 @@ done:	mov msg,a0
 5:	mov 1000,d0
 	call OlyTaskSleep,[d2],8
 	bra 5b
-tname:	.asciz "FENYKL"
-path:	.asciz "C:\\FENYKL.BIN"
+/* Each string has one byte of padding: the old name was a letter longer, and keeping the offsets keeps
+   the code bytes, the stub length and the stock bytes it covers (original_sha256) as they were. */
+tname:	.asciz "FOVEA"
+	.byte 0
+path:	.asciz "C:\\FOVEA.BIN"
+	.byte 0
 mode_r:	.asciz "r"
-msg:	.asciz "[fenykl] status"
+msg:	.asciz "[fovea] status"
+	.byte 0

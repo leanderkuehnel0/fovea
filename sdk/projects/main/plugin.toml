@@ -1,6 +1,6 @@
 targets = ["epl3", "em10ii"]
 
-# The grain's CPU1 worker (main_grain_cpu1.h), built with FENYKL_CPU1: CPU0-only firmware calls do
+# The grain's CPU1 worker (main_grain_cpu1.h), built with FOVEA_CPU1: CPU0-only firmware calls do
 # not compile in it. Part of the img_exec capability below, so E-PL3 only.
 cpu1_sources = ["main_grain_cpu1.c"]
 

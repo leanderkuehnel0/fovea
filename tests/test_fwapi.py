@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 from conftest import EPL3, needs_toolchain, stock_image
 
-from fenykl import fwapi, sdk
-from fenykl.firmware import TARGETS, unpack_firmware
+from fovea import fwapi, sdk
+from fovea.firmware import TARGETS, unpack_firmware
 
 
 def func(args: list[str], saves=(), frame=4, returns="int") -> fwapi.Function:
@@ -118,9 +118,9 @@ def test_bad_cores_declarations(fields, match):
 
 
 def test_only_cpu0_only_prototypes_carry_the_cpu1_error():
-    assert fwapi.prototype(cored()).endswith(' FENYKL_CPU0_ONLY("fw_f");')
+    assert fwapi.prototype(cored()).endswith(' FOVEA_CPU0_ONLY("fw_f");')
     explicit = cored(cores=["cpu0"], cores_evidence="pool allocator")
-    assert 'FENYKL_CPU0_ONLY("fw_f")' in fwapi.prototype(explicit)
+    assert 'FOVEA_CPU0_ONLY("fw_f")' in fwapi.prototype(explicit)
     both = cored(cores=["cpu1", "cpu0"], cores_evidence="per core")
     assert both.cores == ("cpu0", "cpu1")
     assert fwapi.prototype(both) == "int fw_f(unsigned n);"

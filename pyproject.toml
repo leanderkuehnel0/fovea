@@ -1,7 +1,7 @@
 [project]
-name = "fenykl"
+name = "fovea"
 version = "0.1.0"
-description = "Firmware tools, plugin SDK and main plugin for the Olympus PEN E-PL3"
+description = "Firmware mods for early Olympus Micro Four Thirds cameras: mod loader patch, plugin SDK and main plugin"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -9,7 +9,7 @@ requires-python = ">=3.12"
 dependencies = []
 
 [project.scripts]
-fenykl = "fenykl.cli:main"
+fovea = "fovea.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

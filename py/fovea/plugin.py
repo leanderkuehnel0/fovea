@@ -1,4 +1,4 @@
-"""`fenykl plugin build`: C plugin directory -> plugin.elf -> optional ISA check -> FENYKL.BIN."""
+"""`fovea plugin build`: C plugin directory -> plugin.elf -> optional ISA check -> FOVEA.BIN."""
 
 import os
 import subprocess
@@ -162,9 +162,9 @@ def link(
 ) -> Path:
     """Compile the plugin sources with the runtime, the firmware thunks, the stubs of `hooks` and of
     the target's `sdk_hooks`, the descriptors of `slots` and of the target's `sdk_slots` and link
-    them. Sources in `cpu1_sources` are built with FENYKL_CPU1 (CPU1 code: CPU0-only firmware calls
-    do not compile). The sdk/lib files get FENYKL_PLUGIN_CPU1 = 1 if the plugin has `cpu1_sources`, else
-    0. Every file gets FENYKL_TARGET_<NAME> and FENYKL_HAS_<CAPABILITY> (target.toml).
+    them. Sources in `cpu1_sources` are built with FOVEA_CPU1 (CPU1 code: CPU0-only firmware calls
+    do not compile). The sdk/lib files get FOVEA_PLUGIN_CPU1 = 1 if the plugin has `cpu1_sources`, else
+    0. Every file gets FOVEA_TARGET_<NAME> and FOVEA_HAS_<CAPABILITY> (target.toml).
     `firmware` replaces the target's firmware.toml (simulator tests).
     `run_on_usb` lets the runtime call plugin_main on a boot started by the USB cable."""
     gen = outdir / "gen"
@@ -189,13 +189,13 @@ def link(
         f"-I{SDK / 'include'}",
         f"-I{target.dir}",
         f"-I{gen}",
-        f"-DFENYKL_LOAD_BASE=0x{target.load:X}u",
-        f"-DFENYKL_REGION_END=0x{target.region_end:X}u",
-        f"-DFENYKL_RUN_ON_USB={1 if run_on_usb else 0}",
-        f"-DFENYKL_TARGET_{target.name.upper()}=1",
-        *(f"-DFENYKL_HAS_{c.upper()}=1" for c in target.capabilities),
+        f"-DFOVEA_LOAD_BASE=0x{target.load:X}u",
+        f"-DFOVEA_REGION_END=0x{target.region_end:X}u",
+        f"-DFOVEA_RUN_ON_USB={1 if run_on_usb else 0}",
+        f"-DFOVEA_TARGET_{target.name.upper()}=1",
+        *(f"-DFOVEA_HAS_{c.upper()}=1" for c in target.capabilities),
     ]
-    lib_flags = [*RUNTIME_CFLAGS, f"-DFENYKL_PLUGIN_CPU1={1 if cpu1_sources else 0}"]
+    lib_flags = [*RUNTIME_CFLAGS, f"-DFOVEA_PLUGIN_CPU1={1 if cpu1_sources else 0}"]
     lib = lib_sources(target)
     runtime = [target.dir / "crt0.S", *sorted(target.dir.glob("*.c"))]
     objects = []
@@ -205,7 +205,7 @@ def link(
         if src in lib:
             extra = lib_flags
         if src in cpu1_sources:
-            extra = [*extra, "-DFENYKL_CPU1"]
+            extra = [*extra, "-DFOVEA_CPU1"]
         _run([target.tool("gcc"), *flags, *extra, "-c", str(src), "-o", str(obj)])
         objects.append(obj)
     elf = outdir / f"{name}.elf"
@@ -253,7 +253,7 @@ def check_isa(elf: Path, workdir: Path, target: SdkTarget) -> str:
 def build(
     plugin_dir: Path, outdir: Path, target: SdkTarget, isa_check: bool = False
 ) -> Path:
-    """Build the .c and .S files of `plugin_dir` for `target` into `outdir`/FENYKL.BIN (plus plugin.elf/.map,
+    """Build the .c and .S files of `plugin_dir` for `target` into `outdir`/FOVEA.BIN (plus plugin.elf/.map,
     gen/, obj/), less those of capabilities `target` lacks (select_capabilities); `isa_check` also runs
     the target's ISA check on plugin.elf."""
     sources = sorted([*plugin_dir.glob("*.c"), *plugin_dir.glob("*.S")])
@@ -279,7 +279,7 @@ def build(
         raise BuildError(
             f"plugin.toml: run_on_usb must be true or false, not {run_on_usb!r}"
         )
-    image = outdir / "FENYKL.BIN"
+    image = outdir / "FOVEA.BIN"
     image.unlink(missing_ok=True)
     elf = link(
         sources,

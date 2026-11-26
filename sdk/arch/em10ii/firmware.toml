@@ -1,5 +1,5 @@
 # Firmware functions callable from plugins (OM-D E-M10 Mark II v1.4 main-code-01 run addresses).
-# `fenykl plugin build` turns this into fenykl_fw.h (prototypes fw_<name>), assembly thunks and the
+# `fovea plugin build` turns this into fovea_fw.h (prototypes fw_<name>), assembly thunks and the
 # address symbols. One table per function:
 #
 #   address   run address of the function
@@ -231,7 +231,7 @@ cpu1_evidence = "static only: the 5 callers are GPI code in sec4 (gpi_flush has 
 note = "mov 0x60BC53C4,a1: one 6-byte instruction, so no instruction boundary inside the 5 patched bytes. Byte scan of main-code-01 for bcc/bra d8, bvc..bns d8, jmp/call d16/d32 and calls d16/d32: no target in 0x609308D9..0x609308DD; no 32-bit word equals 0x609308D8..0x609308DD or 0xA09308D8..0xA09308DD. 8-byte aligned entry: the patched bytes share one I-cache line"
 
 # Data: firmware addresses the SDK and its plugins use as values (sdk/README.md, Firmware data).
-# `[data.<name>]` becomes `#define FW_<NAME> 0x...u` in fenykl_fw.h. Fields:
+# `[data.<name>]` becomes `#define FW_<NAME> 0x...u` in fovea_fw.h. Fields:
 #   address   the address (RAM, table, MMIO register or the bound of an address range)
 #   type      what lives there ("u8", "u32", "u8 []", "bound" for a range limit)
 #   evidence  high or medium, as for functions
@@ -703,7 +703,7 @@ note = "sec4 rodata, row 7 of the tab K row table 0x60D3C3EC (rows* of custom_ta
 # --- Contrast driver client: the own contrast client (lib/afc.c) and the AF statistics read path ---
 # The camera's contrast driver ("cam_contrast.c", block 0x9B300000) serves clients attached with a
 # type-7 cam_request; fcs (the FCS_MOVIE task's contrast AF) is the stock client. Every entry was read
-# by hand in the v1.4 main code. Layouts (fenykl_body.h): request 0x88 bytes {+0 u16 type 7, +2 u8 1,
+# by hand in the v1.4 main code. Layouts (fovea_body.h): request 0x88 bytes {+0 u16 type 7, +2 u8 1,
 # +4 sensor info (0 = keep the driver's), +0x1C contrast_setting, +0x30/+0x34 0 = async path, +0x38
 # done callback, +0x4C frame callback, +0x6C event mask}, written by fcs_af_eval_start
 # 0x603F2F96..0x603F303D after cam_req_init 0x601C893C cleared 0x88 bytes (fcs leaves +4 at 0 except

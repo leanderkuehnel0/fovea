@@ -2,7 +2,7 @@
  * E-M10 II part of the HUD library (sdk/lib/hud_em10ii.c, the E-M10 II checks of hud.c) in the GDB
  * simulator: the visibility predicate over GUI state, display request, output device, layer mask and
  * the INFO screen property (registry and override table), the output device, the colour pick from
- * the live layer-1 palette, and fenykl_hud_init's checks of the E-M10 II handles. plugin_main sets
+ * the live layer-1 palette, and fovea_hud_init's checks of the E-M10 II handles. plugin_main sets
  * sim_exit_code to the mask of failed checks (0 = pass).
  */
 #include "sim_hud.h"
@@ -33,7 +33,7 @@ static bool sim_visible_in(uint32_t gui, uint32_t req, uint32_t dev, uint16_t hi
 	SIM_U32(FW_GUI_DISP_REQ) = req;
 	SIM_U32(FW_DISP_DEVICE) = dev;
 	SIM_U16(SIM_HIDE_MASK) = hide;
-	bool v = fenykl_hud_visible();
+	bool v = fovea_hud_visible();
 
 	SIM_U8(SIM_SUPER) = 0x01;
 	SIM_U8(SIM_STATE) = 0x08;
@@ -57,12 +57,12 @@ static int sim_check_visible(void)
 		return 0;
 	for (unsigned int i = 0; i < sizeof(shown); i++) {
 		sim_info = shown[i];
-		if (!fenykl_hud_visible())
+		if (!fovea_hud_visible())
 			return 0;
 	}
 	for (unsigned int i = 0; i < sizeof(hidden); i++) {
 		sim_info = hidden[i];
-		if (fenykl_hud_visible())
+		if (fovea_hud_visible())
 			return 0;
 	}
 	sim_info = SIM_INFO_BASIC;
@@ -77,30 +77,30 @@ static int sim_check_output(void)
 
 	for (unsigned int i = 0; i < sizeof(dev) / sizeof(dev[0]); i++) {
 		SIM_U32(FW_DISP_DEVICE) = dev[i];
-		ok &= fenykl_hud_output() == out[i];
+		ok &= fovea_hud_output() == out[i];
 	}
 	SIM_U32(FW_DISP_DEVICE) = 1;
-	return ok && FENYKL_HUD_OUT_LCD == 1 && FENYKL_HUD_OUT_EVF == 2;
+	return ok && FOVEA_HUD_OUT_LCD == 1 && FOVEA_HUD_OUT_EVF == 2;
 }
 
 static int sim_check_info(void)
 {
-	int ok = fenykl_hud_info_screen() == SIM_INFO_BASIC;
+	int ok = fovea_hud_info_screen() == SIM_INFO_BASIC;
 
 	/* the override table wins while valid and its entry is set */
 	sim_info_ovr = SIM_INFO_IMAGE;
 	SIM_U32(SIM_PROP_OVR) = (uint32_t)&sim_info_ovr;
-	ok &= fenykl_hud_info_screen() == SIM_INFO_BASIC;
+	ok &= fovea_hud_info_screen() == SIM_INFO_BASIC;
 	SIM_U16(FW_PROP_OVERRIDE_VALID) = 1;
-	ok &= fenykl_hud_info_screen() == SIM_INFO_IMAGE && !fenykl_hud_visible();
+	ok &= fovea_hud_info_screen() == SIM_INFO_IMAGE && !fovea_hud_visible();
 	SIM_U32(SIM_PROP_OVR) = 0;
-	ok &= fenykl_hud_info_screen() == SIM_INFO_BASIC;
+	ok &= fovea_hud_info_screen() == SIM_INFO_BASIC;
 	SIM_U16(FW_PROP_OVERRIDE_VALID) = 0;
 	/* an uncached object, an unregistered property */
-	SIM_U32(SIM_PROP_INFO) = (uint32_t)FENYKL_UNCACHED(&sim_info);
-	ok &= fenykl_hud_info_screen() == SIM_INFO_BASIC;
+	SIM_U32(SIM_PROP_INFO) = (uint32_t)FOVEA_UNCACHED(&sim_info);
+	ok &= fovea_hud_info_screen() == SIM_INFO_BASIC;
 	SIM_U32(SIM_PROP_INFO) = 0;
-	ok &= fenykl_hud_info_screen() == -1 && !fenykl_hud_visible();
+	ok &= fovea_hud_info_screen() == -1 && !fovea_hud_visible();
 	SIM_U32(SIM_PROP_INFO) = (uint32_t)&sim_info;
 	return ok;
 }
@@ -119,38 +119,38 @@ static int sim_check_color(void)
 {
 	for (unsigned int i = 0; i < 256; i++)
 		sim_pal(i, 0, 0, 0, 0);
-	if (fenykl_hud_color(0xFF0000) != -1)
+	if (fovea_hud_color(0xFF0000) != -1)
 		return 0;
 	sim_pal(0x20, 250, 10, 10, 0x1F);
 	sim_pal(0x21, 255, 0, 0, 0x11);		/* not opaque */
 	sim_pal(0x7F, 200, 200, 200, 0x1F);
 	sim_pal(0x90, 255, 0, 0, 0x1F);		/* beyond the hardware palette */
-	return fenykl_hud_color(0xFF0000) == 0x20 && fenykl_hud_color(0xFFFFFF) == 0x7F &&
-	       fenykl_hud_color(0x000000) == 0x20;
+	return fovea_hud_color(0xFF0000) == 0x20 && fovea_hud_color(0xFFFFFF) == 0x7F &&
+	       fovea_hud_color(0x000000) == 0x20;
 }
 
 /* E-M10 II handles: w/h are the layer window, at most 896 x 600; the handle lies above the image. */
 static int sim_check_init(void)
 {
-	struct fenykl_hud_buf buf[2];
+	struct fovea_hud_buf buf[2];
 	uint32_t v0 = SIM_U32(SIM_VRAM_TABLE + 8);
 	int ok;
 
 	SIM_U16(v0 + 8) = 720;
 	SIM_U16(v0 + 10) = 480;
-	ok = fenykl_hud_init(FENYKL_HUD_INFO_SCREENS, buf) == 0 && buf[0].pdata == SIM_BUF0 &&
+	ok = fovea_hud_init(FOVEA_HUD_INFO_SCREENS, buf) == 0 && buf[0].pdata == SIM_BUF0 &&
 	     buf[1].pdata == SIM_BUF1 && buf[0].width == 720;
 	SIM_U16(v0 + 8) = 900;
-	ok &= fenykl_hud_init(FENYKL_HUD_INFO_SCREENS, buf) == FENYKL_HUD_EPLANE;
+	ok &= fovea_hud_init(FOVEA_HUD_INFO_SCREENS, buf) == FOVEA_HUD_EPLANE;
 	SIM_U16(v0 + 8) = SIM_PITCH;
 	SIM_U16(v0 + 10) = 600;
 	SIM_U32(SIM_VRAM_TABLE + 8) = FW_IMAGE_END - 0x100;
-	ok &= fenykl_hud_init(FENYKL_HUD_INFO_SCREENS, buf) == FENYKL_HUD_EHANDLE;
+	ok &= fovea_hud_init(FOVEA_HUD_INFO_SCREENS, buf) == FOVEA_HUD_EHANDLE;
 	SIM_U32(SIM_VRAM_TABLE + 8) = v0;
 	SIM_U32(v0) = 0x40000000u;		/* not DRAM */
-	ok &= fenykl_hud_init(FENYKL_HUD_INFO_SCREENS, buf) == FENYKL_HUD_EPDATA;
+	ok &= fovea_hud_init(FOVEA_HUD_INFO_SCREENS, buf) == FOVEA_HUD_EPDATA;
 	SIM_U32(v0) = SIM_BUF0;
-	return ok && fenykl_hud_init(FENYKL_HUD_INFO_SCREENS, buf) == 0;
+	return ok && fovea_hud_init(FOVEA_HUD_INFO_SCREENS, buf) == 0;
 }
 
 void plugin_main(uint32_t load_base, uint32_t image_size)

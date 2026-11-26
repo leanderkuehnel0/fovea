@@ -44,32 +44,32 @@
    red -10 % at Strong), to be tuned on the camera. */
 static const int32_t main_film_cce_k[3] = { 0, 1024, 2048 };
 
-static FENYKL_LOG_MODULE(main_film_log, "film", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_film_log, "film", FOVEA_LOG_INFO);
 
 static uint32_t main_film_changes;
 
-static void main_film_apply(const struct fenykl_cfg_opt *o, int32_t old);
+static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old);
 
 /* Order 1: the Film rows come first on the settings page (look, strength, warmth, then the grain
    of main_grain.c). The film tag is a HUD row. */
-FENYKL_CFG_GROUP(main_grp_film, "Film", 1);
-FENYKL_CFG_ENUM(main_film_id, "main.film.look", "Film look", &main_grp_film, 0, main_film_ids,
+FOVEA_CFG_GROUP(main_grp_film, "Film", 1);
+FOVEA_CFG_ENUM(main_film_id, "main.film.look", "Film look", &main_grp_film, 0, main_film_ids,
 		.texts = main_film_labels, .on_change = main_film_apply);
-FENYKL_CFG_INT(main_film_pct, "main.film.pct", "Film strength", &main_grp_film, 100, 10, 100, 10,
+FOVEA_CFG_INT(main_film_pct, "main.film.pct", "Film strength", &main_grp_film, 100, 10, 100, 10,
 	       .on_change = main_film_apply);
-FENYKL_CFG_INT(main_film_warm, "main.film.warm", "Film warmth", &main_grp_film, 0,
+FOVEA_CFG_INT(main_film_warm, "main.film.warm", "Film warmth", &main_grp_film, 0,
 	       -MAIN_FILM_WARM_MAX, MAIN_FILM_WARM_MAX, 1, .on_change = main_film_apply);
 
 static const char *const main_film_tone_names[] = { "Camera", "Look" };
 
-FENYKL_CFG_ENUM(main_film_tone_src, "main.film.tone", "Film tone", &main_grp_film, 1,
+FOVEA_CFG_ENUM(main_film_tone_src, "main.film.tone", "Film tone", &main_grp_film, 1,
 		main_film_tone_names, .on_change = main_film_apply);
-FENYKL_CFG_BOOL(main_film_tag_on, "main.film.tag", "Film tag", &main_grp_hud, 1);
+FOVEA_CFG_BOOL(main_film_tag_on, "main.film.tag", "Film tag", &main_grp_hud, 1);
 
 _Static_assert(sizeof(main_film_ids) / sizeof(main_film_ids[0]) == MAIN_FILM_N, "ids");
 _Static_assert(sizeof(main_film_tones[0]) == MAIN_RBSWAP_TONE_N, "tone fields");
 
-static void main_film_apply(const struct fenykl_cfg_opt *o, int32_t old)
+static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old)
 {
 	(void)o;
 	(void)old;
@@ -79,7 +79,7 @@ static void main_film_apply(const struct fenykl_cfg_opt *o, int32_t old)
 	main_halation_update();	/* so does Halation "Look" */
 	main_curve_update();
 	main_exif_update();	/* the look's name in the EXIF */
-	fenykl_log_info(&main_film_log, "film look %s at %d%%, warmth %d, tone %s",
+	fovea_log_info(&main_film_log, "film look %s at %d%%, warmth %d, tone %s",
 			main_film_ids[main_film_cur()], main_film_pct, main_film_warm,
 			main_film_tone_names[main_film_tone_src == 1]);
 }
@@ -156,7 +156,7 @@ uint32_t main_film_seq(void)
 
 int main_film_select(unsigned int id)
 {
-	return fenykl_cfg_set(&fenykl_cfg_main_film_id, (int32_t)(id % MAIN_FILM_N));
+	return fovea_cfg_set(&fovea_cfg_main_film_id, (int32_t)(id % MAIN_FILM_N));
 }
 
 static int32_t main_film_strength(void)

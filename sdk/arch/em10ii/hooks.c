@@ -2,7 +2,7 @@
    through the uncached alias with CPU0's interrupts and dispatch masked, the D-cache is written
    back and CPU0's I-cache is invalidated. CPU1/CPU2 are neither stopped nor invalidated
    (sdk/README.md, Hooks). */
-#include <fenykl.h>
+#include <fovea.h>
 
 #define JMP_SIZE 5
 
@@ -16,19 +16,19 @@
 #define CHCTR_ICBUSY 0x04u
 #define CHCTR_ICINV 0x10u
 #define CHCTR_INV 0x30u /* ICINV | DCINV */
-#define FENYKL_EM10II_ICBUSY_POLLS 20000u
+#define FOVEA_EM10II_ICBUSY_POLLS 20000u
 
-static struct fenykl_icache_stats icache;
+static struct fovea_icache_stats icache;
 
 static int icache_wait(uint32_t *polls)
 {
-	for (uint32_t i = 0; i < FENYKL_EM10II_ICBUSY_POLLS; i++) {
+	for (uint32_t i = 0; i < FOVEA_EM10II_ICBUSY_POLLS; i++) {
 		if (!(*CHCTR & CHCTR_ICBUSY)) {
 			*polls = i;
 			return 0;
 		}
 	}
-	*polls = FENYKL_EM10II_ICBUSY_POLLS;
+	*polls = FOVEA_EM10II_ICBUSY_POLLS;
 	return -1;
 }
 
@@ -36,11 +36,11 @@ static int icache_wait(uint32_t *polls)
 static int icache_drop(uint16_t off)
 {
 	if (icache_wait(&icache.polls[0]))
-		return FENYKL_ICACHE_EBUSY;
+		return FOVEA_ICACHE_EBUSY;
 	*CHCTR = off | CHCTR_ICINV;
 	icache.chctr[2] = *CHCTR;
 	if (icache_wait(&icache.polls[1]))
-		return FENYKL_ICACHE_ETIMEOUT;
+		return FOVEA_ICACHE_ETIMEOUT;
 	return 0;
 }
 
@@ -68,7 +68,7 @@ static int icache_invalidate_locked(void)
 	return result;
 }
 
-int fenykl_icache_invalidate(void)
+int fovea_icache_invalidate(void)
 {
 	unsigned int cookie = fw_irq_lock(0);
 	int result = icache_invalidate_locked();
@@ -77,12 +77,12 @@ int fenykl_icache_invalidate(void)
 	return result;
 }
 
-void fenykl_icache_get_stats(struct fenykl_icache_stats *out)
+void fovea_icache_get_stats(struct fovea_icache_stats *out)
 {
 	*out = icache;
 }
 
-static void jmp_to_stub(const struct fenykl_hook *hook, uint8_t *out)
+static void jmp_to_stub(const struct fovea_hook *hook, uint8_t *out)
 {
 	uint32_t rel = hook->stub - hook->entry;
 
@@ -110,17 +110,17 @@ static void put(volatile uint8_t *at, const uint8_t *bytes, unsigned int n)
 /* Interrupts masked by the caller. */
 static int patch_locked(uint32_t addr, const uint8_t *from, const uint8_t *to, unsigned int n)
 {
-	volatile uint8_t *at = FENYKL_UNCACHED(addr);
+	volatile uint8_t *at = FOVEA_UNCACHED(addr);
 
 	/* No dirty line may be written back over the patch later. */
 	fw_dcache_flush_all();
 	if (!holds(at, from, n))
-		return FENYKL_HOOK_EBYTES;
+		return FOVEA_HOOK_EBYTES;
 	put(at, to, n);
-	int result = holds(at, to, n) ? 0 : FENYKL_HOOK_EVERIFY;
+	int result = holds(at, to, n) ? 0 : FOVEA_HOOK_EVERIFY;
 	fw_dcache_flush_all();
 	if (result == 0 && icache_invalidate_locked() != 0)
-		result = FENYKL_HOOK_EICACHE;
+		result = FOVEA_HOOK_EICACHE;
 	if (result == 0)
 		return 0;
 	/* CPU0 fetched nothing from the patch since the write: its I-cache holds old lines or none. */
@@ -129,7 +129,7 @@ static int patch_locked(uint32_t addr, const uint8_t *from, const uint8_t *to, u
 	return result;
 }
 
-int fenykl_code_patch(uint32_t addr, const uint8_t *from, const uint8_t *to, unsigned int n)
+int fovea_code_patch(uint32_t addr, const uint8_t *from, const uint8_t *to, unsigned int n)
 {
 	unsigned int cookie = fw_irq_lock(0);
 	int result = patch_locked(addr, from, to, n);
@@ -139,22 +139,22 @@ int fenykl_code_patch(uint32_t addr, const uint8_t *from, const uint8_t *to, uns
 }
 
 /* The whole stock span with its first JMP_SIZE bytes replaced by `head`. */
-static void span(const struct fenykl_hook *hook, const uint8_t *head, uint8_t *out)
+static void span(const struct fovea_hook *hook, const uint8_t *head, uint8_t *out)
 {
 	for (int i = 0; i < hook->length; i++)
 		out[i] = i < JMP_SIZE ? head[i] : hook->original[i];
 }
 
-static int replace(const struct fenykl_hook *hook, const uint8_t *from, const uint8_t *to)
+static int replace(const struct fovea_hook *hook, const uint8_t *from, const uint8_t *to)
 {
 	uint8_t old[sizeof(hook->original)], new[sizeof(hook->original)];
 
 	span(hook, from, old);
 	span(hook, to, new);
-	return fenykl_code_patch(hook->entry, old, new, hook->length);
+	return fovea_code_patch(hook->entry, old, new, hook->length);
 }
 
-int fenykl_hook_install(struct fenykl_hook *hook)
+int fovea_hook_install(struct fovea_hook *hook)
 {
 	uint8_t jmp[JMP_SIZE];
 
@@ -167,7 +167,7 @@ int fenykl_hook_install(struct fenykl_hook *hook)
 	return result;
 }
 
-int fenykl_hook_remove(struct fenykl_hook *hook)
+int fovea_hook_remove(struct fovea_hook *hook)
 {
 	uint8_t jmp[JMP_SIZE];
 

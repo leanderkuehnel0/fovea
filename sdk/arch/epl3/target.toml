@@ -1,20 +1,20 @@
-# Olympus E-PL3 with the fenykl-loader firmware.
-model = "E-PL3"                        # FENYKL.BIN header model field, checked by the loader (<= 8 ASCII chars)
-toolchain = "mn10300-elf"              # <prefix>/bin/<toolchain>-gcc, prefix from `fenykl toolchain path`
-cflags = "toolchain/cflags"            # relative to the fenykl checkout
+# Olympus E-PL3 with the fovea-loader firmware.
+model = "E-PL3"                        # FOVEA.BIN header model field, checked by the loader (<= 8 ASCII chars)
+toolchain = "mn10300-elf"              # <prefix>/bin/<toolchain>-gcc, prefix from `fovea toolchain path`
+cflags = "toolchain/cflags"            # relative to the fovea checkout
 isa_check = "toolchain/isacheck/check_isa.py"  # rejects AM33 instructions; run by plugin build --isa-check
 elf_machine = 89                       # EM_MN10300
-load = 0x6EA70000                      # the loader reads FENYKL.BIN here (sections 4 and 8)
+load = 0x6EA70000                      # the loader reads FOVEA.BIN here (sections 4 and 8)
 max_size = 0x7A000                     # bytes the loader reads; the loader stack follows
 # Hooks the SDK binds itself, generated for every plugin; plugin.toml may not list them.
 # appevent_post: the event layer (sdk/lib/event.c, docs/event.md).
 sdk_hooks = ["appevent_post"]
-# SDK features of this camera, each passed to every compile as -DFENYKL_HAS_<NAME>=1 (next to
-# FENYKL_TARGET_EPL3=1). cpu1: the CPU1 worker runtime (cpu1.c); plugin.toml cpu1_sources needs it.
+# SDK features of this camera, each passed to every compile as -DFOVEA_HAS_<NAME>=1 (next to
+# FOVEA_TARGET_EPL3=1). cpu1: the CPU1 worker runtime (cpu1.c); plugin.toml cpu1_sources needs it.
 # event, key, hud, ui, afc: the library files of those features (lib/event.c, key.c, hud.c, ui.c,
-# afc.c + afc_sm.c; py/fenykl/plugin.py LIB_CAPABILITIES) are built only for targets that list them.
+# afc.c + afc_sm.c; py/fovea/plugin.py LIB_CAPABILITIES) are built only for targets that list them.
 # afc, lens, batt, shot, img_exec, peak, exif: the groups of include/body.h this camera implements
-# (fenykl_body.h); plugin.toml [capabilities.<name>] builds plugin files only where they exist.
+# (fovea_body.h); plugin.toml [capabilities.<name>] builds plugin files only where they exist.
 capabilities = ["cpu1", "event", "key", "hud", "ui", "afc", "lens", "batt", "shot", "img_exec", "peak",
 		"exif"]
 
@@ -27,7 +27,7 @@ size = 46596160
 # Real load address per block kind; header addresses are not trusted.
 load_addresses = { main-code-01 = 0x6E601420 }
 
-# Where the [stock] image keeps its GUI assets (`fenykl assets dump`, py/fenykl/assets.py AssetLayout).
+# Where the [stock] image keeps its GUI assets (`fovea assets dump`, py/fovea/assets.py AssetLayout).
 # Addresses are runtime (DRAM) addresses unless noted.
 [assets]
 lang_block = "main-lang"

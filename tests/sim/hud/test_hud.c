@@ -47,48 +47,48 @@ uint32_t c_gpi_get_glyph(void)
 }
 
 struct sim_case {
-	struct fenykl_hud_elem e;
+	struct fovea_hud_elem e;
 	const char *text;
 };
 
 static struct sim_case cases[] = {
 	/* focus distance box: black, centred */
-	{ { .x = 304, .y = 52, .w = 112, .h = 36, .bg = FENYKL_HUD_BLACK, .align = FENYKL_HUD_CENTER,
-	    .ink = FENYKL_HUD_WHITE }, "0.25 m" },
+	{ { .x = 304, .y = 52, .w = 112, .h = 36, .bg = FOVEA_HUD_BLACK, .align = FOVEA_HUD_CENTER,
+	    .ink = FOVEA_HUD_WHITE }, "0.25 m" },
 	/* every spacing rule, transparent */
-	{ { .x = 16, .y = 120, .w = 160, .h = 36, .bg = FENYKL_HUD_CLEAR, .align = FENYKL_HUD_LEFT,
-	    .ink = FENYKL_HUD_WHITE }, "+12.3:4/5-6\"" },
+	{ { .x = 16, .y = 120, .w = 160, .h = 36, .bg = FOVEA_HUD_CLEAR, .align = FOVEA_HUD_LEFT,
+	    .ink = FOVEA_HUD_WHITE }, "+12.3:4/5-6\"" },
 	/* several lines, each aligned by its own width; no spacing adjustment at a line end */
-	{ { .x = 400, .y = 200, .w = 64, .h = 100, .bg = FENYKL_HUD_TRANSLUCENT,
-	    .align = FENYKL_HUD_RIGHT, .ink = { 0x0D, 0x0E, 0x0F } }, "inf\n12:\n.5" },
+	{ { .x = 400, .y = 200, .w = 64, .h = 100, .bg = FOVEA_HUD_TRANSLUCENT,
+	    .align = FOVEA_HUD_RIGHT, .ink = { 0x0D, 0x0E, 0x0F } }, "inf\n12:\n.5" },
 	/* clipped right and bottom */
-	{ { .x = 600, .y = 400, .w = 40, .h = 30, .bg = FENYKL_HUD_BLACK, .align = FENYKL_HUD_LEFT,
-	    .ink = FENYKL_HUD_WHITE }, "12345" },
+	{ { .x = 600, .y = 400, .w = 40, .h = 30, .bg = FOVEA_HUD_BLACK, .align = FOVEA_HUD_LEFT,
+	    .ink = FOVEA_HUD_WHITE }, "12345" },
 	/* LV style: main's focus and DoF blocks (main.h), every image and a letter in other ink (the
 	   images' white takes it), centred and clipped */
-	{ { .x = 20, .y = 253, .w = 56, .h = 65, .bg = FENYKL_HUD_CLEAR, .align = FENYKL_HUD_LEFT,
-	    .style = FENYKL_HUD_LV, .ink = FENYKL_HUD_WHITE }, "FD\n4290\nkm" },
-	{ { .x = 20, .y = 327, .w = 56, .h = 65, .bg = FENYKL_HUD_CLEAR, .align = FENYKL_HUD_LEFT,
-	    .style = FENYKL_HUD_LV, .ink = FENYKL_HUD_WHITE }, "DoF\n2.10\nm" },
-	{ { .x = 200, .y = 330, .w = 204, .h = 23, .bg = FENYKL_HUD_BLACK, .align = FENYKL_HUD_RIGHT,
-	    .style = FENYKL_HUD_LV, .ink = { 0x0D, 0x0E, 0x0F } }, "+67:89-0% cm" },
-	{ { .x = 664, .y = 460, .w = 40, .h = 20, .bg = FENYKL_HUD_TRANSLUCENT,
-	    .align = FENYKL_HUD_CENTER, .style = FENYKL_HUD_LV, .ink = FENYKL_HUD_WHITE }, "inf3W" },
+	{ { .x = 20, .y = 253, .w = 56, .h = 65, .bg = FOVEA_HUD_CLEAR, .align = FOVEA_HUD_LEFT,
+	    .style = FOVEA_HUD_LV, .ink = FOVEA_HUD_WHITE }, "FD\n4290\nkm" },
+	{ { .x = 20, .y = 327, .w = 56, .h = 65, .bg = FOVEA_HUD_CLEAR, .align = FOVEA_HUD_LEFT,
+	    .style = FOVEA_HUD_LV, .ink = FOVEA_HUD_WHITE }, "DoF\n2.10\nm" },
+	{ { .x = 200, .y = 330, .w = 204, .h = 23, .bg = FOVEA_HUD_BLACK, .align = FOVEA_HUD_RIGHT,
+	    .style = FOVEA_HUD_LV, .ink = { 0x0D, 0x0E, 0x0F } }, "+67:89-0% cm" },
+	{ { .x = 664, .y = 460, .w = 40, .h = 20, .bg = FOVEA_HUD_TRANSLUCENT,
+	    .align = FOVEA_HUD_CENTER, .style = FOVEA_HUD_LV, .ink = FOVEA_HUD_WHITE }, "inf3W" },
 };
 
 #define SIM_CASES (sizeof(cases) / sizeof(cases[0]))
 
 /* small: the mock heap is a bump allocator, nearly used up by the cases, and a lazy element takes
    its bitmaps twice */
-static struct fenykl_hud_elem sim_lazy = { .x = 500, .y = 100, .w = 16, .h = 12,
-					   .bg = FENYKL_HUD_BLACK, .ink = FENYKL_HUD_WHITE,
+static struct fovea_hud_elem sim_lazy = { .x = 500, .y = 100, .w = 16, .h = 12,
+					   .bg = FOVEA_HUD_BLACK, .ink = FOVEA_HUD_WHITE,
 					   .lazy = true };
 
 /* "#### x y w h bg align style ink0 ink1 ink2 text\n" ('\n' in the text as '|'), then the rectangle
    of buffer 0, row by row */
 static void sim_dump(const struct sim_case *k)
 {
-	const struct fenykl_hud_elem *e = &k->e;
+	const struct fovea_hud_elem *e = &k->e;
 	const int v[] = { e->x, e->y, e->w, e->h, e->bg, e->align, e->style, e->ink[0], e->ink[1],
 			  e->ink[2] };
 	char line[96] = "#### ", *o = line + 5;
@@ -105,61 +105,61 @@ static void sim_dump(const struct sim_case *k)
 
 static int sim_refusals(void)
 {
-	struct fenykl_hud_elem bad = { .x = 2, .y = 0, .w = 40, .h = 36 };
-	struct fenykl_hud_elem *e = &cases[0].e;
+	struct fovea_hud_elem bad = { .x = 2, .y = 0, .w = 40, .h = 36 };
+	struct fovea_hud_elem *e = &cases[0].e;
 	uint32_t pub = e->pub;
 
-	if (fenykl_hud_add(&bad) != FENYKL_HUD_ERECT)
+	if (fovea_hud_add(&bad) != FOVEA_HUD_ERECT)
 		return 0;
-	bad = (struct fenykl_hud_elem){ .x = 700, .y = 0, .w = 40, .h = 36 };
-	if (fenykl_hud_add(&bad) != FENYKL_HUD_ERECT)
+	bad = (struct fovea_hud_elem){ .x = 700, .y = 0, .w = 40, .h = 36 };
+	if (fovea_hud_add(&bad) != FOVEA_HUD_ERECT)
 		return 0;
-	static char too_long[FENYKL_HUD_TEXT_MAX + 2];	/* one character past the limit */
+	static char too_long[FOVEA_HUD_TEXT_MAX + 2];	/* one character past the limit */
 
-	for (int i = 0; i <= FENYKL_HUD_TEXT_MAX; i++)
+	for (int i = 0; i <= FOVEA_HUD_TEXT_MAX; i++)
 		too_long[i] = (char)('0' + i % 10);
-	if (fenykl_hud_text(e, "1\x7f") != FENYKL_HUD_EGLYPH ||
-	    fenykl_hud_text(e, too_long) != FENYKL_HUD_EGLYPH)
+	if (fovea_hud_text(e, "1\x7f") != FOVEA_HUD_EGLYPH ||
+	    fovea_hud_text(e, too_long) != FOVEA_HUD_EGLYPH)
 		return 0;
 	sim_font_list[0] = 0;
-	int r = fenykl_hud_text(e, "1");
-	int lv_digits = fenykl_hud_text_width(FENYKL_HUD_LV, "-1.0:");
-	int lv_letter = fenykl_hud_text_width(FENYKL_HUD_LV, "1 m");
+	int r = fovea_hud_text(e, "1");
+	int lv_digits = fovea_hud_text_width(FOVEA_HUD_LV, "-1.0:");
+	int lv_letter = fovea_hud_text_width(FOVEA_HUD_LV, "1 m");
 
 	sim_font_list[0] = SIM_FONT_ID;
-	if (r != FENYKL_HUD_ENOFONT || e->pub != pub || lv_digits != 3 * 13 + 2 * 6 ||
-	    lv_letter != FENYKL_HUD_ENOFONT)
+	if (r != FOVEA_HUD_ENOFONT || e->pub != pub || lv_digits != 3 * 13 + 2 * 6 ||
+	    lv_letter != FOVEA_HUD_ENOFONT)
 		return 0;
-	if (fenykl_hud_text_width(FENYKL_HUD_LV, "1\x7f") != FENYKL_HUD_EGLYPH ||
-	    fenykl_hud_text_width(FENYKL_HUD_LV, "1\n.0-\n2") != 2 * 13 + 6)
+	if (fovea_hud_text_width(FOVEA_HUD_LV, "1\x7f") != FOVEA_HUD_EGLYPH ||
+	    fovea_hud_text_width(FOVEA_HUD_LV, "1\n.0-\n2") != 2 * 13 + 6)
 		return 0;
 	SIM_U32(SIM_IMAGE_TABLE) = 0;
-	r = fenykl_hud_text_width(FENYKL_HUD_LV, "1");
+	r = fovea_hud_text_width(FOVEA_HUD_LV, "1");
 	SIM_U32(SIM_IMAGE_TABLE) = (uint32_t)sim_images;
-	return r == FENYKL_HUD_EGLYPH;
+	return r == FOVEA_HUD_EGLYPH;
 }
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
 	(void)load_base;
 	(void)image_size;
-	struct fenykl_hud_buf buf[2];
-	struct fenykl_hud_stats st;
+	struct fovea_hud_buf buf[2];
+	struct fovea_hud_stats st;
 	int fail = 0;
 
 	sim_setup_memory();
 	sim_font_res[1] = (uint32_t)sim_font_list;
 	SIM_U32(SIM_FONT_RES) = (uint32_t)sim_font_res;
-	if (fenykl_hud_init(FENYKL_HUD_INFO_SCREENS, buf) != 0) {
+	if (fovea_hud_init(FOVEA_HUD_INFO_SCREENS, buf) != 0) {
 		sim_exit_code = SIM_FAIL_SETUP;
 		return;
 	}
 	for (unsigned int i = 0; i < SIM_CASES; i++) {
-		struct fenykl_hud_elem *e = &cases[i].e;
+		struct fovea_hud_elem *e = &cases[i].e;
 
 		sim_fill(SIM_BUF0, e, SIM_GUI);
 		sim_fill(SIM_BUF1, e, SIM_GUI);
-		if (fenykl_hud_add(e) != 0 || fenykl_hud_text(e, cases[i].text) != 0)
+		if (fovea_hud_add(e) != 0 || fovea_hud_text(e, cases[i].text) != 0)
 			fail |= SIM_FAIL_SETUP;
 		if (!sim_same(e))
 			fail |= SIM_FAIL_BOTH;
@@ -168,26 +168,26 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	if (!sim_refusals())
 		fail |= SIM_FAIL_REFUSE;
 
-	struct fenykl_hud_elem *e = &cases[0].e;
+	struct fovea_hud_elem *e = &cases[0].e;
 
 	/* The GUI's batch painted over the box in buffer 1, which is about to be shown. */
 	sim_fill(SIM_BUF1, e, SIM_GUI);
 	SIM_U8(SIM_DRAW_BUF) = 1;
-	fenykl_hud_frame(0);
-	fenykl_hud_get_stats(&st);
+	fovea_hud_frame(0);
+	fovea_hud_get_stats(&st);
 	if (!sim_same(e) || st.erased != 1 || st.drawn != SIM_CASES || st.shows != 1)
 		fail |= SIM_FAIL_FRAME;
 
 	/* A screen without the HUD: nothing copied; the first copy afterwards is no erase. */
 	sim_set_hidden();
 	sim_fill(SIM_BUF1, e, SIM_GUI);
-	fenykl_hud_frame(0);
-	fenykl_hud_get_stats(&st);
+	fovea_hud_frame(0);
+	fovea_hud_get_stats(&st);
 	if (!sim_all(SIM_BUF1, e, SIM_GUI) || st.hidden != SIM_CASES)
 		fail |= SIM_FAIL_HIDDEN;
 	sim_set_visible();
-	fenykl_hud_frame(0);
-	fenykl_hud_get_stats(&st);
+	fovea_hud_frame(0);
+	fovea_hud_get_stats(&st);
 	if (!sim_same(e) || st.erased != 1)
 		fail |= SIM_FAIL_HIDDEN;
 
@@ -196,44 +196,44 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	SIM_U16(SIM_ONE_LAYER) = 1;
 	SIM_U8(SIM_ONE_BUF) = 1;
 	sim_fill(SIM_BUF0, e, SIM_GUI);
-	fenykl_hud_frame(0);
-	fenykl_hud_get_stats(&st);
+	fovea_hud_frame(0);
+	fovea_hud_get_stats(&st);
 	if (!sim_same(e) || st.overrides != SIM_CASES)
 		fail |= SIM_FAIL_OVERRIDE;
 	SIM_U8(SIM_ONE_MODE) = 0;
 
 	sim_fill(SIM_BUF1, e, SIM_GUI);
-	fenykl_hud_frame(1);
-	fenykl_hud_get_stats(&st);
+	fovea_hud_frame(1);
+	fovea_hud_get_stats(&st);
 	if (!sim_all(SIM_BUF1, e, SIM_GUI) || st.shows != 4 || st.updates != 5)
 		fail |= SIM_FAIL_FRAME;
 
-	fenykl_hud_hide(e);
-	if (!sim_all(SIM_BUF0, e, FENYKL_HUD_CLEAR) || !sim_all(SIM_BUF1, e, FENYKL_HUD_CLEAR))
+	fovea_hud_hide(e);
+	if (!sim_all(SIM_BUF0, e, FOVEA_HUD_CLEAR) || !sim_all(SIM_BUF1, e, FOVEA_HUD_CLEAR))
 		fail |= SIM_FAIL_HIDE;
 	for (int t = 0; t < 3; t++) {
 		sim_fill(SIM_BUF0, e, SIM_GUI);
-		fenykl_hud_frame(0);
-		fenykl_hud_tick();
-		if (sim_all(SIM_BUF0, e, FENYKL_HUD_CLEAR) != (t < 2))
+		fovea_hud_frame(0);
+		fovea_hud_tick();
+		if (sim_all(SIM_BUF0, e, FOVEA_HUD_CLEAR) != (t < 2))
 			fail |= SIM_FAIL_HIDE;
 	}
 
 	/* Layer 1 masked: published, not painted; the first unmasked frame draws it. A buffer that
 	   still holds an older value of an element is no erase. */
-	fenykl_hud_get_stats(&st);
+	fovea_hud_get_stats(&st);
 	uint32_t erased = st.erased;
 
 	SIM_U16(SIM_HIDE_MASK) = 0x10;
 	sim_fill(SIM_BUF0, e, SIM_GUI);
-	if (fenykl_hud_text(e, "inf") != 0 || !sim_all(SIM_BUF0, e, SIM_GUI) ||
-	    fenykl_hud_text(&cases[1].e, "9") != 0)
+	if (fovea_hud_text(e, "inf") != 0 || !sim_all(SIM_BUF0, e, SIM_GUI) ||
+	    fovea_hud_text(&cases[1].e, "9") != 0)
 		fail |= SIM_FAIL_MASK;
 	SIM_U16(SIM_HIDE_MASK) = 0;
 	SIM_U8(SIM_DRAW_BUF) = 0;
-	fenykl_hud_frame(0);
-	fenykl_hud_get_stats(&st);
-	if (sim_all(SIM_BUF0, e, SIM_GUI) || sim_all(SIM_BUF0, e, FENYKL_HUD_BLACK) ||
+	fovea_hud_frame(0);
+	fovea_hud_get_stats(&st);
+	if (sim_all(SIM_BUF0, e, SIM_GUI) || sim_all(SIM_BUF0, e, FOVEA_HUD_BLACK) ||
 	    st.erased != erased)
 		fail |= SIM_FAIL_MASK;
 
@@ -241,20 +241,20 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	   after which the hook skips it and a text takes new ones. */
 	unsigned int frees = sim_frees;
 
-	if (fenykl_hud_add(&sim_lazy) != 0 || sim_lazy.bmp[0] || sim_lazy.bmp[1] ||
-	    fenykl_hud_text(&sim_lazy, "1") != 0 || !sim_lazy.bmp[0] || !sim_lazy.bmp[1] ||
+	if (fovea_hud_add(&sim_lazy) != 0 || sim_lazy.bmp[0] || sim_lazy.bmp[1] ||
+	    fovea_hud_text(&sim_lazy, "1") != 0 || !sim_lazy.bmp[0] || !sim_lazy.bmp[1] ||
 	    !sim_same(&sim_lazy))
 		fail |= SIM_FAIL_HIDE;
-	fenykl_hud_hide(&sim_lazy);
-	fenykl_hud_tick();
+	fovea_hud_hide(&sim_lazy);
+	fovea_hud_tick();
 	if (!sim_lazy.bmp[0] || sim_frees != frees)
 		fail |= SIM_FAIL_HIDE;
-	fenykl_hud_tick();
+	fovea_hud_tick();
 	if (sim_lazy.bmp[0] || sim_lazy.bmp[1] || sim_frees != frees + 2)
 		fail |= SIM_FAIL_HIDE;
 	sim_fill(SIM_BUF0, &sim_lazy, SIM_GUI);
-	fenykl_hud_frame(0);
-	if (!sim_all(SIM_BUF0, &sim_lazy, SIM_GUI) || fenykl_hud_text(&sim_lazy, "2") != 0 ||
+	fovea_hud_frame(0);
+	if (!sim_all(SIM_BUF0, &sim_lazy, SIM_GUI) || fovea_hud_text(&sim_lazy, "2") != 0 ||
 	    !sim_lazy.bmp[0] || !sim_same(&sim_lazy))
 		fail |= SIM_FAIL_HIDE;
 	sim_exit_code = (uint32_t)fail;

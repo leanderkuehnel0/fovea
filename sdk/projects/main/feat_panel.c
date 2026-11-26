@@ -8,14 +8,14 @@
  *       Grain     Medium
  *  Grain size      Fine
  *
- * UP / DOWN pick a row (wrapping), LEFT / RIGHT change its option through fenykl_cfg_set, so a
+ * UP / DOWN pick a row (wrapping), LEFT / RIGHT change its option through fovea_cfg_set, so a
  * change is saved like one made in the menu, and the look shows in live view at once. OK, MENU,
  * INFO, Fn or a half press close it (a half press still focuses: it is not claimed), and so do
  * leaving live view, a screen without the HUD, and MAIN_PANEL_IDLE_MS without a key.
  *
  * Keys: a key handler of the key layer (sdk/docs/key.md) claims the arrows, OK, MENU and INFO only
  * while the panel is open in live view, and queues them for the plugin task; the task applies them,
- * because fenykl_cfg_set and the HUD calls are task-only. Fn is the Fn override's (main_fn.c), whose
+ * because fovea_cfg_set and the HUD calls are task-only. Fn is the Fn override's (main_fn.c), whose
  * film action toggles the panel. Not checked on the camera: the stock hold behaviour of the arrows
  * in live view (key.md 3.1); a held arrow is taken as one step.
  *
@@ -41,22 +41,22 @@
 #define FEAT_PANEL_VALUE_MAX 16u	/* one value's text */
 #define FEAT_PANEL_TEXT_MAX (FEAT_PANEL_ROWS * (FEAT_PANEL_VALUE_MAX + 1u))
 
-extern const struct fenykl_cfg_opt fenykl_cfg_main_film_id, fenykl_cfg_main_film_pct,
-	fenykl_cfg_main_film_warm, fenykl_cfg_main_grain_level, fenykl_cfg_main_grain_size;
+extern const struct fovea_cfg_opt fovea_cfg_main_film_id, fovea_cfg_main_film_pct,
+	fovea_cfg_main_film_warm, fovea_cfg_main_grain_level, fovea_cfg_main_grain_size;
 
 struct feat_panel_row {
 	const char *label;
-	const struct fenykl_cfg_opt *opt;
+	const struct fovea_cfg_opt *opt;
 	const char *unit;	/* INT: after the number */
 	bool sign;		/* INT: "+" before positive values */
 };
 
 static const struct feat_panel_row feat_panel_rows[FEAT_PANEL_ROWS] = {
-	{ "Look", &fenykl_cfg_main_film_id, NULL, false },
-	{ "Strength", &fenykl_cfg_main_film_pct, "%", false },
-	{ "Warmth", &fenykl_cfg_main_film_warm, NULL, true },
-	{ "Grain", &fenykl_cfg_main_grain_level, NULL, false },
-	{ "Grain size", &fenykl_cfg_main_grain_size, NULL, false },
+	{ "Look", &fovea_cfg_main_film_id, NULL, false },
+	{ "Strength", &fovea_cfg_main_film_pct, "%", false },
+	{ "Warmth", &fovea_cfg_main_film_warm, NULL, true },
+	{ "Grain", &fovea_cfg_main_grain_level, NULL, false },
+	{ "Grain size", &fovea_cfg_main_grain_size, NULL, false },
 };
 
 enum { FEAT_PANEL_LABELS, FEAT_PANEL_LARROW, FEAT_PANEL_VALUES, FEAT_PANEL_RARROW, FEAT_PANEL_N };
@@ -64,12 +64,12 @@ enum { FEAT_PANEL_LABELS, FEAT_PANEL_LARROW, FEAT_PANEL_VALUES, FEAT_PANEL_RARRO
 #define FEAT_PANEL_ELEM(ex, ew, al, ik)						\
 	{									\
 		.x = (ex), .y = MAIN_LAYOUT_PANEL_Y, .w = (ew), .h = MAIN_LAYOUT_PANEL_H,	\
-		.bg = FENYKL_HUD_TRANSLUCENT, .align = (al), .style = FENYKL_HUD_LV,	\
+		.bg = FOVEA_HUD_TRANSLUCENT, .align = (al), .style = FOVEA_HUD_LV,	\
 		.ink = ik, .lazy = true,					\
 	}
 
 struct feat_panel_state {
-	struct fenykl_hud_elem e[FEAT_PANEL_N];
+	struct fovea_hud_elem e[FEAT_PANEL_N];
 	bool added;
 	volatile bool open;		/* read by the key hook */
 	unsigned int sel;		/* selected row, kept between openings */
@@ -87,23 +87,23 @@ struct feat_panel_state {
 static struct feat_panel_state feat_panel_st = {
 	.e = {
 		[FEAT_PANEL_LABELS] = FEAT_PANEL_ELEM(MAIN_LAYOUT_PANEL_X, MAIN_LAYOUT_PANEL_LABEL_W,
-						      FENYKL_HUD_RIGHT, FENYKL_HUD_WHITE),
+						      FOVEA_HUD_RIGHT, FOVEA_HUD_WHITE),
 		[FEAT_PANEL_LARROW] = FEAT_PANEL_ELEM(MAIN_LAYOUT_PANEL_X + MAIN_LAYOUT_PANEL_LABEL_W,
-						      MAIN_LAYOUT_PANEL_ARROW_W, FENYKL_HUD_CENTER,
-						      FENYKL_HUD_WHITE),
+						      MAIN_LAYOUT_PANEL_ARROW_W, FOVEA_HUD_CENTER,
+						      FOVEA_HUD_WHITE),
 		[FEAT_PANEL_VALUES] = FEAT_PANEL_ELEM(MAIN_LAYOUT_PANEL_X + MAIN_LAYOUT_PANEL_LABEL_W +
 							      MAIN_LAYOUT_PANEL_ARROW_W,
-						      MAIN_LAYOUT_PANEL_VALUE_W, FENYKL_HUD_CENTER,
-						      FENYKL_HUD_YELLOW),
+						      MAIN_LAYOUT_PANEL_VALUE_W, FOVEA_HUD_CENTER,
+						      FOVEA_HUD_YELLOW),
 		[FEAT_PANEL_RARROW] = FEAT_PANEL_ELEM(MAIN_LAYOUT_PANEL_X + MAIN_LAYOUT_PANEL_LABEL_W +
 							      MAIN_LAYOUT_PANEL_ARROW_W +
 							      MAIN_LAYOUT_PANEL_VALUE_W,
-						      MAIN_LAYOUT_PANEL_ARROW_W, FENYKL_HUD_CENTER,
-						      FENYKL_HUD_WHITE),
+						      MAIN_LAYOUT_PANEL_ARROW_W, FOVEA_HUD_CENTER,
+						      FOVEA_HUD_WHITE),
 	},
 };
 
-static FENYKL_LOG_MODULE(feat_panel_log, "panel", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(feat_panel_log, "panel", FOVEA_LOG_INFO);
 
 bool main_panel_is_open(void)
 {
@@ -114,16 +114,16 @@ bool main_panel_is_open(void)
 
 static bool feat_panel_live(uint16_t gui)
 {
-	return FENYKL_GUI_SUPER(gui) == FENYKL_GUI_SS_REC;
+	return FOVEA_GUI_SUPER(gui) == FOVEA_GUI_SS_REC;
 }
 
-static bool feat_panel_claim(enum fenykl_key key, uint16_t gui, void *arg)
+static bool feat_panel_claim(enum fovea_key key, uint16_t gui, void *arg)
 {
 	(void)arg;
-	return feat_panel_st.open && key != FENYKL_KEY_HALF && feat_panel_live(gui);
+	return feat_panel_st.open && key != FOVEA_KEY_HALF && feat_panel_live(gui);
 }
 
-static void feat_panel_push(enum fenykl_key key)
+static void feat_panel_push(enum fovea_key key)
 {
 	struct feat_panel_state *st = &feat_panel_st;
 	uint32_t h = st->head;
@@ -136,21 +136,21 @@ static void feat_panel_push(enum fenykl_key key)
 	st->head = h + 1u;		/* one word store: the task sees the key, then the head */
 }
 
-static void feat_panel_on_key(const struct fenykl_key_event *ev, void *arg)
+static void feat_panel_on_key(const struct fovea_key_event *ev, void *arg)
 {
 	(void)arg;
-	if (ev->kind == FENYKL_KEY_SHORT || ev->kind == FENYKL_KEY_LONG)
+	if (ev->kind == FOVEA_KEY_SHORT || ev->kind == FOVEA_KEY_LONG)
 		feat_panel_push(ev->key);
-	else if (ev->kind == FENYKL_KEY_PRESS && ev->key == FENYKL_KEY_HALF && feat_panel_st.open)
-		feat_panel_push(FENYKL_KEY_HALF);
+	else if (ev->kind == FOVEA_KEY_PRESS && ev->key == FOVEA_KEY_HALF && feat_panel_st.open)
+		feat_panel_push(FOVEA_KEY_HALF);
 }
 
-static struct fenykl_key_handler feat_panel_key = {
+static struct fovea_key_handler feat_panel_key = {
 	.name = "panel",
-	.keys = FENYKL_KEY_BIT(FENYKL_KEY_UP) | FENYKL_KEY_BIT(FENYKL_KEY_DOWN) |
-		FENYKL_KEY_BIT(FENYKL_KEY_LEFT) | FENYKL_KEY_BIT(FENYKL_KEY_RIGHT) |
-		FENYKL_KEY_BIT(FENYKL_KEY_OK) | FENYKL_KEY_BIT(FENYKL_KEY_MENU) |
-		FENYKL_KEY_BIT(FENYKL_KEY_INFO) | FENYKL_KEY_BIT(FENYKL_KEY_HALF),
+	.keys = FOVEA_KEY_BIT(FOVEA_KEY_UP) | FOVEA_KEY_BIT(FOVEA_KEY_DOWN) |
+		FOVEA_KEY_BIT(FOVEA_KEY_LEFT) | FOVEA_KEY_BIT(FOVEA_KEY_RIGHT) |
+		FOVEA_KEY_BIT(FOVEA_KEY_OK) | FOVEA_KEY_BIT(FOVEA_KEY_MENU) |
+		FOVEA_KEY_BIT(FOVEA_KEY_INFO) | FOVEA_KEY_BIT(FOVEA_KEY_HALF),
 	.claim = feat_panel_claim,
 	.on = feat_panel_on_key,
 	.enabled = true,
@@ -167,21 +167,21 @@ static void feat_panel_append(char *s, unsigned int *n, unsigned int max, const 
 
 static void feat_panel_value_text(const struct feat_panel_row *r, int32_t v, char *s)
 {
-	const struct fenykl_cfg_opt *o = r->opt;
+	const struct fovea_cfg_opt *o = r->opt;
 	unsigned int n = 0;
 	char num[12];
 
 	s[0] = 0;
 	switch (o->type) {
-	case FENYKL_CFG_BOOL:
+	case FOVEA_CFG_BOOL:
 		feat_panel_append(s, &n, FEAT_PANEL_VALUE_MAX, v ? "On" : "Off");
 		break;
-	case FENYKL_CFG_ENUM:
+	case FOVEA_CFG_ENUM:
 		feat_panel_append(s, &n, FEAT_PANEL_VALUE_MAX,
 				  o->texts ? o->texts[v] : o->names[v]);
 		break;
 	default:
-		fenykl_sprintf(num, r->sign && v > 0 ? "+%d" : "%d", v);
+		fovea_sprintf(num, r->sign && v > 0 ? "+%d" : "%d", v);
 		feat_panel_append(s, &n, FEAT_PANEL_VALUE_MAX, num);
 		if (r->unit)
 			feat_panel_append(s, &n, FEAT_PANEL_VALUE_MAX, r->unit);
@@ -192,7 +192,7 @@ static void feat_panel_value_text(const struct feat_panel_row *r, int32_t v, cha
 static void feat_panel_hide(struct feat_panel_state *st)
 {
 	for (unsigned int i = 0; i < FEAT_PANEL_N; i++)
-		fenykl_hud_hide(&st->e[i]);
+		fovea_hud_hide(&st->e[i]);
 }
 
 static void feat_panel_close(struct feat_panel_state *st, const char *why)
@@ -201,7 +201,7 @@ static void feat_panel_close(struct feat_panel_state *st, const char *why)
 		return;
 	st->open = false;
 	feat_panel_hide(st);
-	fenykl_log_info(&feat_panel_log, "closed (%s)", why);
+	fovea_log_info(&feat_panel_log, "closed (%s)", why);
 }
 
 static int feat_panel_draw(struct feat_panel_state *st)
@@ -234,12 +234,12 @@ static int feat_panel_draw(struct feat_panel_state *st)
 	}
 	left[na] = right[na] = 0;
 	st->shown_sel = st->sel;
-	r |= fenykl_hud_text(&st->e[FEAT_PANEL_LABELS], labels);
-	r |= fenykl_hud_text(&st->e[FEAT_PANEL_LARROW], left);
-	r |= fenykl_hud_text(&st->e[FEAT_PANEL_VALUES], values);
-	r |= fenykl_hud_text(&st->e[FEAT_PANEL_RARROW], right);
+	r |= fovea_hud_text(&st->e[FEAT_PANEL_LABELS], labels);
+	r |= fovea_hud_text(&st->e[FEAT_PANEL_LARROW], left);
+	r |= fovea_hud_text(&st->e[FEAT_PANEL_VALUES], values);
+	r |= fovea_hud_text(&st->e[FEAT_PANEL_RARROW], right);
 	if (r && st->draw_fail++ == 0)
-		fenykl_log_warn(&feat_panel_log, "draw failed %d", r);
+		fovea_log_warn(&feat_panel_log, "draw failed %d", r);
 	return r;
 }
 
@@ -253,8 +253,8 @@ void main_panel_toggle(void)
 		feat_panel_close(st, "Fn");
 		return;
 	}
-	if (!feat_panel_live(fenykl_gui_state()) || !fenykl_hud_visible()) {
-		fenykl_log_info(&feat_panel_log, "Fn: not opened (no HUD on this screen)");
+	if (!feat_panel_live(fovea_gui_state()) || !fovea_hud_visible()) {
+		fovea_log_info(&feat_panel_log, "Fn: not opened (no HUD on this screen)");
 		return;
 	}
 	st->tail = st->head;		/* keys from before the opening do not count */
@@ -265,19 +265,19 @@ void main_panel_toggle(void)
 	}
 	st->open = true;
 	st->opens++;
-	fenykl_log_info(&feat_panel_log, "opened on %s", feat_panel_rows[st->sel].label);
+	fovea_log_info(&feat_panel_log, "opened on %s", feat_panel_rows[st->sel].label);
 }
 
 /* LEFT (-1) or RIGHT (+1) on the selected row. */
 static void feat_panel_change(struct feat_panel_state *st, int dir)
 {
-	const struct fenykl_cfg_opt *o = feat_panel_rows[st->sel].opt;
+	const struct fovea_cfg_opt *o = feat_panel_rows[st->sel].opt;
 	int32_t v = *o->value, nv;
 	int r;
 
-	if (o->type == FENYKL_CFG_BOOL) {
+	if (o->type == FOVEA_CFG_BOOL) {
 		nv = !v;
-	} else if (o->type == FENYKL_CFG_ENUM) {
+	} else if (o->type == FOVEA_CFG_ENUM) {
 		int32_t n = o->max - o->min + 1;
 
 		nv = o->min + ((v - o->min + dir) % n + n) % n;	/* wraps */
@@ -287,33 +287,33 @@ static void feat_panel_change(struct feat_panel_state *st, int dir)
 	}
 	if (nv == v)
 		return;
-	r = fenykl_cfg_set(o, nv);
+	r = fovea_cfg_set(o, nv);
 	if (r) {
 		st->set_fail++;
-		fenykl_log_err(&feat_panel_log, "set %s = %d: %d", o->name, nv, r);
+		fovea_log_err(&feat_panel_log, "set %s = %d: %d", o->name, nv, r);
 	} else {
 		st->sets++;
 	}
 }
 
-static void feat_panel_key_task(struct feat_panel_state *st, enum fenykl_key key)
+static void feat_panel_key_task(struct feat_panel_state *st, enum fovea_key key)
 {
 	st->keys++;
 	st->idle = 0;
 	switch (key) {
-	case FENYKL_KEY_UP:
+	case FOVEA_KEY_UP:
 		st->sel = (st->sel + FEAT_PANEL_ROWS - 1u) % FEAT_PANEL_ROWS;
 		break;
-	case FENYKL_KEY_DOWN:
+	case FOVEA_KEY_DOWN:
 		st->sel = (st->sel + 1u) % FEAT_PANEL_ROWS;
 		break;
-	case FENYKL_KEY_LEFT:
+	case FOVEA_KEY_LEFT:
 		feat_panel_change(st, -1);
 		break;
-	case FENYKL_KEY_RIGHT:
+	case FOVEA_KEY_RIGHT:
 		feat_panel_change(st, 1);
 		break;
-	case FENYKL_KEY_HALF:
+	case FOVEA_KEY_HALF:
 		feat_panel_close(st, "half press");
 		break;
 	default:		/* OK, MENU, INFO */
@@ -330,7 +330,7 @@ static void feat_panel_tick(void)
 	if (!st->added)
 		return;
 	while (st->tail != st->head) {
-		enum fenykl_key key = (enum fenykl_key)st->q[st->tail & (FEAT_PANEL_Q - 1u)];
+		enum fovea_key key = (enum fovea_key)st->q[st->tail & (FEAT_PANEL_Q - 1u)];
 
 		st->tail++;
 		if (st->open)
@@ -338,7 +338,7 @@ static void feat_panel_tick(void)
 	}
 	if (!st->open)
 		return;
-	if (!feat_panel_live(fenykl_gui_state()) || !fenykl_hud_visible()) {
+	if (!feat_panel_live(fovea_gui_state()) || !fovea_hud_visible()) {
 		feat_panel_close(st, "left live view");
 		return;
 	}
@@ -359,17 +359,17 @@ static void feat_panel_check_widths(struct feat_panel_state *st)
 
 	for (unsigned int i = 0; i < FEAT_PANEL_ROWS; i++) {
 		const struct feat_panel_row *row = &feat_panel_rows[i];
-		int lw = fenykl_hud_text_width(FENYKL_HUD_LV, row->label);
+		int lw = fovea_hud_text_width(FOVEA_HUD_LV, row->label);
 
-		if (lw + FENYKL_HUD_LV_MARGIN > st->e[FEAT_PANEL_LABELS].w)
-			fenykl_log_warn(&feat_panel_log, "label %s: %d px", row->label, lw);
+		if (lw + FOVEA_HUD_LV_MARGIN > st->e[FEAT_PANEL_LABELS].w)
+			fovea_log_warn(&feat_panel_log, "label %s: %d px", row->label, lw);
 		for (int32_t x = row->opt->min; x <= row->opt->max; x += row->opt->step) {
 			int w;
 
 			feat_panel_value_text(row, x, v);
-			w = fenykl_hud_text_width(FENYKL_HUD_LV, v);
-			if (w + 2 * FENYKL_HUD_LV_MARGIN > st->e[FEAT_PANEL_VALUES].w)
-				fenykl_log_warn(&feat_panel_log, "value %s: %d px > %d", v, w,
+			w = fovea_hud_text_width(FOVEA_HUD_LV, v);
+			if (w + 2 * FOVEA_HUD_LV_MARGIN > st->e[FEAT_PANEL_VALUES].w)
+				fovea_log_warn(&feat_panel_log, "value %s: %d px > %d", v, w,
 						st->e[FEAT_PANEL_VALUES].w);
 		}
 	}
@@ -381,21 +381,21 @@ static int feat_panel_start(void)
 	int r = 0;
 
 	for (unsigned int i = 0; i < FEAT_PANEL_N && !r; i++)
-		r = fenykl_hud_add(&st->e[i]);
+		r = fovea_hud_add(&st->e[i]);
 	if (r) {
-		fenykl_log_err(&feat_panel_log, "add %d: no panel", r);
+		fovea_log_err(&feat_panel_log, "add %d: no panel", r);
 		return r;
 	}
-	r = fenykl_key_add(&feat_panel_key);
+	r = fovea_key_add(&feat_panel_key);
 	if (!r)
-		r = fenykl_key_install();
+		r = fovea_key_install();
 	if (r) {
-		fenykl_log_err(&feat_panel_log, "keys %d: no panel", r);
+		fovea_log_err(&feat_panel_log, "keys %d: no panel", r);
 		return r;
 	}
 	st->added = true;
 	feat_panel_check_widths(st);
-	fenykl_log_info(&feat_panel_log, "panel %dx%d at (%d,%d)",
+	fovea_log_info(&feat_panel_log, "panel %dx%d at (%d,%d)",
 			MAIN_LAYOUT_PANEL_LABEL_W + 2 * MAIN_LAYOUT_PANEL_ARROW_W +
 				MAIN_LAYOUT_PANEL_VALUE_W,
 			MAIN_LAYOUT_PANEL_H, MAIN_LAYOUT_PANEL_X, MAIN_LAYOUT_PANEL_Y);
@@ -411,9 +411,9 @@ static void feat_panel_status(void)
 {
 	const struct feat_panel_state *st = &feat_panel_st;
 
-	fenykl_log_info(&feat_panel_log, "panel %s: opens %u keys %u sets %u", st->open ? "open" : "closed",
+	fovea_log_info(&feat_panel_log, "panel %s: opens %u keys %u sets %u", st->open ? "open" : "closed",
 			st->opens, st->keys, st->sets);
-	fenykl_log_info(&feat_panel_log, "  set_fail %u dropped %u draw_fail %u", st->set_fail,
+	fovea_log_info(&feat_panel_log, "  set_fail %u dropped %u draw_fail %u", st->set_fail,
 			st->dropped, st->draw_fail);
 }
 

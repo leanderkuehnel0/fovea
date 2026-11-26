@@ -1,5 +1,5 @@
 # Firmware functions callable from plugins (E-PL3 v1.6 main-code-01 run addresses).
-# `fenykl plugin build` turns this into fenykl_fw.h (prototypes fw_<name>), assembly thunks and the
+# `fovea plugin build` turns this into fovea_fw.h (prototypes fw_<name>), assembly thunks and the
 # address symbols. One table per function:
 #
 #   address   run address of the function
@@ -625,13 +625,13 @@ args = ["a const void *param"]
 note = "ret [d2,d3,a2,a3],0x54 at 0x6E85CB6D (only RET); all 6 CALLs (0x6EB93BE1 hfw_osd_set_order, 0x6EB98D26 startHighlightShadow, 0x6EC8C6CB, 0x6ED920A9 Disp_LayerCustom, 0x6EDF5976, 0x6EDFC7DA) use [d2,d3,a2,a3],0x54. A0 = {bg *, img1 *, img2 *, img3 *, osd1 *, osd2 *, osd3 *, u32 osd_blink_cycle (-1 = keep), s8 osd_mixorder (+0x20, -1 = keep), u8 color_range (+0x21, -1 = keep)}; a layer is {from_area *, from_target *, from_coordinate *, to_target *, to_coordinate * ({u16, u16} each), u32 address_trans[2], u8 layer_type}, NULL = untouched. Posts DISPLAY command 6 (disp_layer_custom 0x6E892EB9: crop, stride, position, scaler, img2 shadow 0x6034C884 = address_trans[0]) through api_post_to_task 0x6E861A15 (synchronous) and returns its exthu status"
 
 # Callbacks: signatures the firmware enters plugin code with (sdk/README.md, Callbacks and slots).
-# FENYKL_CALLBACK(<name>, fn) gives a C function a reverse entry stub for it; fw_call_<name>(addr, ...)
+# FOVEA_CALLBACK(<name>, fn) gives a C function a reverse entry stub for it; fw_call_<name>(addr, ...)
 # calls a firmware function pointer with it. Fields:
 #   entry     "calls" (through a pointer: the callee saves and allocates itself), or "call" with
 #             saves and frame as for functions (the caller's CALL carries the callee's operands)
 #   evidence, returns, args, note as for functions; only 32-bit scalars, no "..."
 #
-# Slots: aligned pointer words the firmware calls through (FENYKL_SLOT_REPLACE). Fields:
+# Slots: aligned pointer words the firmware calls through (FOVEA_SLOT_REPLACE). Fields:
 #   address   run address of the word
 #   callback  the signature the firmware calls it with (a [callbacks.<name>] table)
 #   expected  its stock value when a plugin runs, also the original that fw_orig_<slot> calls
@@ -690,7 +690,7 @@ cpu1_evidence = "static only: core map: usrset_call_change_cb 0x6E8D3411 cpu0 (t
 note = "set once by the usrsetmgr init (mov 0x6EC0A5DB,a0; call usrset_set_change_cb 0x6E8D3408 at 0x6EC08F6C), the only reference to 0x6EC0A5DB in main-code-01. Not set before the HFW starts: check before replacing"
 
 # Data: firmware addresses the SDK and its plugins use as values (sdk/README.md, Firmware data).
-# `[data.<name>]` becomes `#define FW_<NAME> 0x...u` in fenykl_fw.h. Fields:
+# `[data.<name>]` becomes `#define FW_<NAME> 0x...u` in fovea_fw.h. Fields:
 #   address   the address (RAM, table, MMIO register or the bound of an address range)
 #   type      what lives there, in C terms ("u8", "u32 -> take_focus", "struct osd_vram *[6]",
 #             "code" for a function address compared against, "bound" for a range limit)
@@ -710,7 +710,7 @@ note = "start of cached DRAM (uncached alias 0xA0000000); firmware RAM up to ima
 address = 0x6E600000
 type = "bound"
 evidence = "high"
-note = "start of the firmware code image in DRAM (main-code-01 loads at 0x6E601420; the FENYKL.BIN payload sits in a hole inside the image)"
+note = "start of the firmware code image in DRAM (main-code-01 loads at 0x6E601420; the FOVEA.BIN payload sits in a hole inside the image)"
 
 [data.image_end]
 address = 0x6F381400
@@ -742,7 +742,7 @@ note = "end of main-code-01 text"
 address = 0x8050
 type = "u32"
 evidence = "high"
-note = "core id of the executing core: 0 CPU0, 1 CPU1 (read through FENYKL_CORE_ID in fenykl_target.h)"
+note = "core id of the executing core: 0 CPU0, 1 CPU1 (read through FOVEA_CORE_ID in fovea_target.h)"
 
 [data.kernel_core_ctx]
 address = 0x8FF00004
@@ -786,7 +786,7 @@ note = "timer_now: free-running 30-bit counter at 1 MHz, counting down, readable
 address = 0x60551630
 type = "u32"
 evidence = "high"
-note = "power-on factor of this boot, a key code (0x400 = GIO key 'UsbC': plugging the cable in switched the camera on): ui_key_gio_init 0x6E7121D5 maps the PMU wake register 0x98E00048 through the table 0x6E914248 into it, in usr_start_tasks before USTART1 starts; getter 0x6E70FEF6. The only other writer is ui_key_poweron_factor 0x6E71031E after a standby wake. Camera: fenykl_usb_attached skips the plugin on a cable-started boot and runs it on a power-button boot"
+note = "power-on factor of this boot, a key code (0x400 = GIO key 'UsbC': plugging the cable in switched the camera on): ui_key_gio_init 0x6E7121D5 maps the PMU wake register 0x98E00048 through the table 0x6E914248 into it, in usr_start_tasks before USTART1 starts; getter 0x6E70FEF6. The only other writer is ui_key_poweron_factor 0x6E71031E after a standby wake. Camera: fovea_usb_attached skips the plugin on a cable-started boot and runs it on a power-button boot"
 
 [data.fat_mounted]
 address = 0x6059C978

@@ -1,10 +1,10 @@
 /* Hook install/remove for the E-PL3. Publishes on this
    core only: CPU1 is neither stopped nor has its I-cache invalidated (README, Hooks). */
-#include <fenykl.h>
+#include <fovea.h>
 
 #define JMP_SIZE 5
 
-static void jmp_to_stub(const struct fenykl_hook *hook, uint8_t *out)
+static void jmp_to_stub(const struct fovea_hook *hook, uint8_t *out)
 {
 	uint32_t rel = hook->stub - hook->entry;
 
@@ -14,7 +14,7 @@ static void jmp_to_stub(const struct fenykl_hook *hook, uint8_t *out)
 }
 
 /* The entry holds `head`, followed by the rest of the stock span. */
-static int holds(const volatile uint8_t *entry, const struct fenykl_hook *hook, const uint8_t *head)
+static int holds(const volatile uint8_t *entry, const struct fovea_hook *hook, const uint8_t *head)
 {
 	for (int i = 0; i < hook->length; i++)
 		if (entry[i] != (i < JMP_SIZE ? head[i] : hook->original[i]))
@@ -22,16 +22,16 @@ static int holds(const volatile uint8_t *entry, const struct fenykl_hook *hook, 
 	return 1;
 }
 
-static int replace_locked(const struct fenykl_hook *hook, const uint8_t *from, const uint8_t *to)
+static int replace_locked(const struct fovea_hook *hook, const uint8_t *from, const uint8_t *to)
 {
 	/* Code is written and checked through the uncached alias; the CPU never wrote its cached alias. */
-	volatile uint8_t *entry = FENYKL_UNCACHED(hook->entry);
+	volatile uint8_t *entry = FOVEA_UNCACHED(hook->entry);
 
 	if (!holds(entry, hook, from))
-		return FENYKL_HOOK_EBYTES;
+		return FOVEA_HOOK_EBYTES;
 	for (int i = 0; i < JMP_SIZE; i++)
 		entry[i] = to[i];
-	int result = holds(entry, hook, to) ? 0 : FENYKL_HOOK_EVERIFY;
+	int result = holds(entry, hook, to) ? 0 : FOVEA_HOOK_EVERIFY;
 	/* Drop stale lines of the entry from this core's I-cache: invalidate(0) leaves it disabled. */
 	fw_cache_invalidate(0);
 	while (fw_cache_busy(0))
@@ -40,7 +40,7 @@ static int replace_locked(const struct fenykl_hook *hook, const uint8_t *from, c
 	return result;
 }
 
-static int replace(const struct fenykl_hook *hook, const uint8_t *from, const uint8_t *to)
+static int replace(const struct fovea_hook *hook, const uint8_t *from, const uint8_t *to)
 {
 	/* Write back dirty D-cache lines first, as the loader does, so none can land on the patch later. */
 	fw_dcache_purge_all_irqsafe();
@@ -51,7 +51,7 @@ static int replace(const struct fenykl_hook *hook, const uint8_t *from, const ui
 	return result;
 }
 
-int fenykl_hook_install(struct fenykl_hook *hook)
+int fovea_hook_install(struct fovea_hook *hook)
 {
 	uint8_t jmp[JMP_SIZE];
 
@@ -64,7 +64,7 @@ int fenykl_hook_install(struct fenykl_hook *hook)
 	return result;
 }
 
-int fenykl_hook_remove(struct fenykl_hook *hook)
+int fovea_hook_remove(struct fovea_hook *hook)
 {
 	uint8_t jmp[JMP_SIZE];
 

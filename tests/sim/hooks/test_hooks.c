@@ -1,4 +1,4 @@
-/* Hook mechanism in the fenykl SDK, run in the GDB
+/* Hook mechanism in the fovea SDK, run in the GDB
    simulator with sim_start.S and fw.S plus the irq/cache mocks of support.S. Ports the PoC
    scenarios and adds the stack-argument case the PoC lacked (stacksum). plugin_main sets
    sim_exit_code to the failure bit mask (0 = pass):
@@ -17,7 +17,7 @@
          mov_yc_resize_pass (CALL [d2,d3,a2,a3],0x14, relocated absolute load into A2): original
          result before install, hook sees both pointers and adds 0x100, registers and SP preserved
    (the simulator's exit status keeps 8 bits) */
-#include <fenykl.h>
+#include <fovea.h>
 
 int call_fw_caller(int event, int param, int flag);
 int call_fw_stackcaller(int a, int b, int c, int d);
@@ -37,7 +37,7 @@ static int observe(unsigned event, unsigned param, unsigned flag)
 	count++;
 	return fw_orig_simevent_post(event + 1, param, flag) + 0x1000;
 }
-FENYKL_HOOK(simevent_post, observe);
+FOVEA_HOOK(simevent_post, observe);
 
 static volatile int saw_c, saw_d;
 static int stackhook(unsigned a, unsigned b, unsigned c, unsigned d)
@@ -46,7 +46,7 @@ static int stackhook(unsigned a, unsigned b, unsigned c, unsigned d)
 	saw_d = d;
 	return 2 * fw_orig_stacksum(a, b, c, d);
 }
-FENYKL_HOOK(stacksum, stackhook);
+FOVEA_HOOK(stacksum, stackhook);
 
 static volatile int flushes, saw_dirty, saw_draw;
 static void flushhook(void)
@@ -56,7 +56,7 @@ static void flushhook(void)
 	saw_draw = GPI_DRAW_BUF;
 	fw_orig_gpi_flush();
 }
-FENYKL_HOOK(gpi_flush, flushhook);
+FOVEA_HOOK(gpi_flush, flushhook);
 
 static volatile int resizes;
 static void *volatile rs_in, *volatile rs_out;
@@ -67,12 +67,12 @@ static unsigned resizehook(void *in, void *out)
 	rs_out = out;
 	return fw_orig_mov_yc_resize_pass(in, out) + 0x100;
 }
-FENYKL_HOOK(mov_yc_resize_pass, resizehook);
+FOVEA_HOOK(mov_yc_resize_pass, resizehook);
 
 static uint8_t stock[6];
-static int entry_differs(struct fenykl_hook *h)
+static int entry_differs(struct fovea_hook *h)
 {
-	volatile uint8_t *entry = FENYKL_UNCACHED(h->entry);
+	volatile uint8_t *entry = FOVEA_UNCACHED(h->entry);
 	for (int i = 0; i < 6; i++)
 		if (entry[i] != stock[i])
 			return 1;
@@ -84,15 +84,15 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	(void)load_base;
 	(void)image_size;
 	int fail = 0;
-	volatile uint8_t *entry = FENYKL_UNCACHED(fenykl_hook_simevent_post.entry);
+	volatile uint8_t *entry = FOVEA_UNCACHED(fovea_hook_simevent_post.entry);
 
 	if (call_fw_caller(5, 7, 100) != 122)
 		fail |= 1;
 
 	for (int i = 0; i < 6; i++)
 		stock[i] = entry[i];
-	if (fenykl_hook_install(&fenykl_hook_simevent_post) != 0 ||
-	    fenykl_hook_install(&fenykl_hook_simevent_post) != 0)
+	if (fovea_hook_install(&fovea_hook_simevent_post) != 0 ||
+	    fovea_hook_install(&fovea_hook_simevent_post) != 0)
 		fail |= 2;
 	if (entry[0] != 0xdc)
 		fail |= 16;
@@ -103,35 +103,35 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	else if (r != 125 + 0x1000 || count != 1)
 		fail |= 4;
 
-	if (fenykl_hook_remove(&fenykl_hook_simevent_post) != 0 ||
-	    fenykl_hook_remove(&fenykl_hook_simevent_post) != 0 ||
+	if (fovea_hook_remove(&fovea_hook_simevent_post) != 0 ||
+	    fovea_hook_remove(&fovea_hook_simevent_post) != 0 ||
 	    call_fw_caller(5, 7, 100) != 122 || count != 1 ||
-	    entry_differs(&fenykl_hook_simevent_post))
+	    entry_differs(&fovea_hook_simevent_post))
 		fail |= 32;
 
 	if (call_fw_stackcaller(1, 2, 3, 4) != 10)
 		fail |= 64;
-	if (fenykl_hook_install(&fenykl_hook_stacksum) != 0 ||
+	if (fovea_hook_install(&fovea_hook_stacksum) != 0 ||
 	    call_fw_stackcaller(1, 2, 3, 4) != 20 || saw_c != 3 || saw_d != 4)
 		fail |= 64;
-	fenykl_hook_remove(&fenykl_hook_stacksum);
+	fovea_hook_remove(&fovea_hook_stacksum);
 
 	GPI_DRAW_BUF = 0;
 	GPI_DIRTY = 1;
-	if (fenykl_hook_install(&fenykl_hook_gpi_flush) != 0 || call_fw_flush_caller() != 0 ||
+	if (fovea_hook_install(&fovea_hook_gpi_flush) != 0 || call_fw_flush_caller() != 0 ||
 	    flushes != 1 || saw_dirty != 1 || saw_draw != 0 || GPI_DRAW_BUF != 1 || GPI_DIRTY != 0 ||
 	    call_fw_flush_caller() != 0 || flushes != 2 || GPI_DRAW_BUF != 1)
 		fail |= 128;
-	fenykl_hook_remove(&fenykl_hook_gpi_flush);
+	fovea_hook_remove(&fovea_hook_gpi_flush);
 
 	static const unsigned rin = 5, rout = 7; /* 5 + 2 * 7 + 0x300 */
 	CLIP_IMG_CTRL = 0x300;
 	if (call_fw_resize_caller(&rin, &rout) != 0x313 ||
-	    fenykl_hook_install(&fenykl_hook_mov_yc_resize_pass) != 0 ||
+	    fovea_hook_install(&fovea_hook_mov_yc_resize_pass) != 0 ||
 	    call_fw_resize_caller(&rin, &rout) != 0x413 || resizes != 1 || rs_in != &rin ||
 	    rs_out != &rout)
 		fail |= 128;
-	fenykl_hook_remove(&fenykl_hook_mov_yc_resize_pass);
+	fovea_hook_remove(&fovea_hook_mov_yc_resize_pass);
 
 	sim_exit_code = fail;
 }

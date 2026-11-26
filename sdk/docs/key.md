@@ -6,13 +6,13 @@ The rear dial posts no APPEVENT and is not part of the layer (section 5). A clai
 events but does **not** hide a hold from the firmware (section 3.1). Used by main's Fn override
 (short Fn runs the action, long Fn replays the stock function on release) and the Fn screenshot of
 birddetect6. Linked into every plugin, like all of `sdk/lib/`; a plugin that does not call
-`fenykl_key_*` gets no byte of it
+`fovea_key_*` gets no byte of it
 (`--gc-sections`).
 
 ## 1. What it does
 
 The key layer is one handler of the event layer (`docs/event.md`) at prio
-`FENYKL_KEY_EVENT_PRIO` (128). It looks at the key-class APPEVENTs (`0x0200cccc` press,
+`FOVEA_KEY_EVENT_PRIO` (128). It looks at the key-class APPEVENTs (`0x0200cccc` press,
 `0x0201cccc` release, `0x0202` mode dial value), maps the
 code to a named key and offers it to the plugin's **key handlers**:
 
@@ -23,27 +23,27 @@ code to a named key and offers it to the plugin's **key handlers**:
   the physical key and runs anyway, and `long_stock` hands back one late press (section 3.1).**
 - An unclaimed press passes to the firmware and every handler listing the key hears **PRESS**, and
   later **RELEASE**.
-- With `fenykl_key_tick()` from the plugin task, LONG (or the `long_stock` replay) fires at
+- With `fovea_key_tick()` from the plugin task, LONG (or the `long_stock` replay) fires at
   `long_us` while the key is still down instead of at the release.
 
 The firmware's own long press and auto-repeat (HFW `KeyCtrl`) exist only for keys the active screen
 registered; the key task posts plain press/release, so the layer times holds itself
-with the 1 MHz timer (`FENYKL_TIMER_NOW`, 30 bit, wrap-safe).
+with the 1 MHz timer (`FOVEA_TIMER_NOW`, 30 bit, wrap-safe).
 
 ## 2. API
 
-Header `sdk/include/key.h` (the reference). Errors are `FENYKL_KEY_E*` (negative), each also logged
-by module `key` (`fenykl_key_log`, default INFO; claims, shorts, longs, replays and busy presses are
-DEBUG lines: set `fenykl_key_log.level = FENYKL_LOG_DEBUG` to see them).
+Header `sdk/include/key.h` (the reference). Errors are `FOVEA_KEY_E*` (negative), each also logged
+by module `key` (`fovea_key_log`, default INFO; claims, shorts, longs, replays and busy presses are
+DEBUG lines: set `fovea_key_log.level = FOVEA_LOG_DEBUG` to see them).
 
 | Call | Context | Does |
 | --- | --- | --- |
-| `fenykl_key_add(h)` | any CPU0 context, before or after install | appends `h` (registration order decides between claims); `EARG` without `on`, with no or unknown key bits or `long_us >= FENYKL_KEY_LONG_MAX`; `EBUSY` if already added |
-| `fenykl_key_install()` | CPU0 task, not a handler | adds the layer's event handler (once) and calls `fenykl_event_install` (idempotent); `0` or `FENYKL_EVENT_E*` |
-| `fenykl_key_tick()` | plugin task, optional, every ~50 ms | LONG / the replay at `long_us` while held (section 3) |
-| `fenykl_key_get_stats(st)` | any | layer counters (section 4) |
-| `fenykl_key_inject(k)` | CPU0 task or handler | press + release of a button through the stock entry (`fenykl_event_inject`): the firmware acts, `ui_key_get_state` keeps reporting the key up; `EARG` for NONE and the mode dial |
-| `fenykl_gui_state()` | any | from `body.h` (key.h includes it): GUI super state << 8 \| state, the camera's own encoding; E-PL3: u8 bytes at 0x60702278, `FENYKL_GUI_SUPER()`, `FENYKL_GUI_SS_REC` (0x02, every live-view screen), `_MENU` (0x03), `_PLAY` (0x06) from `arch/epl3/fenykl_body.h`. A plugin for several cameras asks `fenykl_gui_live_view()` / `fenykl_gui_playback()` instead |
+| `fovea_key_add(h)` | any CPU0 context, before or after install | appends `h` (registration order decides between claims); `EARG` without `on`, with no or unknown key bits or `long_us >= FOVEA_KEY_LONG_MAX`; `EBUSY` if already added |
+| `fovea_key_install()` | CPU0 task, not a handler | adds the layer's event handler (once) and calls `fovea_event_install` (idempotent); `0` or `FOVEA_EVENT_E*` |
+| `fovea_key_tick()` | plugin task, optional, every ~50 ms | LONG / the replay at `long_us` while held (section 3) |
+| `fovea_key_get_stats(st)` | any | layer counters (section 4) |
+| `fovea_key_inject(k)` | CPU0 task or handler | press + release of a button through the stock entry (`fovea_event_inject`): the firmware acts, `ui_key_get_state` keeps reporting the key up; `EARG` for NONE and the mode dial |
+| `fovea_gui_state()` | any | from `body.h` (key.h includes it): GUI super state << 8 \| state, the camera's own encoding; E-PL3: u8 bytes at 0x60702278, `FOVEA_GUI_SUPER()`, `FOVEA_GUI_SS_REC` (0x02, every live-view screen), `_MENU` (0x03), `_PLAY` (0x06) from `arch/epl3/fovea_body.h`. A plugin for several cameras asks `fovea_gui_live_view()` / `fovea_gui_playback()` instead |
 
 A handler node is the plugin's static storage and stays added for the boot; `enabled = false`
 stops new claims and deliveries (a key it already holds still completes). The fields under
@@ -52,31 +52,31 @@ a release handed to the tick, and the counters `shorts`, `longs`, `replays`, `bu
 
 ```c
 /* claim runs in the event hook call that read gui, so the GUI now is the GUI at the press */
-static bool feat_claim(enum fenykl_key key, uint16_t gui, void *arg)
+static bool feat_claim(enum fovea_key key, uint16_t gui, void *arg)
 {
-	return fenykl_gui_live_view();		/* <body.h> */
+	return fovea_gui_live_view();		/* <body.h> */
 }
 
-static void feat_on_key(const struct fenykl_key_event *ev, void *arg)
+static void feat_on_key(const struct fovea_key_event *ev, void *arg)
 {
-	if (ev->kind == FENYKL_KEY_SHORT)
+	if (ev->kind == FOVEA_KEY_SHORT)
 		feat.req++;		/* the plugin task acts on it */
 }
 
-static struct fenykl_key_handler feat_key = {
-	.name = "feat", .keys = FENYKL_KEY_BIT(FENYKL_KEY_FN), .claim = feat_claim,
+static struct fovea_key_handler feat_key = {
+	.name = "feat", .keys = FOVEA_KEY_BIT(FOVEA_KEY_FN), .claim = feat_claim,
 	.on = feat_on_key, .long_stock = true, .enabled = true,
 };
 
 /* plugin_main: */
-	r = fenykl_key_add(&feat_key);
+	r = fovea_key_add(&feat_key);
 	if (!r)
-		r = fenykl_key_install();
+		r = fovea_key_install();
 ```
 
 ## 3. Semantics
 
-`struct fenykl_key_event` carries `key`, `kind`, `held_us` (RELEASE/SHORT/LONG: time since the
+`struct fovea_key_event` carries `key`, `kind`, `held_us` (RELEASE/SHORT/LONG: time since the
 press), `now_us`, `gui` (at the press for a completed hold, else at the event) and `from_tick`.
 Each handler holds at most one key.
 
@@ -87,7 +87,7 @@ Each handler holds at most one key.
 | press of another key | holding a key | not asked to claim (`busy++`, DEBUG line); a later handler may claim, else PASS + PRESS |
 | press of the held key again | holding it | as above with a WARN line: its release was lost (a handler below 128 consumed it) |
 | release, `held_us < long_us` | holding it | CONSUME; SHORT |
-| release, `held_us >= long_us`, `long_stock` | holding it | `fenykl_event_inject(press, saved param, saved flag)`, then the release PASSes and RELEASE goes to every enabled handler listing the key (`replays++`) |
+| release, `held_us >= long_us`, `long_stock` | holding it | `fovea_event_inject(press, saved param, saved flag)`, then the release PASSes and RELEASE goes to every enabled handler listing the key (`replays++`) |
 | release, `held_us >= long_us`, `!long_stock` | holding it | CONSUME; LONG, then RELEASE |
 | tick, `held_us >= long_us`, `long_stock` | holding it | the press is injected now (`replays++`); the hold ends, the real release passes later as an ordinary release |
 | tick, `held_us >= long_us`, `!long_stock` | holding it | LONG (`from_tick`); the release is then consumed with RELEASE only |
@@ -144,11 +144,11 @@ TCB 0xA07DF528; stack 0x6049E550, size 0x800 read from the TCB), SP 0x6049EBFC a
 at least 1452 of 2048 bytes with the event chain, the key layer and the probe's handlers: the probe
 filled up to SP - 256 and never saw a word below that touched, so 596 bytes used is an upper bound.
 Handlers there get the hook's limits; the event layer's handler rules apply (`docs/event.md` 4): no
-blocking firmware calls, no `fenykl_hud_text`/`draw`, no `fenykl_cfg_set`, no `fenykl_key_install`;
+blocking firmware calls, no `fovea_hud_text`/`draw`, no `fovea_cfg_set`, no `fovea_key_install`;
 small frames; state shared with the plugin task in single word stores (e.g. a `req++`).
-`fenykl_log_*`, `fenykl_event_inject` and `fenykl_key_inject` are allowed.
+`fovea_log_*`, `fovea_event_inject` and `fovea_key_inject` are allowed.
 
-Layer counters (`struct fenykl_key_stats`): `presses`, `releases`, `values` (mode dial), `claimed`
+Layer counters (`struct fovea_key_stats`): `presses`, `releases`, `values` (mode dial), `claimed`
 (presses and mode dial values a handler claimed), `unknown` and `last_unknown`, `ticks_long` (LONGs and
 replays the tick decided). Per handler, under `private`: `shorts`, `longs`, `replays`, `busy`.
 Plain increments, like the event layer's. Camera run (895 events, 80 key presses and
@@ -180,8 +180,8 @@ takes another path (unknown), so the layer offers no rear dial key.
 
 Design notes: there is no REPEAT kind, no `repeat_us` or repeat counters and no observer mode; the
 SDK fields sit in `private`. A released key replayed by `long_stock` is reported as RELEASE to
-every handler listing it, in the tick path and the release path alike. `fenykl_key_add` takes any
-CPU0 context, like `fenykl_event_add`.
+every handler listing it, in the tick path and the release path alike. `fovea_key_add` takes any
+CPU0 context, like `fovea_event_add`.
 
 ## 6. Tests
 
@@ -195,5 +195,5 @@ LONG + RELEASE; SHORT and replay across the 30-bit timer wrap; first claimer win
 nothing; busy handlers; the tick before and at `long_us` for both kinds, and a release posted while
 the tick delivers LONG arriving after it; claimed and passed mode dial values; unknown codes and
 classes (0x02031902 among them);
-a disabled holder completing; `add` errors and install idempotence; `fenykl_key_inject`; the
+a disabled holder completing; `add` errors and install idempotence; `fovea_key_inject`; the
 counters.

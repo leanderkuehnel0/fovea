@@ -1,7 +1,7 @@
 /* CPU1 worker runtime for the E-PL3: borrows
    the dormant CPU1 task 0x1002 SCHEAP_DEBUG, whose id nothing in the firmware references. Runs on
-   CPU0; the worker itself only reads the shared stop flag (fenykl_cpu1_stop_requested). */
-#include <fenykl.h>
+   CPU0; the worker itself only reads the shared stop flag (fovea_cpu1_stop_requested). */
+#include <fovea.h>
 
 #define TASK_ID 0x1002u
 /* k_tcb_table_cpu1 (KCB1+0xCC): TCB pointers by (id & 0xFFF) - 1, the TCBs are in uncached DRAM. */
@@ -26,16 +26,16 @@
 #define U16(tcb, off) (*(volatile uint16_t *)((tcb) + (off)))
 #define U32(tcb, off) (*(volatile uint32_t *)((tcb) + (off)))
 
-FENYKL_SHARED struct fenykl_cpu1_ctl fenykl_cpu1_ctl;
+FOVEA_SHARED struct fovea_cpu1_ctl fovea_cpu1_ctl;
 
 /* CPU1-private once started: whole cache lines, so no CPU0 data shares a line with it. */
 static uint8_t stack[STACK_SIZE] __attribute__((aligned(64)));
-static uint32_t borrowed_entry; /* the entry fenykl_cpu1_start wrote, 0 before */
+static uint32_t borrowed_entry; /* the entry fovea_cpu1_start wrote, 0 before */
 
 /* Task 0x1002's TCB if it is the stock one or the one this runtime filled, else 0. */
 static uint8_t *worker_tcb(void)
 {
-	uint32_t tcb = *(volatile uint32_t *)FENYKL_UNCACHED(TCB_TABLE + 4 * ((TASK_ID & 0xFFF) - 1));
+	uint32_t tcb = *(volatile uint32_t *)FOVEA_UNCACHED(TCB_TABLE + 4 * ((TASK_ID & 0xFFF) - 1));
 
 	if ((tcb & 0xC0000003u) != 0x80000000u) /* a word-aligned uncached alias */
 		return 0;
@@ -52,15 +52,15 @@ static uint8_t *worker_tcb(void)
 	return 0;
 }
 
-int fenykl_cpu1_start(void (*entry)(void), void *arg)
+int fovea_cpu1_start(void (*entry)(void), void *arg)
 {
 	uint8_t *t = worker_tcb();
 
 	if (!t)
-		return FENYKL_CPU1_ETCB;
+		return FOVEA_CPU1_ETCB;
 	if (U16(t, TCB_STATE) != TASK_DORMANT)
-		return FENYKL_CPU1_EBUSY;
-	FENYKL_SHARED_PTR(fenykl_cpu1_ctl)->stop = 0;
+		return FOVEA_CPU1_EBUSY;
+	FOVEA_SHARED_PTR(fovea_cpu1_ctl)->stop = 0;
 	/* No dirty CPU0 line of the stack (from the .bss clear) may be written back over CPU1's frames. */
 	fw_dcache_purge_all_irqsafe();
 	U32(t, TCB_ENTRY) = (uint32_t)entry;
@@ -73,18 +73,18 @@ int fenykl_cpu1_start(void (*entry)(void), void *arg)
 	return 0;
 }
 
-int fenykl_cpu1_stop(int timeout_ticks)
+int fovea_cpu1_stop(int timeout_ticks)
 {
 	uint8_t *t = worker_tcb();
 
 	if (!t)
-		return FENYKL_CPU1_ETCB;
-	FENYKL_SHARED_PTR(fenykl_cpu1_ctl)->stop = 1;
+		return FOVEA_CPU1_ETCB;
+	FOVEA_SHARED_PTR(fovea_cpu1_ctl)->stop = 1;
 	for (int i = 0; U16(t, TCB_STATE) != TASK_DORMANT; i++) {
 		if (i >= timeout_ticks) {
 			fw_OlyTaskStop(TASK_ID);
-			return U16(t, TCB_STATE) == TASK_DORMANT ? FENYKL_CPU1_ETIMEOUT
-								 : FENYKL_CPU1_EBUSY;
+			return U16(t, TCB_STATE) == TASK_DORMANT ? FOVEA_CPU1_ETIMEOUT
+								 : FOVEA_CPU1_EBUSY;
 		}
 		fw_OlyTaskSleep(1);
 	}

@@ -1,4 +1,4 @@
-/* Simulator harness for the pinned E-M10 Mark II loader bytes (tests/test_fenykl_loader.py).
+/* Simulator harness for the pinned E-M10 Mark II loader bytes (tests/test_fovea_loader.py).
 
    _sim_start plays Usr3: it CALLs the hooked tail at 0x6018D73A (hook + stock `ret [d2,a2,a3],16`)
    with canaries in D2/D3/A2/A3, checks that they and SP survive, then, if the stub created a task,
@@ -121,7 +121,7 @@ _sim_start:
 	ret	[d2,d3,a2,a3],0x34
 
 /* task_self_end(); ret [],8. The first call ends Usr3 (returns here, the real one does not
-   return), the second one ends the FENYKL task: check the records and exit. */
+   return), the second one ends the FOVEA task: check the records and exit. */
 	MOCK	task_self_end
 	COUNT	_selfend_count
 	cmp	2,d0

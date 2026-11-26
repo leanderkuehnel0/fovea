@@ -3,7 +3,7 @@
  * (sdk/docs/imgparam.md, "Tone curves" and "The RGB gamma").
  *
  * img_finish_build 0x6E75BEFB builds the block a still pass loads its curves from (body.h,
- * fenykl_img_*): the brightness curve, a pointer to one of the camera's tables [camera
+ * fovea_img_*): the brightness curve, a pointer to one of the camera's tables [camera
  * 2026-11-17: an inverted table inverted a still's brightness, hues kept], and the R, G and B
  * curves applied before it (main_rgb.c) [camera 2026-11-18]. The hook calls the original, then
  * for still builds while the look has a tone (option "Film tone" on "Look"):
@@ -30,7 +30,7 @@
 #include "main_rgb.h"
 #include "main_rgb_px.h"
 
-#if FENYKL_HAS_IMG_EXEC && FENYKL_TARGET_EPL3
+#if FOVEA_HAS_IMG_EXEC && FOVEA_TARGET_EPL3
 
 #define MAIN_CURVE_DEVELOP_MODE 0x01u	/* one build per still: the one logged */
 
@@ -64,13 +64,13 @@ static struct main_curve_state main_curve_st;
 static struct main_curve_set main_curve_sets[2];
 static uint16_t main_curve_out[MAIN_CURVE_N] __attribute__((aligned(64)));
 
-static FENYKL_LOG_MODULE(main_curve_log, "curve", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(main_curve_log, "curve", FOVEA_LOG_INFO);
 
 /* The brightness curve of a still build; true if the block now points at ours. */
 static bool main_curve_y(void *blk, const struct main_curve_set *set)
 {
 	struct main_curve_state *st = &main_curve_st;
-	uint32_t b = (uint32_t)blk, p = fenykl_img_ycurve(blk);
+	uint32_t b = (uint32_t)blk, p = fovea_img_ycurve(blk);
 	bool ours = p == (uint32_t)main_curve_out;
 
 	if (ours) {
@@ -82,23 +82,23 @@ static bool main_curve_y(void *blk, const struct main_curve_set *set)
 	}
 	if (!set->y_on) {
 		if (ours) {
-			fenykl_img_set_ycurve(blk, (const uint16_t *)p);
+			fovea_img_set_ycurve(blk, (const uint16_t *)p);
 			st->restored++;
 		}
 		st->ours_blk = 0;
 		return false;
 	}
-	if (!fenykl_img_ycurve_stock(p)) {
+	if (!fovea_img_ycurve_stock(p)) {
 		st->skipped++;
 		return false;
 	}
 	if (p != st->built_from || set->gen != st->built_gen) {
 		main_curve_compose(main_curve_out, (const uint16_t *)p, set->y_adj, set->y_in);
-		fenykl_dcache_flush();	/* the curve reaches DRAM before the pass loads it */
+		fovea_dcache_flush();	/* the curve reaches DRAM before the pass loads it */
 		st->built_from = p;
 		st->built_gen = set->gen;
 	}
-	fenykl_img_set_ycurve(blk, main_curve_out);
+	fovea_img_set_ycurve(blk, main_curve_out);
 	st->ours_blk = b;
 	st->ours_stock = p;
 	st->applied++;
@@ -110,25 +110,25 @@ static unsigned int main_curve_build(void *blk, void *ctrl, unsigned int work, u
 				     unsigned int finish, unsigned int state2)
 {
 	struct main_curve_state *st = &main_curve_st;
-	unsigned int r = FENYKL_ORIG(img_finish_build)(blk, ctrl, work, state, finish, state2);
+	unsigned int r = FOVEA_ORIG(img_finish_build)(blk, ctrl, work, state, finish, state2);
 	const struct main_curve_set *set;
 	bool y = false, rgb = false;
 
-	if (FENYKL_CORE_ID() != 0) {
+	if (FOVEA_CORE_ID() != 0) {
 		st->other_core++;
 		return r;
 	}
 	st->calls++;
 	set = &main_curve_sets[st->sel & 1u];
-	if (fenykl_img_still_build(ctrl, blk)) {
+	if (fovea_img_still_build(ctrl, blk)) {
 		y = main_curve_y(blk, set);
 		/* the lift only with its compensation (alone it would brighten the still); a toning
 		   needs none */
 		rgb = main_rgb_apply(blk, state, set->rgb_on && (y || !set->cce) ? &set->rgb : 0,
 				     set->gen);
 		if ((y || rgb) &&
-		    fenykl_rd8((uint32_t)ctrl + FENYKL_IMG_CTRL_MODE) == MAIN_CURVE_DEVELOP_MODE) {
-			st->last_stock = y ? st->ours_stock : fenykl_img_ycurve(blk);
+		    fovea_rd8((uint32_t)ctrl + FOVEA_IMG_CTRL_MODE) == MAIN_CURVE_DEVELOP_MODE) {
+			st->last_stock = y ? st->ours_stock : fovea_img_ycurve(blk);
 			st->last_h10 = y ? set->h10 : 0;
 			st->last_s10 = y ? set->s10 : 0;
 			st->last_cce = rgb ? set->cce : 0;
@@ -136,13 +136,13 @@ static unsigned int main_curve_build(void *blk, void *ctrl, unsigned int work, u
 		}
 	}
 	if (!y && !rgb && st->window) {
-		fenykl_img_reload();
+		fovea_img_reload();
 		st->reloads++;
 	}
 	st->window = y || rgb;
 	return r;
 }
-FENYKL_HOOK(img_finish_build, main_curve_build);
+FOVEA_HOOK(img_finish_build, main_curve_build);
 
 void main_curve_update(void)
 {
@@ -177,9 +177,9 @@ void main_curve_start(void)
 	int r;
 
 	main_curve_update();
-	r = fenykl_hook_install(&fenykl_hook_img_finish_build);
+	r = fovea_hook_install(&fovea_hook_img_finish_build);
 	st->installed = r == 0;
-	fenykl_log_info(&main_curve_log, "hook img_finish_build install %d", r);
+	fovea_log_info(&main_curve_log, "hook img_finish_build install %d", r);
 }
 
 /* Logs each still the look's tone went on (the newest when several came within a tick). */
@@ -191,7 +191,7 @@ void main_curve_tick(void)
 	if (!st->installed || stills == st->logged)
 		return;
 	st->logged = stills;
-	fenykl_log_info(&main_curve_log,
+	fovea_log_info(&main_curve_log,
 			"still: camera curve %08x, highlight %d/10 shadow %d/10, chrome %d/4096",
 			st->last_stock, st->last_h10, st->last_s10, st->last_cce);
 }
@@ -202,9 +202,9 @@ void main_curve_status(void)
 
 	if (!st->installed)
 		return;
-	fenykl_log_info(&main_curve_log, "curve: calls %u stills %u applied %u restored %u",
+	fovea_log_info(&main_curve_log, "curve: calls %u stills %u applied %u restored %u",
 			st->calls, st->stills, st->applied, st->restored);
-	fenykl_log_info(&main_curve_log, "  skipped %u reloads %u cpu1 %u", st->skipped,
+	fovea_log_info(&main_curve_log, "  skipped %u reloads %u cpu1 %u", st->skipped,
 			st->reloads, st->other_core);
 }
 

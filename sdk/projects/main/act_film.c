@@ -9,11 +9,11 @@
 #include "main_panel.h"
 #include <body.h>
 
-static FENYKL_LOG_MODULE(act_film_log, "actfilm", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(act_film_log, "actfilm", FOVEA_LOG_INFO);
 
 static bool act_film_claim(void)
 {
-	return FENYKL_GUI_SUPER(fenykl_gui_state()) == FENYKL_GUI_SS_REC;
+	return FOVEA_GUI_SUPER(fovea_gui_state()) == FOVEA_GUI_SS_REC;
 }
 
 static int act_film_start(uint32_t press_us)
@@ -28,9 +28,9 @@ static int act_film_start(uint32_t press_us)
 	}
 	r = main_film_select(next);
 	if (r)
-		fenykl_log_err(&act_film_log, "select %u: %d", next, r);
+		fovea_log_err(&act_film_log, "select %u: %d", next, r);
 	else
-		fenykl_log_info(&act_film_log, "Fn: %s", main_film_name());
+		fovea_log_info(&act_film_log, "Fn: %s", main_film_name());
 	return -1;	/* done at once: nothing for step() */
 }
 

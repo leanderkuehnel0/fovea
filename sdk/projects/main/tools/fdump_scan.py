@@ -1,8 +1,8 @@
-"""Reads C:\\FENYKL.Snn / .Lnn dumps of main_fdump.c: lists each file's regions, finds candidate
+"""Reads C:\\FOVEA.Snn / .Lnn dumps of main_fdump.c: lists each file's regions, finds candidate
 tone-curve tables (runs of at least 64 non-decreasing u16 or u8 values that rise by a fair part of
 their range) and, given two or more files, the bytes that differ between them per region.
 
-    uv run python -I sdk/projects/main/tools/fdump_scan.py FENYKL.S00 FENYKL.S01 [...]
+    uv run python -I sdk/projects/main/tools/fdump_scan.py FOVEA.S00 FOVEA.S01 [...]
 """
 import struct
 import sys

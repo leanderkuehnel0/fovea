@@ -7,7 +7,7 @@
 
 #include <stdbool.h>
 
-#if FENYKL_HAS_IMG_EXEC && FENYKL_HAS_KEY && FENYKL_TARGET_EPL3
+#if FOVEA_HAS_IMG_EXEC && FOVEA_HAS_KEY && FOVEA_TARGET_EPL3
 #define MAIN_PANEL 1
 /* plugin task: open the panel, or close it if open (act_film.c, the Fn action) */
 void main_panel_toggle(void);

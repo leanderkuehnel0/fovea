@@ -1,21 +1,21 @@
-/* E-M10 II part of fenykl.h (included from there). FENYKL_LOAD_BASE and FENYKL_REGION_END come from
+/* E-M10 II part of fovea.h (included from there). FOVEA_LOAD_BASE and FOVEA_REGION_END come from
    target.toml via the build. Plugin code is started on CPU0 only (no cpu1 capability); hook wrappers
    run on the core of the firmware caller. */
-#ifndef FENYKL_TARGET_H
-#define FENYKL_TARGET_H
+#ifndef FOVEA_TARGET_H
+#define FOVEA_TARGET_H
 
 /* Uncached alias of a DRAM address, the rule of to_uncached 0x6007F686: for buffers handed to file or
    DMA code. */
-#define FENYKL_UNCACHED(p) ((void *)(((uint32_t)(p) & 0x3FFFFFFFu) | 0x80000000u))
+#define FOVEA_UNCACHED(p) ((void *)(((uint32_t)(p) & 0x3FFFFFFFu) | 0x80000000u))
 
-/* FENYKL_TASK(fn) declares `void fn(void)` and defines a task entry `fn_task` to pass to
+/* FOVEA_TASK(fn) declares `void fn(void)` and defines a task entry `fn_task` to pass to
    fw_OlyTaskCreate. The kernel enters a task with `calls (a2)`, D0 = exinf and SP 4 below the stack
    top (0x60032682..0x600326A1, 0x600329D6..0x600329E3); the entry ignores D0, gives the GCC function
    a stack frame of its own and, when fn returns, sleeps forever (the task is not deleted). */
-#define FENYKL_TASK(fn)                                                                   \
+#define FOVEA_TASK(fn)                                                                   \
 	void fn(void);                                                                    \
 	void fn##_task(void);                                                             \
-	__asm__("\t.section .text.fenykl_task_" #fn ",\"ax\"\n"                           \
+	__asm__("\t.section .text.fovea_task_" #fn ",\"ax\"\n"                           \
 		"\t.global _" #fn "_task\n"                                               \
 		"_" #fn "_task:\n"                                                        \
 		"\tadd -12,sp\n"                                                          \
@@ -28,11 +28,11 @@
 /* Priority of the library tasks (log flusher, cfg saver): PER_WDT's 55. The CPU0 tick ISR 0x600702A4
    rotates the priority-55 ready queue every 5 ticks (irot_rdq(55) at 0x600702D0), so a busy library
    task cannot starve the watchdog kicker; any priority below 55 could. */
-#define FENYKL_LIB_TASK_PRIO 55
+#define FOVEA_LIB_TASK_PRIO 55
 
 /* Writes the D-cache back to DRAM and invalidates it, as the firmware's callers of dcache_flush_all do
    (0x60073886..0x60073897): there is no IRQ-safe wrapper on this body. Task context, CPU0. */
-static inline void fenykl_dcache_flush(void)
+static inline void fovea_dcache_flush(void)
 {
 	unsigned int cookie = fw_irq_lock(0);
 
@@ -40,48 +40,48 @@ static inline void fenykl_dcache_flush(void)
 	fw_irq_unlock(cookie);
 }
 
-/* Descriptor of a slot (fenykl_slot_<name>, generated from firmware.toml by fwapi.slot_asm).
-   Replaced with FENYKL_SLOT_REPLACE, restored with fenykl_slot_restore (lib/slots.c). */
-struct fenykl_slot {
+/* Descriptor of a slot (fovea_slot_<name>, generated from firmware.toml by fwapi.slot_asm).
+   Replaced with FOVEA_SLOT_REPLACE, restored with fovea_slot_restore (lib/slots.c). */
+struct fovea_slot {
 	uint32_t address;  /* the pointer word the firmware calls through */
 	uint32_t expected; /* its stock value, also the original to call (0 = empty slot) */
 	uint32_t current;  /* the replacement while replaced, else 0 */
 };
 
-/* Hooks (hooks.c): fenykl_hook_install/remove patch from CPU0 and invalidate CPU0's I-cache only; a
+/* Hooks (hooks.c): fovea_hook_install/remove patch from CPU0 and invalidate CPU0's I-cache only; a
    hook whose target CPU1/CPU2 may run is safe only under the rules in sdk/README.md (Hooks). */
-/* On FENYKL_HOOK_EVERIFY and FENYKL_HOOK_EICACHE the old bytes are written back. */
-#define FENYKL_HOOK_EICACHE (-3) /* the I-cache invalidate timed out */
+/* On FOVEA_HOOK_EVERIFY and FOVEA_HOOK_EICACHE the old bytes are written back. */
+#define FOVEA_HOOK_EICACHE (-3) /* the I-cache invalidate timed out */
 
 /* Replaces the n bytes of firmware code at addr with `to` if they hold `from`, the way a hook
-   install does (CPU0 I-cache only). 0 or FENYKL_HOOK_E*; EBYTES writes nothing, and on EVERIFY and
+   install does (CPU0 I-cache only). 0 or FOVEA_HOOK_E*; EBYTES writes nothing, and on EVERIFY and
    EICACHE `from` is written back. Task context, CPU0. */
-int fenykl_code_patch(uint32_t addr, const uint8_t *from, const uint8_t *to, unsigned int n)
-	FENYKL_CPU0_ONLY("fenykl_code_patch");
+int fovea_code_patch(uint32_t addr, const uint8_t *from, const uint8_t *to, unsigned int n)
+	FOVEA_CPU0_ONLY("fovea_code_patch");
 
 /* I-cache invalidate of the executing core (hooks.c), with interrupts masked: CHCTR ICEN off, wait
    for !ICBUSY, ICINV, wait for !ICBUSY, entry value back; explicit values with the INV bits clear
    except the one ICINV write. Both waits are bounded; ICBUSY (bit 2) is inferred, no stock code of
-   this body reads it. 0 or FENYKL_ICACHE_E*. Task context. */
-#define FENYKL_ICACHE_EBUSY (-1)    /* busy before ICINV: nothing invalidated */
-#define FENYKL_ICACHE_ETIMEOUT (-2) /* still busy after ICINV */
-int fenykl_icache_invalidate(void);
+   this body reads it. 0 or FOVEA_ICACHE_E*. Task context. */
+#define FOVEA_ICACHE_EBUSY (-1)    /* busy before ICINV: nothing invalidated */
+#define FOVEA_ICACHE_ETIMEOUT (-2) /* still busy after ICINV */
+int fovea_icache_invalidate(void);
 
-struct fenykl_icache_stats {
+struct fovea_icache_stats {
 	uint32_t runs;
-	uint32_t timeouts;  /* runs that returned FENYKL_ICACHE_E* */
+	uint32_t timeouts;  /* runs that returned FOVEA_ICACHE_E* */
 	uint32_t polls_max; /* most busy polls seen in one wait */
 	uint32_t polls[2];  /* last run: busy polls before and after ICINV */
 	uint16_t chctr[4];  /* last run: CHCTR at entry, ICEN off, after ICINV, at exit */
 };
-void fenykl_icache_get_stats(struct fenykl_icache_stats *out);
+void fovea_icache_get_stats(struct fovea_icache_stats *out);
 
 /* Core id of the executing core: 0 = CPU0, 1 = CPU1, 2 = CPU2. */
-#define FENYKL_CORE_ID() (*(volatile uint32_t *)FW_CORE_ID)
+#define FOVEA_CORE_ID() (*(volatile uint32_t *)FW_CORE_ID)
 
 /* Data other cores may read (lib/log_rec.c's CPU1 ring, empty here): whole 64-byte lines, accessed only
-   through FENYKL_SHARED_PTR, the uncached alias. */
-#define FENYKL_SHARED __attribute__((section(".shared"), aligned(64)))
-#define FENYKL_SHARED_PTR(var) ((volatile __typeof__(var) *)FENYKL_UNCACHED(&(var)))
+   through FOVEA_SHARED_PTR, the uncached alias. */
+#define FOVEA_SHARED __attribute__((section(".shared"), aligned(64)))
+#define FOVEA_SHARED_PTR(var) ((volatile __typeof__(var) *)FOVEA_UNCACHED(&(var)))
 
 #endif

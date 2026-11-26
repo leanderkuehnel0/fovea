@@ -22,26 +22,26 @@ struct bd6_shot_state {
 
 static struct bd6_shot_state bd6_shot_st;
 
-static FENYKL_LOG_MODULE(bd6_shot_log, "fn", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(bd6_shot_log, "fn", FOVEA_LOG_INFO);
 
 /* key task */
-static bool bd6_shot_claim(enum fenykl_key key, uint16_t gui, void *arg)
+static bool bd6_shot_claim(enum fovea_key key, uint16_t gui, void *arg)
 {
 	(void)key;
 	(void)arg;
-	return FENYKL_GUI_SUPER(gui) == FENYKL_GUI_SS_REC ||
-	       FENYKL_GUI_SUPER(gui) == FENYKL_GUI_SS_MENU;
+	return FOVEA_GUI_SUPER(gui) == FOVEA_GUI_SS_REC ||
+	       FOVEA_GUI_SUPER(gui) == FOVEA_GUI_SS_MENU;
 }
 
-static void bd6_shot_on_key(const struct fenykl_key_event *ev, void *arg)
+static void bd6_shot_on_key(const struct fovea_key_event *ev, void *arg)
 {
 	(void)arg;
-	if (ev->kind == FENYKL_KEY_SHORT)
+	if (ev->kind == FOVEA_KEY_SHORT)
 		bd6_shot_st.req++;
 }
 
-static struct fenykl_key_handler bd6_shot_key = {
-	.name = "fn", .keys = FENYKL_KEY_BIT(FENYKL_KEY_FN), .claim = bd6_shot_claim,
+static struct fovea_key_handler bd6_shot_key = {
+	.name = "fn", .keys = FOVEA_KEY_BIT(FOVEA_KEY_FN), .claim = bd6_shot_claim,
 	.on = bd6_shot_on_key, .long_stock = true, .enabled = true,
 };
 
@@ -52,37 +52,37 @@ static void bd6_shot_tick(struct bd6_shot_state *st)
 	if (st->busy) {
 		if (req != st->done) {
 			st->ignored += req - st->done;
-			fenykl_log_info(&bd6_shot_log, "%u Fn presses while a screenshot is written: "
+			fovea_log_info(&bd6_shot_log, "%u Fn presses while a screenshot is written: "
 					"ignored (%u in all)", req - st->done, st->ignored);
 			st->done = req;
 		}
-		st->busy = fenykl_shot_step();
+		st->busy = fovea_shot_step();
 		return;
 	}
 	if (req == st->done)
 		return;
 	if (req - st->done > 1)
-		fenykl_log_info(&bd6_shot_log, "%u Fn presses at once: one taken", req - st->done);
+		fovea_log_info(&bd6_shot_log, "%u Fn presses at once: one taken", req - st->done);
 	st->done = req;
-	st->busy = fenykl_shot_start();
+	st->busy = fovea_shot_start();
 }
 
-FENYKL_TASK(bd6_shot);
+FOVEA_TASK(bd6_shot);
 void bd6_shot(void)
 {
 	struct bd6_shot_state *st = &bd6_shot_st;
-	int r = fenykl_key_add(&bd6_shot_key);
+	int r = fovea_key_add(&bd6_shot_key);
 
 	if (!r)
-		r = fenykl_key_install();
+		r = fovea_key_install();
 	if (r) {
-		fenykl_log_err(&bd6_shot_log, "key install %d: Fn stays stock, no screenshots", r);
+		fovea_log_err(&bd6_shot_log, "key install %d: Fn stays stock, no screenshots", r);
 		return;
 	}
 	st->done = st->req;
-	fenykl_log_info(&bd6_shot_log, "key layer installed: short Fn in live view or menu = screenshot");
+	fovea_log_info(&bd6_shot_log, "key layer installed: short Fn in live view or menu = screenshot");
 	for (;;) {
-		fenykl_task_sleep(BD6_SHOT_TICK_MS);
+		fovea_task_sleep(BD6_SHOT_TICK_MS);
 		bd6_shot_tick(st);
 	}
 }

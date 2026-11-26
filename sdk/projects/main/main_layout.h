@@ -8,9 +8,9 @@
 #include <hud.h>
 
 /* main draws the HUD on every target with it; each has a layout section below. */
-#define MAIN_HUD FENYKL_HAS_HUD
+#define MAIN_HUD FOVEA_HAS_HUD
 
-#if FENYKL_TARGET_EPL3
+#if FOVEA_TARGET_EPL3
 
 /*
  * HUD layout: blocks in the stock
@@ -20,11 +20,11 @@
  * rows below the ink above it, the stock rhythm. Left of the grid (x >= 96); free on Basic,
  * Histogram and Highlight&Shadow (camera OSD dumps).
  */
-#define MAIN_LAYOUT_STATES FENYKL_HUD_INFO_SCREENS
-#define MAIN_LAYOUT_BG FENYKL_HUD_CLEAR
-#define MAIN_LAYOUT_ALIGN FENYKL_HUD_LEFT
-#define MAIN_LAYOUT_STYLE FENYKL_HUD_LV
-#define MAIN_LAYOUT_LINES_H(n) (((n) - 1) * FENYKL_HUD_LV_PITCH + FENYKL_HUD_LV_LINE_H)
+#define MAIN_LAYOUT_STATES FOVEA_HUD_INFO_SCREENS
+#define MAIN_LAYOUT_BG FOVEA_HUD_CLEAR
+#define MAIN_LAYOUT_ALIGN FOVEA_HUD_LEFT
+#define MAIN_LAYOUT_STYLE FOVEA_HUD_LV
+#define MAIN_LAYOUT_LINES_H(n) (((n) - 1) * FOVEA_HUD_LV_PITCH + FOVEA_HUD_LV_LINE_H)
 #define MAIN_LAYOUT_X 20
 #define MAIN_LAYOUT_W 56
 #define MAIN_LAYOUT_FOCUS_Y 253
@@ -79,7 +79,7 @@
 /*
  * Film quick panel (feat_panel.c): a translucent card of five LV lines centred in the live view,
  * four elements side by side: labels | left arrow | values | right arrow. The values column is as
- * wide as one bitmap allows at this height (152 x 107 <= FENYKL_HUD_BITMAP_MAX); the card spans
+ * wide as one bitmap allows at this height (152 x 107 <= FOVEA_HUD_BITMAP_MAX); the card spans
  * x 208..511 (centre 360 of 720), y 186..292 (centre 240). Covers the middle of the live view only
  * while open. Not checked against a camera OSD dump.
  */
@@ -89,20 +89,20 @@
 #define MAIN_LAYOUT_PANEL_LABEL_W 120
 #define MAIN_LAYOUT_PANEL_ARROW_W 16
 #define MAIN_LAYOUT_PANEL_VALUE_W 152
-_Static_assert(MAIN_LAYOUT_PANEL_VALUE_W * MAIN_LAYOUT_LINES_H(5) <= FENYKL_HUD_BITMAP_MAX,
+_Static_assert(MAIN_LAYOUT_PANEL_VALUE_W * MAIN_LAYOUT_LINES_H(5) <= FOVEA_HUD_BITMAP_MAX,
 	       "panel values column");
 
-#elif FENYKL_TARGET_EM10II
+#elif FOVEA_TARGET_EM10II
 
 /*
  * HUD layout: the battery percentage, one line in the stock info items' style on a transparent
  * background, at the E-PL3's top-left spot, inside the EVF's left 640 columns; the focus meter
  * under it. Not yet checked against this body's stock items: no OSD dump of its info screens.
  */
-#define MAIN_LAYOUT_STATES FENYKL_HUD_INFO_SCREENS
-#define MAIN_LAYOUT_BG FENYKL_HUD_CLEAR
-#define MAIN_LAYOUT_ALIGN FENYKL_HUD_LEFT
-#define MAIN_LAYOUT_STYLE FENYKL_HUD_LV
+#define MAIN_LAYOUT_STATES FOVEA_HUD_INFO_SCREENS
+#define MAIN_LAYOUT_BG FOVEA_HUD_CLEAR
+#define MAIN_LAYOUT_ALIGN FOVEA_HUD_LEFT
+#define MAIN_LAYOUT_STYLE FOVEA_HUD_LV
 #define MAIN_LAYOUT_BATT_X 20
 #define MAIN_LAYOUT_BATT_Y 13
 #define MAIN_LAYOUT_BATT_W 64

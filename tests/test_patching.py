@@ -3,7 +3,7 @@ import hashlib
 import pytest
 from conftest import stock_image
 
-from fenykl.firmware import (
+from fovea.firmware import (
     TARGETS,
     Block,
     BlockHeader,
@@ -12,7 +12,7 @@ from fenykl.firmware import (
     pack_firmware,
     unpack_firmware,
 )
-from fenykl.patching import ByteEdit, Patch, PatchError, apply_patches
+from fovea.patching import ByteEdit, Patch, PatchError, apply_patches
 
 
 def _synthetic() -> tuple[bytes, Target]:

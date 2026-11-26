@@ -1,12 +1,12 @@
 /* Simulator harness for test_hooks.c: sets the stack, clears .bss (the loader does), runs the
-   payload entry _start (crt0 -> fenykl_start -> plugin_main), then exits with sim_exit_code. */
+   payload entry _start (crt0 -> fovea_start -> plugin_main), then exits with sim_exit_code. */
 	.section .mock,"ax"
 	.global	_sim_start
 _sim_start:
 	mov	0x6eaee000,a0
 	mov	a0,sp
-	mov	_fenykl_bss_start,a0
-	mov	_fenykl_bss_end,a1
+	mov	_fovea_bss_start,a0
+	mov	_fovea_bss_end,a1
 	mov	0xa5a5a5a5,d0
 1:	cmp	a1,a0
 	bcc	2f

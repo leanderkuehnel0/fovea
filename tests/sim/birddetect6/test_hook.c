@@ -9,7 +9,7 @@
         without a live cycle left the list alone, a moved target is taken over in one cycle
      4  removed: the list is left alone */
 #include <stdbool.h>
-#include <fenykl.h>
+#include <fovea.h>
 
 #include "../../../sdk/projects/birddetect6/birddetect6.h"
 #include "../../../sdk/projects/birddetect6/inject.h"
@@ -108,7 +108,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	if (!raw_is_injected(500, 100) || bd6_hook.injected != 2)
 		fail |= 2;
 
-	if (fenykl_hook_remove(&fenykl_hook_fd_hw_shutdown) != 0)
+	if (fovea_hook_remove(&fovea_hook_fd_hw_shutdown) != 0)
 		fail |= 1;
 	call(true, &fail);
 	if (!raw_is_filled() || bd6_hook.injected != 2)

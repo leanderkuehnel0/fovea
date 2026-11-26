@@ -14,7 +14,7 @@
  * - take fail drops the held frames before its stock body.
  * Any fail-safe disarms: the next wrapper call drops the held frames, our press is released once
  * the real one is up, the slots go back once nothing is in flight, and nothing is injected until
- * fenykl_precap_enable(false) and (true).
+ * fovea_precap_enable(false) and (true).
  */
 #include <precap.h>
 #include <body.h>
@@ -207,8 +207,8 @@ struct precap_state {
 	volatile uint32_t holds, drops, defers, paints, take_fails, passes;
 	/* any task -> task */
 	volatile bool want;
-	volatile uint32_t offs;		/* fenykl_precap_enable(false) calls */
-	volatile enum fenykl_precap_state shown;
+	volatile uint32_t offs;		/* fovea_precap_enable(false) calls */
+	volatile enum fovea_precap_state shown;
 	/* task */
 	int task;
 	bool installed, failed, gate_ok, install_logged;
@@ -228,12 +228,12 @@ struct precap_state {
 static struct precap_state precap;
 
 /* Calls on another core than CPU0: counted and passed through, nothing else. */
-static FENYKL_SHARED uint32_t precap_other_core;
+static FOVEA_SHARED uint32_t precap_other_core;
 
-FENYKL_LOG_MODULE(fenykl_precap_log, "precap", FENYKL_LOG_INFO);
+FOVEA_LOG_MODULE(fovea_precap_log, "precap", FOVEA_LOG_INFO);
 
-static struct fenykl_slot *const precap_slots[] = {
-	&fenykl_slot_seq_frame_done, &fenykl_slot_seq_take_fail, &fenykl_slot_seq_take_end,
+static struct fovea_slot *const precap_slots[] = {
+	&fovea_slot_seq_frame_done, &fovea_slot_seq_take_fail, &fovea_slot_seq_take_end,
 };
 
 #define PRECAP_SLOTS (sizeof(precap_slots) / sizeof(precap_slots[0]))
@@ -272,10 +272,10 @@ static uint32_t precap_prop(unsigned int id)
 	uint32_t p = fbody_prop_obj(id);
 
 	if ((id & 7u) == 4u)
-		return fenykl_dram_ptr(p, 4) ? fenykl_rd32(p) : ~0u;
+		return fovea_dram_ptr(p, 4) ? fovea_rd32(p) : ~0u;
 	if ((id & 7u) == 2u)
-		return fenykl_dram_ptr(p, 2) ? fenykl_rd16(p) : ~0u;
-	return fenykl_dram_ptr(p, 1) ? fenykl_rd8(p) : ~0u;
+		return fovea_dram_ptr(p, 2) ? fovea_rd16(p) : ~0u;
+	return fovea_dram_ptr(p, 1) ? fovea_rd8(p) : ~0u;
 }
 
 /* The first n gate props; 0 if they hold, else the prop that does not. */
@@ -300,7 +300,7 @@ static uint32_t precap_gate(void)
 	tv = precap_prop(PRECAP_PROP_TV);
 	if (tv == ~0u || tv == PRECAP_TV_BULB || tv == PRECAP_TV_COMPOSITE)
 		return PRECAP_GATE_TV;
-	kind = fenykl_rd16(FW_SEQ_KIND);
+	kind = fovea_rd16(FW_SEQ_KIND);
 	if (kind != PRECAP_SEQ_NONE && kind != PRECAP_SEQ_BASE)
 		return PRECAP_GATE_KIND;
 	return 0;
@@ -314,8 +314,8 @@ static uint32_t precap_ht(uint32_t id)
 static bool precap_pools_full(void)
 {
 	for (unsigned int i = 0; i < PRECAP_POOLS; i++)
-		if (fenykl_rd16(precap_pools[i] + PRECAP_POOL_FREE) !=
-		    fenykl_rd16(precap_pools[i] + PRECAP_POOL_TOTAL))
+		if (fovea_rd16(precap_pools[i] + PRECAP_POOL_FREE) !=
+		    fovea_rd16(precap_pools[i] + PRECAP_POOL_TOTAL))
 			return false;
 	return true;
 }
@@ -325,18 +325,18 @@ static uint32_t precap_handles_used(void)
 	uint32_t n = 0;
 
 	for (uint32_t i = 0; i < PRECAP_HT_N; i++)
-		n += fenykl_rd16(precap_ht(i)) != 0;
+		n += fovea_rd16(precap_ht(i)) != 0;
 	return n;
 }
 
 static void precap_keys_read(struct precap_keys *k)
 {
 	*k = (struct precap_keys){
-		.shadow = fenykl_rd16(FW_KEY_SHADOW1),
-		.snap = fenykl_rd16(FW_KEY_STATE1),
-		.k0 = fenykl_rd8(FW_KEY_STATE0),
-		.wr = fenykl_rd32(FW_KEY_RING_WR),
-		.rd = fenykl_rd32(FW_KEY_RING_RD),
+		.shadow = fovea_rd16(FW_KEY_SHADOW1),
+		.snap = fovea_rd16(FW_KEY_STATE1),
+		.k0 = fovea_rd8(FW_KEY_STATE0),
+		.wr = fovea_rd32(FW_KEY_RING_WR),
+		.rd = fovea_rd32(FW_KEY_RING_RD),
 	};
 }
 
@@ -386,26 +386,26 @@ static uint32_t precap_flags_swap(bool set)
 
 static bool precap_seq_ok(uint32_t s)
 {
-	return fenykl_dram_ptr(s, 4) && s == fenykl_rd32(FW_SEQ_BASE) &&
-	       fenykl_rd32(s) == FW_SEQ_BASE_VTABLE;
+	return fovea_dram_ptr(s, 4) && s == fovea_rd32(FW_SEQ_BASE) &&
+	       fovea_rd32(s) == FW_SEQ_BASE_VTABLE;
 }
 
 static bool precap_buf_ok(uint32_t b)
 {
-	return fenykl_dram_ptr(b, 4) &&
-	       (fenykl_rd32(b + PRECAP_B_STATE) & 0xFu) == PRECAP_B_TAKEN;
+	return fovea_dram_ptr(b, 4) &&
+	       (fovea_rd32(b + PRECAP_B_STATE) & 0xFu) == PRECAP_B_TAKEN;
 }
 
 /* Entry n - 1 of list 1 when the first n entries are buffers in state 3, else 0. */
 static uint32_t precap_walk(uint32_t mgr, uint32_t n)
 {
-	uint32_t b = fenykl_rd32(mgr + PRECAP_M_LIST1), last = 0;
+	uint32_t b = fovea_rd32(mgr + PRECAP_M_LIST1), last = 0;
 
 	for (uint32_t i = 0; i < n; i++) {
 		if (!precap_buf_ok(b))
 			return 0;
 		last = b;
-		b = fenykl_rd32(b + PRECAP_B_NEXT1);
+		b = fovea_rd32(b + PRECAP_B_NEXT1);
 	}
 	return last;
 }
@@ -417,9 +417,9 @@ static uint32_t precap_head_id(uint32_t buf)
 
 	if (!precap_buf_ok(buf))
 		return 0;
-	id = fenykl_rd32(buf + PRECAP_B_HID);
-	if (id - 1u >= PRECAP_HT_N - 1u || fenykl_rd8(buf + PRECAP_B_KIND) ||
-	    fenykl_rd32(buf + PRECAP_B_REL) || !fenykl_rd16(precap_ht(id)))
+	id = fovea_rd32(buf + PRECAP_B_HID);
+	if (id - 1u >= PRECAP_HT_N - 1u || fovea_rd8(buf + PRECAP_B_KIND) ||
+	    fovea_rd32(buf + PRECAP_B_REL) || !fovea_rd16(precap_ht(id)))
 		return 0;
 	return id;
 }
@@ -427,18 +427,18 @@ static uint32_t precap_head_id(uint32_t buf)
 /* Frees the list-1 head if TAKE has released its take handle. */
 static uint32_t precap_drop(uint32_t s, uint32_t mgr, struct precap_call *c)
 {
-	uint32_t buf = fenykl_rd32(mgr + PRECAP_M_LIST1), id, x;
+	uint32_t buf = fovea_rd32(mgr + PRECAP_M_LIST1), id, x;
 
 	id = precap_head_id(buf);
 	if (!id)
 		return PRECAP_D_BAD;
-	x = fenykl_rd16(precap_ht(id) + PRECAP_HT_BUSY);
+	x = fovea_rd16(precap_ht(id) + PRECAP_HT_BUSY);
 	if (x == 1u)
 		return PRECAP_D_BUSY;
 	if (x)
 		return PRECAP_D_BAD;
-	fw_seq_discard_frame((void *)s, fenykl_rd32(s + PRECAP_O_D4) == 0, 0);
-	if (fenykl_rd32(mgr + PRECAP_M_LIST1) == buf) {
+	fw_seq_discard_frame((void *)s, fovea_rd32(s + PRECAP_O_D4) == 0, 0);
+	if (fovea_rd32(mgr + PRECAP_M_LIST1) == buf) {
 		c->fail = PRECAP_F_FREE;
 		return PRECAP_D_BAD;
 	}
@@ -447,7 +447,7 @@ static uint32_t precap_drop(uint32_t s, uint32_t mgr, struct precap_call *c)
 	precap.drops++;
 	/* as the stock no-record branch without recview (0x607EAEDE) */
 	*(volatile uint32_t *)(s + PRECAP_O_BUF) = 0;
-	if (fenykl_rd16(precap_ht(id))) {
+	if (fovea_rd16(precap_ht(id))) {
 		c->fail = PRECAP_F_HANDLE;
 		return PRECAP_D_BAD;
 	}
@@ -480,8 +480,8 @@ static void precap_flush(uint32_t s, struct precap_call *c)
 
 	if (!precap.h || !precap_seq_ok(s))
 		return;
-	mgr = fenykl_rd32(s + PRECAP_O_MGR);
-	if (!fenykl_dram_ptr(mgr, 4) || !precap_walk(mgr, precap.h)) {
+	mgr = fovea_rd32(s + PRECAP_O_MGR);
+	if (!fovea_dram_ptr(mgr, 4) || !precap_walk(mgr, precap.h)) {
 		c->fail = PRECAP_F_WALK;
 		return;
 	}
@@ -514,30 +514,30 @@ static uint32_t precap_check(uint32_t s, struct precap_call *c)
 		return PRECAP_P_RING;
 	if (c->mode == PRECAP_M_COMMIT && c->kind != PRECAP_K_COMMIT)
 		return PRECAP_P_AFTER;
-	if (fenykl_rd8(FW_TAKE_DRIVE) != PRECAP_DRIVE_H ||
-	    fenykl_rd8(FW_TAKE_SHOCK) != PRECAP_SHOCK_SILENT)
+	if (fovea_rd8(FW_TAKE_DRIVE) != PRECAP_DRIVE_H ||
+	    fovea_rd8(FW_TAKE_SHOCK) != PRECAP_SHOCK_SILENT)
 		return PRECAP_P_MODE;
 	if (precap.nr != 0)
 		return PRECAP_P_NR;
 	if (!precap_seq_ok(s))
 		return PRECAP_P_SEQ;
-	if (!fenykl_dram_ptr(fenykl_rd32(s + PRECAP_O_MGR), 4))
+	if (!fovea_dram_ptr(fovea_rd32(s + PRECAP_O_MGR), 4))
 		return PRECAP_P_MGR;
 	if (c->kind == PRECAP_K_COMMIT)
 		return PRECAP_GO;
-	if (!fenykl_rd16(FW_SEQ_INFLIGHT))
+	if (!fovea_rd16(FW_SEQ_INFLIGHT))
 		return PRECAP_P_IDLE;
-	if (fenykl_rd32(FW_SEQ_FLAGS) & PRECAP_SKIP_ANY)
+	if (fovea_rd32(FW_SEQ_FLAGS) & PRECAP_SKIP_ANY)
 		return PRECAP_P_FLAGS;
-	if (!fenykl_rd32(s + PRECAP_O_RECCTL) || fenykl_rd32(s + PRECAP_O_C8))
+	if (!fovea_rd32(s + PRECAP_O_RECCTL) || fovea_rd32(s + PRECAP_O_C8))
 		return PRECAP_P_REC;
-	send = fenykl_rd32(s + PRECAP_O_SEND);
+	send = fovea_rd32(s + PRECAP_O_SEND);
 	c->send = send;
 	if (!send)
 		return PRECAP_GO;
-	if (!fenykl_dram_ptr(send, 4))
+	if (!fovea_dram_ptr(send, 4))
 		return PRECAP_P_SIDE;
-	c->s0 = fenykl_rd16(send + PRECAP_S_N);
+	c->s0 = fovea_rd16(send + PRECAP_S_N);
 	if (c->s0 >= PRECAP_S_SLOTS)
 		return PRECAP_P_SIDE;
 	return PRECAP_GO;
@@ -553,18 +553,18 @@ static void precap_call_done(const struct precap_call *c)
    longer held, whatever the other checks say. */
 static uint32_t precap_record(uint32_t s, uint32_t mgr)
 {
-	uint32_t buf = fenykl_rd32(mgr + PRECAP_M_LIST1), id = precap_head_id(buf);
+	uint32_t buf = fovea_rd32(mgr + PRECAP_M_LIST1), id = precap_head_id(buf);
 	uint32_t p0, p1, state, next, res = PRECAP_C_OK;
 
 	if (!id)
 		return PRECAP_C_HEAD;
-	if (fenykl_rd16(precap_ht(id) + PRECAP_HT_BUSY))
+	if (fovea_rd16(precap_ht(id) + PRECAP_HT_BUSY))
 		return PRECAP_C_BUSY;
-	p0 = fenykl_rd16(s + PRECAP_O_PEND);
+	p0 = fovea_rd16(s + PRECAP_O_PEND);
 	fw_seq_record_frame((void *)s);
-	p1 = fenykl_rd16(s + PRECAP_O_PEND);
-	state = fenykl_rd32(buf + PRECAP_B_STATE) & 0xFu;
-	next = fenykl_rd32(mgr + PRECAP_M_LIST1);
+	p1 = fovea_rd16(s + PRECAP_O_PEND);
+	state = fovea_rd32(buf + PRECAP_B_STATE) & 0xFu;
+	next = fovea_rd32(mgr + PRECAP_M_LIST1);
 	if (next == buf)
 		res = PRECAP_C_STAYED;
 	else if (state == PRECAP_B_TAKEN)
@@ -583,9 +583,9 @@ static uint32_t precap_commit(uint32_t s, uint32_t mgr, const struct precap_call
 {
 	if (!precap.h)
 		return PRECAP_C_OK;
-	if (!fenykl_rd32(s + PRECAP_O_RECCTL) || fenykl_rd32(s + PRECAP_O_C8))
+	if (!fovea_rd32(s + PRECAP_O_RECCTL) || fovea_rd32(s + PRECAP_O_C8))
 		return PRECAP_C_REC;
-	if (fenykl_rd32(FW_SEQ_FLAGS) & PRECAP_SKIP_ANY)
+	if (fovea_rd32(FW_SEQ_FLAGS) & PRECAP_SKIP_ANY)
 		return PRECAP_C_FLAGS;
 	while (precap.h) {
 		uint32_t k = precap_record(s, mgr);
@@ -593,7 +593,7 @@ static uint32_t precap_commit(uint32_t s, uint32_t mgr, const struct precap_call
 		if (k != PRECAP_C_OK)
 			return k;
 	}
-	if (fenykl_rd32(mgr + PRECAP_M_LIST1) != c->cur)
+	if (fovea_rd32(mgr + PRECAP_M_LIST1) != c->cur)
 		return PRECAP_C_ORDER;
 	return PRECAP_C_OK;
 }
@@ -644,13 +644,13 @@ static unsigned int precap_frame_done_cpu0(void *seq)
 	struct precap_call c = { .kind = PRECAP_K_HOLD };
 	unsigned int r;
 
-	if (fenykl_dram_ptr(s, 4))
-		c.st = fenykl_rd32(s + PRECAP_O_ST);
+	if (fovea_dram_ptr(s, 4))
+		c.st = fovea_rd32(s + PRECAP_O_ST);
 	c.mode = (uint8_t)precap_mode_next(&c);
 	c.why = (uint8_t)precap_check(s, &c);
 	if (c.why == PRECAP_GO) {
-		mgr = fenykl_rd32(s + PRECAP_O_MGR);
-		c.head = fenykl_rd32(mgr + PRECAP_M_LIST1);
+		mgr = fovea_rd32(s + PRECAP_O_MGR);
+		c.head = fovea_rd32(mgr + PRECAP_M_LIST1);
 		c.cur = precap_walk(mgr, precap.h + 1u);
 		if (!c.cur) {
 			c.fail = PRECAP_F_WALK;
@@ -666,12 +666,12 @@ static unsigned int precap_frame_done_cpu0(void *seq)
 	r = fw_orig_seq_frame_done(seq);
 	c.f1 = precap_flags_swap(false);
 	if (c.send)
-		c.s1 = fenykl_rd16(c.send + PRECAP_S_N);
+		c.s1 = fovea_rd16(c.send + PRECAP_S_N);
 	if (c.f1 != (c.f0 | PRECAP_SKIP))
 		c.fail = PRECAP_F_FLAGS;
-	else if (fenykl_rd32(s + PRECAP_O_SEND) != c.send || c.s1 != c.s0)
+	else if (fovea_rd32(s + PRECAP_O_SEND) != c.send || c.s1 != c.s0)
 		c.fail = PRECAP_F_SIDE;
-	if (fenykl_rd32(mgr + PRECAP_M_LIST1) != c.head) {
+	if (fovea_rd32(mgr + PRECAP_M_LIST1) != c.head) {
 		c.fail = PRECAP_F_HEAD;
 		precap_call_done(&c);
 		return r;
@@ -679,7 +679,7 @@ static unsigned int precap_frame_done_cpu0(void *seq)
 	precap.h++;
 	precap.holds++;
 	/* no request left: nothing will end this burst through the ring */
-	target = !fenykl_rd16(FW_SEQ_INFLIGHT) || c.mode == PRECAP_M_CANCEL ? 0 : PRECAP_N;
+	target = !fovea_rd16(FW_SEQ_INFLIGHT) || c.mode == PRECAP_M_CANCEL ? 0 : PRECAP_N;
 	precap_trim(s, mgr, target, &c);
 	if (!c.fail && precap.h > PRECAP_DEEP)
 		c.fail = PRECAP_F_DEEP;
@@ -693,8 +693,8 @@ static unsigned int precap_frame_done(void *seq)
 {
 	unsigned int r;
 
-	if (FENYKL_CORE_ID() != 0) {
-		(*FENYKL_SHARED_PTR(precap_other_core))++;
+	if (FOVEA_CORE_ID() != 0) {
+		(*FOVEA_SHARED_PTR(precap_other_core))++;
 		return fw_orig_seq_frame_done(seq);
 	}
 	precap.depth++;
@@ -702,15 +702,15 @@ static unsigned int precap_frame_done(void *seq)
 	precap.depth--;
 	return r;
 }
-FENYKL_CALLBACK(seq_frame_done_cb, precap_frame_done);
+FOVEA_CALLBACK(seq_frame_done_cb, precap_frame_done);
 
 /* Take fail: drop every held frame first, so the stock body discards the failed request. */
 static void precap_take_fail(void *seq)
 {
 	struct precap_call c = { .kind = PRECAP_K_FAIL };
 
-	if (FENYKL_CORE_ID() != 0) {
-		(*FENYKL_SHARED_PTR(precap_other_core))++;
+	if (FOVEA_CORE_ID() != 0) {
+		(*FOVEA_SHARED_PTR(precap_other_core))++;
 		fw_orig_seq_take_fail(seq);
 		return;
 	}
@@ -721,35 +721,35 @@ static void precap_take_fail(void *seq)
 	precap_call_done(&c);
 	precap.depth--;
 }
-FENYKL_CALLBACK(seq_take_fail_cb, precap_take_fail);
+FOVEA_CALLBACK(seq_take_fail_cb, precap_take_fail);
 
 /* Whether a burst end without a file still needs endPaintBlack (read after the stock end proc). */
 static bool precap_paint_needed(uint32_t s, uint32_t sh)
 {
 	return precap_seq_ok(s) && !precap.kept && !precap.committed && precap.gone && !precap.h &&
-	       sh == 1u && !(fenykl_rd32(s + PRECAP_O_ST) & PRECAP_ST_RV) &&
-	       !(fenykl_rd32(FW_SEQ_FLAGS) & PRECAP_NO_PAINT);
+	       sh == 1u && !(fovea_rd32(s + PRECAP_O_ST) & PRECAP_ST_RV) &&
+	       !(fovea_rd32(FW_SEQ_FLAGS) & PRECAP_NO_PAINT);
 }
 
 /* Take end proc: in a burst that recorded nothing no recview starts to clear the shooting flag,
    so endPaintBlack follows the stock body. The last wrapper call of a burst. */
 static void precap_take_end(void *seq)
 {
-	if (FENYKL_CORE_ID() != 0) {
-		(*FENYKL_SHARED_PTR(precap_other_core))++;
+	if (FOVEA_CORE_ID() != 0) {
+		(*FOVEA_SHARED_PTR(precap_other_core))++;
 		fw_orig_seq_take_end(seq);
 		return;
 	}
 	precap.depth++;
 	fw_orig_seq_take_end(seq);
-	if (precap_paint_needed((uint32_t)seq, fenykl_rd32(FW_SHOOTING))) {
+	if (precap_paint_needed((uint32_t)seq, fovea_rd32(FW_SHOOTING))) {
 		fw_seq_end_paint_black(seq);
 		precap.paints++;
 	}
 	precap.tends++;
 	precap.depth--;
 }
-FENYKL_CALLBACK(seq_take_end_cb, precap_take_end);
+FOVEA_CALLBACK(seq_take_end_cb, precap_take_end);
 
 /* --- task: fail-safe --- */
 
@@ -767,7 +767,7 @@ static void precap_failsafe(uint32_t fail, const char *where, uint32_t a)
 	st->failed = true;
 	st->failsafes++;
 	st->last_fail = fail;
-	fenykl_log_err(&fenykl_precap_log, "fail-safe: %s (%s, %x), off until re-enabled",
+	fovea_log_err(&fovea_precap_log, "fail-safe: %s (%s, %x), off until re-enabled",
 		       precap_fail_names[fail], where, a);
 	if (st->c.st == PRECAP_C_RUN || st->c.st == PRECAP_C_WAIT)
 		precap_enter(PRECAP_C_ABORT, st->ms);
@@ -803,7 +803,7 @@ static void precap_summary(void)
 
 	b->sum = false;
 	if (e == PRECAP_E_STOCK) {
-		fenykl_log_dbg(&fenykl_precap_log, precap_sum_fmt[e], b->frames, st->kept,
+		fovea_log_dbg(&fovea_precap_log, precap_sum_fmt[e], b->frames, st->kept,
 			       precap_fps(b));
 		return;
 	}
@@ -812,7 +812,7 @@ static void precap_summary(void)
 	st->cancels += e == PRECAP_E_CANCEL;
 	st->saved += saved;
 	st->dropped += st->gone;
-	fenykl_log_info(&fenykl_precap_log, precap_sum_fmt[e], b->frames, saved, st->gone,
+	fovea_log_info(&fovea_precap_log, precap_sum_fmt[e], b->frames, saved, st->gone,
 			precap_fps(b));
 }
 
@@ -868,10 +868,10 @@ static void precap_stall_check(uint32_t t)
 
 	if (!b->on || !b->in_wait || b->wait_flag || t - b->wait_t < PRECAP_STALL_MS)
 		return;
-	if (fenykl_rd16(FW_POOL_PRIM + PRECAP_POOL_FREE) || !precap_holding())
+	if (fovea_rd16(FW_POOL_PRIM + PRECAP_POOL_FREE) || !precap_holding())
 		return;
 	b->wait_flag = true;
-	precap_failsafe(PRECAP_F_STALL, "HsContWait", fenykl_rd16(FW_SEQ_INFLIGHT));
+	precap_failsafe(PRECAP_F_STALL, "HsContWait", fovea_rd16(FW_SEQ_INFLIGHT));
 }
 
 /* After a pre-capture burst nothing may be held and the pools, handles, +0x190 and the shooting
@@ -880,17 +880,17 @@ static void precap_stall_check(uint32_t t)
 static void precap_back_check(uint32_t t)
 {
 	struct precap_state *st = &precap;
-	uint32_t s = fenykl_rd32(FW_SEQ_BASE), sh = fenykl_rd32(FW_SHOOTING), pend = ~0u, used;
+	uint32_t s = fovea_rd32(FW_SEQ_BASE), sh = fovea_rd32(FW_SHOOTING), pend = ~0u, used;
 	uint32_t wait = st->mode == PRECAP_M_CANCEL ? PRECAP_BACK_CANCEL_MS : PRECAP_BACK_COMMIT_MS;
 
 	if (!st->check || st->b.on)
 		return;
 	if (precap_seq_ok(s))
-		pend = fenykl_rd16(s + PRECAP_O_PEND);
+		pend = fovea_rd16(s + PRECAP_O_PEND);
 	used = precap_handles_used();
 	if (precap_pools_full() && !used && !st->h && !sh && !pend) {
 		st->check = false;
-		fenykl_log_dbg(&fenykl_precap_log, "pools back after %u ms", t - st->check_t);
+		fovea_log_dbg(&fovea_precap_log, "pools back after %u ms", t - st->check_t);
 		return;
 	}
 	if (t - st->check_t < wait)
@@ -902,7 +902,7 @@ static void precap_back_check(uint32_t t)
 		precap_failsafe(PRECAP_F_USED, "after the burst", used);
 	else if (!precap_pools_full())
 		precap_failsafe(PRECAP_F_POOLS, "after the burst",
-				fenykl_rd16(FW_POOL_PRIM + PRECAP_POOL_FREE));
+				fovea_rd16(FW_POOL_PRIM + PRECAP_POOL_FREE));
 	else if (sh)
 		precap_failsafe(PRECAP_F_FLAG, "after the burst", sh);
 	else
@@ -915,7 +915,7 @@ static void precap_enter(enum precap_cst cst, uint32_t t)
 {
 	struct precap_state *st = &precap;
 
-	fenykl_log_dbg(&fenykl_precap_log, "key %s -> %s", precap_cst_names[st->c.st],
+	fovea_log_dbg(&fovea_precap_log, "key %s -> %s", precap_cst_names[st->c.st],
 		       precap_cst_names[cst]);
 	st->c.st = cst;
 	st->c.st_t = t;
@@ -957,7 +957,7 @@ static int precap_inject(uint32_t level)
 	if (k.wr != k.rd || ((k.shadow ^ k.snap) & ~PRECAP_TRG2) || !(fit & PRECAP_TRG2)) {
 		st->refused++;
 		if (!st->c.refuse_logged)
-			fenykl_log_warn(&fenykl_precap_log, "%s refused: shadow %04x snap %04x ring %u",
+			fovea_log_warn(&fovea_precap_log, "%s refused: shadow %04x snap %04x ring %u",
 					level == PRECAP_LVL_PRESS ? "press" : "release", k.shadow,
 					k.snap, precap_kring_n(&k));
 		st->c.refuse_logged = true;
@@ -1023,7 +1023,7 @@ static void precap_idle(uint32_t t)
 		return;
 	g = precap_gate();
 	if (!precap_ready() || g) {
-		fenykl_log_dbg(&fenykl_precap_log, "half press, stock: ready %u gate %x",
+		fovea_log_dbg(&fovea_precap_log, "half press, stock: ready %u gate %x",
 			       precap_ready(), g);
 		st->c.need_up = true;
 		return;
@@ -1042,25 +1042,25 @@ static void precap_wait(uint32_t t)
 	int r;
 
 	if (!precap_half_down()) {
-		fenykl_log_dbg(&fenykl_precap_log, "half released after %u ms: no injection",
+		fovea_log_dbg(&fovea_precap_log, "half released after %u ms: no injection",
 			       t - st->c.half_t);
 		precap_enter(PRECAP_C_IDLE, t);
 		return;
 	}
 	if (precap_real_full()) {
-		fenykl_log_dbg(&fenykl_precap_log, "full press first: stock burst");
+		fovea_log_dbg(&fovea_precap_log, "full press first: stock burst");
 		precap_enter(PRECAP_C_PASS, t);
 		return;
 	}
 	g = precap_gate();
 	if (!precap_ready() || g) {
-		fenykl_log_dbg(&fenykl_precap_log, "no injection: ready %u gate %x", precap_ready(),
+		fovea_log_dbg(&fovea_precap_log, "no injection: ready %u gate %x", precap_ready(),
 			       g);
 		precap_enter(PRECAP_C_IDLE, t);
 		return;
 	}
 	if (!st->c.rdy || t - st->c.rdy_t < PRECAP_READY_MS ||
-	    fenykl_rd16(FW_TAKE_STATE) != PRECAP_ST_TRIG2WAIT)
+	    fovea_rd16(FW_TAKE_STATE) != PRECAP_ST_TRIG2WAIT)
 		return;
 	if (st->h) {
 		precap_key_fail("frames held before the injection");
@@ -1077,7 +1077,7 @@ static void precap_wait(uint32_t t)
 	st->c.inj_t = t;
 	st->c.kring_t = t;
 	st->c.real_down = false;
-	fenykl_log_dbg(&fenykl_precap_log, "inject: half %u ms, ready %u ms", t - st->c.half_t,
+	fovea_log_dbg(&fovea_precap_log, "inject: half %u ms, ready %u ms", t - st->c.half_t,
 		       t - st->c.rdy_t);
 	precap_enter(PRECAP_C_RUN, t);
 }
@@ -1093,16 +1093,16 @@ static void precap_pass_st(uint32_t t)
 static void precap_commit_set(uint32_t t)
 {
 	struct precap_state *st = &precap;
-	uint32_t s = fenykl_rd32(FW_SEQ_BASE);
-	uint32_t bits = precap_seq_ok(s) ? fenykl_rd32(s + PRECAP_O_ST) : 0;
+	uint32_t s = fovea_rd32(FW_SEQ_BASE);
+	uint32_t bits = precap_seq_ok(s) ? fovea_rd32(s + PRECAP_O_ST) : 0;
 
 	if (bits & PRECAP_ST_STOP) {
 		st->races++;
-		fenykl_log_dbg(&fenykl_precap_log, "full press after the stop: cancel");
+		fovea_log_dbg(&fovea_precap_log, "full press after the stop: cancel");
 		return;
 	}
 	st->commit = true;
-	fenykl_log_dbg(&fenykl_precap_log, "commit %u ms after the injection", t - st->c.inj_t);
+	fovea_log_dbg(&fovea_precap_log, "commit %u ms after the injection", t - st->c.inj_t);
 }
 
 /* A real full press while ours is held is a commit; it posts no event. */
@@ -1163,7 +1163,7 @@ static void precap_abort(uint32_t t)
 	}
 	if (t - st->c.st_t <= PRECAP_END_MS)
 		return;
-	fenykl_log_err(&fenykl_precap_log, "release not possible: press the shutter fully once");
+	fovea_log_err(&fovea_precap_log, "release not possible: press the shutter fully once");
 	precap_enter(PRECAP_C_IDLE, t);
 }
 
@@ -1172,7 +1172,7 @@ static void precap_abort(uint32_t t)
 static void precap_stop(uint32_t t)
 {
 	struct precap_state *st = &precap;
-	bool over = !st->b.on && fenykl_rd16(FW_TAKE_STATE) < PRECAP_ST_STLRDY1;
+	bool over = !st->b.on && fovea_rd16(FW_TAKE_STATE) < PRECAP_ST_STLRDY1;
 	bool tend = !st->ring || !st->installed || st->tends != st->c.tend0;
 
 	if (over && tend) {
@@ -1182,11 +1182,11 @@ static void precap_stop(uint32_t t)
 	if (t - st->c.st_t <= PRECAP_END_MS)
 		return;
 	if (over) {
-		fenykl_log_warn(&fenykl_precap_log, "no take end call after the burst");
+		fovea_log_warn(&fovea_precap_log, "no take end call after the burst");
 		precap_enter(PRECAP_C_IDLE, t);
 		return;
 	}
-	precap_failsafe(PRECAP_F_KEY, "take did not end", fenykl_rd16(FW_TAKE_STATE));
+	precap_failsafe(PRECAP_F_KEY, "take did not end", fovea_rd16(FW_TAKE_STATE));
 	precap_enter(PRECAP_C_IDLE, t);
 }
 
@@ -1258,7 +1258,7 @@ static void precap_ctl_state(uint32_t s, uint32_t t)
 			return;
 		}
 		/* OK, Fn1 or a tilt: the producer resend posts the full release; a cancel */
-		fenykl_log_dbg(&fenykl_precap_log, "burst stopped without our release");
+		fovea_log_dbg(&fovea_precap_log, "burst stopped without our release");
 		st->c.rel_t = t;
 		st->c.sync = true;
 		precap_enter(PRECAP_C_ABORT, t);
@@ -1311,7 +1311,7 @@ static void precap_keys_poll(void)
 static void precap_hist(uint32_t t)
 {
 	struct precap_state *st = &precap;
-	uint32_t w = fenykl_rd16(FW_TAKE_HIST_WR) & 0xFFu, o = fenykl_rd16(FW_TAKE_HIST_OLD) & 0xFFu;
+	uint32_t w = fovea_rd16(FW_TAKE_HIST_WR) & 0xFFu, o = fovea_rd16(FW_TAKE_HIST_OLD) & 0xFFu;
 	uint32_t n = (w - st->hrd) & 0xFFu, valid = (w - o) & 0xFFu;
 
 	if (n > valid) {
@@ -1320,8 +1320,8 @@ static void precap_hist(uint32_t t)
 		n = valid;
 	}
 	for (; n; n--, st->hrd = (st->hrd + 1u) & 0xFFu) {
-		if (fenykl_rd8(FW_TAKE_HIST + 2u * st->hrd) == PRECAP_HK_STATE)
-			precap_state_entered(fenykl_rd8(FW_TAKE_HIST + 2u * st->hrd + 1u), t);
+		if (fovea_rd8(FW_TAKE_HIST + 2u * st->hrd) == PRECAP_HK_STATE)
+			precap_state_entered(fovea_rd8(FW_TAKE_HIST + 2u * st->hrd + 1u), t);
 	}
 }
 
@@ -1344,8 +1344,8 @@ static void precap_slot_watch(void)
 	if (!precap.installed)
 		return;
 	for (unsigned int i = 0; i < PRECAP_SLOTS; i++) {
-		struct fenykl_slot *s = precap_slots[i];
-		uint32_t w = fenykl_rd32(s->address);
+		struct fovea_slot *s = precap_slots[i];
+		uint32_t w = fovea_rd32(s->address);
 
 		if (!s->current || w == s->current)
 			continue;
@@ -1365,8 +1365,8 @@ static bool precap_quiet(void)
 	return !st->h && !st->ring && !st->depth &&
 	       (st->c.st == PRECAP_C_IDLE || st->c.st == PRECAP_C_PASS ||
 		st->c.st == PRECAP_C_WAIT) &&
-	       !fenykl_rd16(FW_TAKE_STATE) && !fenykl_rd16(FW_SEQ_INFLIGHT) &&
-	       !fenykl_rd32(FW_SHOOTING);
+	       !fovea_rd16(FW_TAKE_STATE) && !fovea_rd16(FW_SEQ_INFLIGHT) &&
+	       !fovea_rd32(FW_SHOOTING);
 }
 
 static void precap_restore(void)
@@ -1376,54 +1376,54 @@ static void precap_restore(void)
 
 	st->armed = false;
 	for (unsigned int i = 0; i < PRECAP_SLOTS; i++)
-		r[i] = fenykl_slot_restore(precap_slots[i]);
+		r[i] = fovea_slot_restore(precap_slots[i]);
 	st->restores++;
 	st->installed = false;
 	if (r[0] || r[1] || r[2]) {
-		fenykl_log_err(&fenykl_precap_log, "slot restore %d %d %d", r[0], r[1], r[2]);
+		fovea_log_err(&fovea_precap_log, "slot restore %d %d %d", r[0], r[1], r[2]);
 		precap_failsafe(PRECAP_F_SLOT, "slot restore", 0);
 		return;
 	}
-	fenykl_log_info(&fenykl_precap_log, "slots restored");
+	fovea_log_info(&fovea_precap_log, "slots restored");
 }
 
 static void precap_install(void)
 {
 	struct precap_state *st = &precap;
-	uint32_t obj = fenykl_rd32(FW_SEQ_BASE);
-	uint32_t vt = fenykl_dram_ptr(obj, 4) ? fenykl_rd32(obj) : 0;
+	uint32_t obj = fovea_rd32(FW_SEQ_BASE);
+	uint32_t vt = fovea_dram_ptr(obj, 4) ? fovea_rd32(obj) : 0;
 	bool stock = true;
 	int r[PRECAP_SLOTS];
 
 	for (unsigned int i = 0; i < PRECAP_SLOTS; i++)
-		stock &= fenykl_rd32(precap_slots[i]->address) == precap_slots[i]->expected;
+		stock &= fovea_rd32(precap_slots[i]->address) == precap_slots[i]->expected;
 	/* section 4 holds the vtable and the wrapped code */
-	if (!(fenykl_rd8(FW_SECTION_LOADED) & 8u) || vt != FW_SEQ_BASE_VTABLE) {
+	if (!(fovea_rd8(FW_SECTION_LOADED) & 8u) || vt != FW_SEQ_BASE_VTABLE) {
 		if (!st->install_logged)
-			fenykl_log_warn(&fenykl_precap_log, "install deferred: sections %02x vt %08x",
-					fenykl_rd8(FW_SECTION_LOADED), vt);
+			fovea_log_warn(&fovea_precap_log, "install deferred: sections %02x vt %08x",
+					fovea_rd8(FW_SECTION_LOADED), vt);
 		st->install_logged = true;
 		return;
 	}
 	if (!stock) {
 		precap_failsafe(PRECAP_F_INSTALL, "slot words not stock",
-				fenykl_rd32(precap_slots[0]->address));
+				fovea_rd32(precap_slots[0]->address));
 		return;
 	}
 	st->fail = PRECAP_F_NONE;
 	st->armed = true;
 	/* the fail and end wrappers first: with nothing held or dropped they only pass through */
-	r[1] = FENYKL_SLOT_REPLACE(seq_take_fail, precap_take_fail);
-	r[2] = r[1] ? 0 : FENYKL_SLOT_REPLACE(seq_take_end, precap_take_end);
-	r[0] = r[1] || r[2] ? 0 : FENYKL_SLOT_REPLACE(seq_frame_done, precap_frame_done);
+	r[1] = FOVEA_SLOT_REPLACE(seq_take_fail, precap_take_fail);
+	r[2] = r[1] ? 0 : FOVEA_SLOT_REPLACE(seq_take_end, precap_take_end);
+	r[0] = r[1] || r[2] ? 0 : FOVEA_SLOT_REPLACE(seq_frame_done, precap_frame_done);
 	st->installed = true;
 	st->installs++;
 	if (r[0] || r[1] || r[2]) {
-		fenykl_log_err(&fenykl_precap_log, "slot install %d %d %d", r[0], r[1], r[2]);
+		fovea_log_err(&fovea_precap_log, "slot install %d %d %d", r[0], r[1], r[2]);
 		precap_failsafe(PRECAP_F_INSTALL, "slot install", 0);
 		return;
 	}
-	fenykl_log_info(&fenykl_precap_log, "slots installed");
+	fovea_log_info(&fovea_precap_log, "slots installed");
 }
 
 /* Slots in while the option is on and silent sequential H is selected, out otherwise or after a
@@ -1437,7 +1437,7 @@ static void precap_slots_poll(void)
 	if (st->offs != st->offs_seen && !st->installed && st->c.st == PRECAP_C_IDLE) {
 		st->offs_seen = st->offs;
 		if (st->failed)
-			fenykl_log_info(&fenykl_precap_log, "fail-safe cleared");
+			fovea_log_info(&fovea_precap_log, "fail-safe cleared");
 		st->failed = false;
 		st->fail = PRECAP_F_NONE;
 	}
@@ -1454,15 +1454,15 @@ static void precap_slots_poll(void)
 static void precap_shown_poll(void)
 {
 	struct precap_state *st = &precap;
-	enum fenykl_precap_state s = FENYKL_PRECAP_OFF;
+	enum fovea_precap_state s = FOVEA_PRECAP_OFF;
 
 	if (st->failed)
-		s = FENYKL_PRECAP_FAILED;
+		s = FOVEA_PRECAP_FAILED;
 	else if (st->ring && st->b.on)
-		s = st->mode == PRECAP_M_COMMIT || st->commit ? FENYKL_PRECAP_SAVE :
-								FENYKL_PRECAP_RING;
+		s = st->mode == PRECAP_M_COMMIT || st->commit ? FOVEA_PRECAP_SAVE :
+								FOVEA_PRECAP_RING;
 	else if (precap_ready() && !st->gate)
-		s = FENYKL_PRECAP_ARMED;
+		s = FOVEA_PRECAP_ARMED;
 	st->shown = s;
 }
 
@@ -1471,9 +1471,9 @@ static void precap_shown_poll(void)
 static uint32_t precap_clock(void)
 {
 	struct precap_state *st = &precap;
-	uint32_t now = FENYKL_TIMER_NOW();
+	uint32_t now = FOVEA_TIMER_NOW();
 
-	st->us += FENYKL_TIMER_ELAPSED(st->t_last, now);
+	st->us += FOVEA_TIMER_ELAPSED(st->t_last, now);
 	st->t_last = now;
 	st->ms += st->us / 1000u;
 	st->us %= 1000u;
@@ -1488,7 +1488,7 @@ static void precap_poll(void)
 	st->nr = precap_prop(PRECAP_PROP_NR);
 	st->gate = precap_gate();
 	if (st->gate != st->gate_logged && st->want) {
-		fenykl_log_dbg(&fenykl_precap_log, "gate %x (was %x)", st->gate, st->gate_logged);
+		fovea_log_dbg(&fovea_precap_log, "gate %x (was %x)", st->gate, st->gate_logged);
 		st->gate_logged = st->gate;
 	}
 	precap_keys_poll();
@@ -1504,19 +1504,19 @@ static void precap_poll(void)
 	precap_shown_poll();
 }
 
-FENYKL_TASK(precap_main);
+FOVEA_TASK(precap_main);
 void precap_main(void)
 {
-	precap.t_last = FENYKL_TIMER_NOW();
-	precap.hrd = fenykl_rd16(FW_TAKE_HIST_WR) & 0xFFu;
+	precap.t_last = FOVEA_TIMER_NOW();
+	precap.hrd = fovea_rd16(FW_TAKE_HIST_WR) & 0xFFu;
 	precap.c.need_up = true;
 	for (;;) {
 		precap_poll();
-		fenykl_task_sleep(PRECAP_POLL_MS);
+		fovea_task_sleep(PRECAP_POLL_MS);
 	}
 }
 
-int fenykl_precap_start(void)
+int fovea_precap_start(void)
 {
 	struct precap_state *st = &precap;
 	void *stack;
@@ -1525,51 +1525,51 @@ int fenykl_precap_start(void)
 		return 0;
 	stack = fw_malloc(PRECAP_STACK);
 	if (!stack) {
-		fenykl_log_err(&fenykl_precap_log, "no task stack");
+		fovea_log_err(&fovea_precap_log, "no task stack");
 		return -1;
 	}
 	st->task = fw_OlyTaskCreate("PRECAP", precap_main_task, 2, 0, PRECAP_PRIO, PRECAP_STACK,
 				    stack);
 	if (st->task < 0) {
 		fw_free(stack);
-		fenykl_log_err(&fenykl_precap_log, "task: %d", st->task);
+		fovea_log_err(&fovea_precap_log, "task: %d", st->task);
 		return st->task;
 	}
-	fenykl_log_info(&fenykl_precap_log, "task %d pri %u, ring %u frames", st->task, PRECAP_PRIO,
+	fovea_log_info(&fovea_precap_log, "task %d pri %u, ring %u frames", st->task, PRECAP_PRIO,
 			PRECAP_N);
 	return 0;
 }
 
-void fenykl_precap_enable(bool on)
+void fovea_precap_enable(bool on)
 {
 	if (!on && precap.want)
 		precap.offs++;
 	precap.want = on;
 }
 
-enum fenykl_precap_state fenykl_precap_state(void)
+enum fovea_precap_state fovea_precap_state(void)
 {
 	return precap.shown;
 }
 
-void fenykl_precap_status(void)
+void fovea_precap_status(void)
 {
 	const struct precap_state *st = &precap;
 
-	fenykl_log_info(&fenykl_precap_log, "on %u installed %u failed %u gate %x", st->want,
+	fovea_log_info(&fovea_precap_log, "on %u installed %u failed %u gate %x", st->want,
 			st->installed, st->failed, st->gate);
-	fenykl_log_info(&fenykl_precap_log, "  bursts %u commits %u cancels %u races %u",
+	fovea_log_info(&fovea_precap_log, "  bursts %u commits %u cancels %u races %u",
 			st->bursts, st->commits, st->cancels, st->races);
-	fenykl_log_info(&fenykl_precap_log, "  saved %u dropped %u held %u paints %u", st->saved,
+	fovea_log_info(&fovea_precap_log, "  saved %u dropped %u held %u paints %u", st->saved,
 			st->dropped, st->h, st->paints);
-	fenykl_log_info(&fenykl_precap_log, "  half presses %u injections %u refused %u torn %u",
+	fovea_log_info(&fovea_precap_log, "  half presses %u injections %u refused %u torn %u",
 			st->cycles, st->injections, st->refused, st->torn);
-	fenykl_log_info(&fenykl_precap_log, "  holds %u drops %u defers %u passes %u", st->holds,
+	fovea_log_info(&fovea_precap_log, "  holds %u drops %u defers %u passes %u", st->holds,
 			st->drops, st->defers, st->passes);
-	fenykl_log_info(&fenykl_precap_log, "  take fails %u other core %u installs %u restores %u",
-			st->take_fails, *FENYKL_SHARED_PTR(precap_other_core), st->installs,
+	fovea_log_info(&fovea_precap_log, "  take fails %u other core %u installs %u restores %u",
+			st->take_fails, *FOVEA_SHARED_PTR(precap_other_core), st->installs,
 			st->restores);
 	if (st->failsafes)
-		fenykl_log_warn(&fenykl_precap_log, "  fail-safes %u, last: %s, history overflows %u",
+		fovea_log_warn(&fovea_precap_log, "  fail-safes %u, last: %s, history overflows %u",
 				st->failsafes, precap_fail_names[st->last_fail], st->hist_over);
 }

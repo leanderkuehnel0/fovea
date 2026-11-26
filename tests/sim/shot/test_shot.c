@@ -17,11 +17,11 @@
 
 uint32_t sim_exit_code = 99;
 
-static uint8_t t_lv[2][2 * FENYKL_DISP_W];
-static uint8_t t_l8[2][FENYKL_DISP_W];
-static uint8_t t_l4[2][FENYKL_DISP_W / 2];
-static uint8_t t_rgb[3 * FENYKL_DISP_W];
-static uint8_t t_out[3 * FENYKL_DISP_SQUARE_W];
+static uint8_t t_lv[2][2 * FOVEA_DISP_W];
+static uint8_t t_l8[2][FOVEA_DISP_W];
+static uint8_t t_l4[2][FOVEA_DISP_W / 2];
+static uint8_t t_rgb[3 * FOVEA_DISP_W];
+static uint8_t t_out[3 * FOVEA_DISP_SQUARE_W];
 
 static bool t_px(const uint8_t *rgb, unsigned int x, unsigned int r, unsigned int g,
 		 unsigned int b)
@@ -45,7 +45,7 @@ static uint32_t t_ycc_fixed(void)
 	for (unsigned int i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		const uint8_t *c = cases[i];
 
-		fenykl_shot_ycc_rgb(c[0], c[1], c[2], rgb);
+		fovea_shot_ycc_rgb(c[0], c[1], c[2], rgb);
 		if (rgb[0] != c[3] || rgb[1] != c[4] || rgb[2] != c[5])
 			return 1;
 	}
@@ -73,7 +73,7 @@ static uint32_t t_ycc_sweep(void)
 					t_ref(y + 1.772 * u),
 				};
 
-				fenykl_shot_ycc_rgb(y, cb, cr, rgb);
+				fovea_shot_ycc_rgb(y, cb, cr, rgb);
 				for (int i = 0; i < 3; i++)
 					if (rgb[i] - ref[i] > 1 || ref[i] - rgb[i] > 1)
 						return 2;
@@ -86,23 +86,23 @@ static uint32_t t_palette(void)
 	static const uint8_t ycca[] = { 0, 128, 128, 0x0F, 200, 50, 180, 0x38, 128, 128, 128, 0 };
 	uint8_t rgba[12], rgb[3];
 
-	fenykl_shot_palette(ycca, 3, rgba);
+	fovea_shot_palette(ycca, 3, rgba);
 	for (unsigned int i = 0; i < 3; i++) {
-		fenykl_shot_ycc_rgb(ycca[4 * i], ycca[4 * i + 1], ycca[4 * i + 2], rgb);
+		fovea_shot_ycc_rgb(ycca[4 * i], ycca[4 * i + 1], ycca[4 * i + 2], rgb);
 		if (rgba[4 * i] != rgb[0] || rgba[4 * i + 1] != rgb[1] || rgba[4 * i + 2] != rgb[2])
 			return 4;
 	}
 	return rgba[3] == 15 && rgba[7] == 8 && rgba[11] == 0 ? 0 : 4;
 }
 
-static void t_frame(struct fenykl_shot_frame *f)
+static void t_frame(struct fovea_shot_frame *f)
 {
-	*f = (struct fenykl_shot_frame){ 0 };
+	*f = (struct fovea_shot_frame){ 0 };
 }
 
 static uint32_t t_live_view(void)
 {
-	struct fenykl_shot_frame f;
+	struct fovea_shot_frame f;
 	uint8_t a[3], b[3];
 
 	t_frame(&f);
@@ -118,17 +118,17 @@ static uint32_t t_live_view(void)
 	t_lv[0][3] = 150;
 	for (unsigned int i = 4; i < 16; i++)
 		t_lv[0][i] = 128;
-	fenykl_shot_ycc_rgb(50, 100, 150, a);
-	fenykl_shot_ycc_rgb(200, 100, 150, b);
-	fenykl_shot_compose(&f, 10, t_rgb);
+	fovea_shot_ycc_rgb(50, 100, 150, a);
+	fovea_shot_ycc_rgb(200, 100, 150, b);
+	fovea_shot_compose(&f, 10, t_rgb);
 	if (!t_px(t_rgb, 4, a[0], a[1], a[2]) || !t_px(t_rgb, 5, b[0], b[1], b[2]) ||
 	    !t_px(t_rgb, 6, 128, 128, 128) || !t_px(t_rgb, 11, 128, 128, 128))
 		return 8;
 	if (!t_px(t_rgb, 3, 0, 0, 0) || !t_px(t_rgb, 12, 0, 0, 0) ||
-	    !t_px(t_rgb, FENYKL_DISP_W - 1, 0, 0, 0))
+	    !t_px(t_rgb, FOVEA_DISP_W - 1, 0, 0, 0))
 		return 8;
-	fenykl_shot_compose(&f, 11, t_rgb);
-	for (unsigned int x = 0; x < FENYKL_DISP_W; x++)
+	fovea_shot_compose(&f, 11, t_rgb);
+	for (unsigned int x = 0; x < FOVEA_DISP_W; x++)
 		if (!t_px(t_rgb, x, 0, 0, 0))
 			return 8;
 	return 0;
@@ -141,14 +141,14 @@ static const uint8_t t_pal[] = {
 
 static uint32_t t_blend(void)
 {
-	struct fenykl_shot_frame f;
+	struct fovea_shot_frame f;
 
 	t_frame(&f);
 	f.lv = t_lv[1];
 	f.lv_pitch = 0;		/* every row the same */
-	f.lv_w = FENYKL_DISP_W;
+	f.lv_w = FOVEA_DISP_W;
 	f.lv_h = 1;
-	for (unsigned int x = 0; x < FENYKL_DISP_W; x += 2) {	/* grey 255, then grey 50 */
+	for (unsigned int x = 0; x < FOVEA_DISP_W; x += 2) {	/* grey 255, then grey 50 */
 		t_lv[1][2 * x] = t_lv[1][2 * x + 2] = x < 8 ? 255 : 50;
 		t_lv[1][2 * x + 1] = t_lv[1][2 * x + 3] = 128;
 	}
@@ -158,8 +158,8 @@ static uint32_t t_blend(void)
 	t_l8[0][8] = 2;
 	t_l8[0][9] = 3;
 	t_l8[0][10] = 7;	/* past the 4 entries */
-	f.layer[0] = (struct fenykl_shot_layer){ t_l8[0], sizeof(t_l8[0]), 8, 4, t_pal };
-	fenykl_shot_compose(&f, 0, t_rgb);
+	f.layer[0] = (struct fovea_shot_layer){ t_l8[0], sizeof(t_l8[0]), 8, 4, t_pal };
+	fovea_shot_compose(&f, 0, t_rgb);
 	if (!t_px(t_rgb, 0, 255, 255, 255) || !t_px(t_rgb, 1, 255, 255, 255))
 		return 16;
 	if (!t_px(t_rgb, 2, 170, 170, 170))	/* (0 * 5 + 255 * 10) / 15 */
@@ -173,14 +173,14 @@ static uint32_t t_blend(void)
 
 static uint32_t t_4bpp(void)
 {
-	struct fenykl_shot_frame f;
+	struct fovea_shot_frame f;
 
 	t_frame(&f);
 	t_l4[0][0] = 0x10;	/* x 0: index 0, x 1: index 1 */
 	t_l4[0][1] = 0x03;	/* x 2: index 3, x 3: index 0 */
 	t_l4[0][2] = 0x1F;	/* x 4: 15 (past 4 entries), x 5: 1 */
-	f.layer[1] = (struct fenykl_shot_layer){ t_l4[0], sizeof(t_l4[0]), 4, 4, t_pal };
-	fenykl_shot_compose(&f, 0, t_rgb);
+	f.layer[1] = (struct fovea_shot_layer){ t_l4[0], sizeof(t_l4[0]), 4, 4, t_pal };
+	fovea_shot_compose(&f, 0, t_rgb);
 	if (!t_px(t_rgb, 0, 0, 0, 0) || !t_px(t_rgb, 1, 255, 255, 255) ||
 	    !t_px(t_rgb, 2, 106, 0, 26) || !t_px(t_rgb, 3, 0, 0, 0))	/* (c * 8) / 15 */
 		return 32;
@@ -190,19 +190,19 @@ static uint32_t t_4bpp(void)
 static uint32_t t_order(void)
 {
 	static const uint8_t red[] = { 255, 0, 0, 15 }, blue[] = { 0, 0, 255, 15 };
-	struct fenykl_shot_frame f;
+	struct fovea_shot_frame f;
 
 	t_frame(&f);
 	t_l8[1][0] = 0;
 	t_l8[1][1] = 0;
 	t_l4[1][0] = 0x00;	/* x 0 and 1 */
-	f.layer[0] = (struct fenykl_shot_layer){ t_l8[1], sizeof(t_l8[1]), 8, 1, red };
-	f.layer[2] = (struct fenykl_shot_layer){ t_l4[1], sizeof(t_l4[1]), 4, 1, blue };
-	fenykl_shot_compose(&f, 0, t_rgb);
+	f.layer[0] = (struct fovea_shot_layer){ t_l8[1], sizeof(t_l8[1]), 8, 1, red };
+	f.layer[2] = (struct fovea_shot_layer){ t_l4[1], sizeof(t_l4[1]), 4, 1, blue };
+	fovea_shot_compose(&f, 0, t_rgb);
 	if (!t_px(t_rgb, 0, 0, 0, 255))
 		return 64;
 	f.layer[2].pix = NULL;
-	fenykl_shot_compose(&f, 0, t_rgb);
+	fovea_shot_compose(&f, 0, t_rgb);
 	return t_px(t_rgb, 1, 255, 0, 0) ? 0 : 64;
 }
 
@@ -212,55 +212,55 @@ static uint32_t t_frames(void)
 	static const uint8_t fpal[] = { 9, 9, 9, 0, 255, 255, 255, 0, 0, 255, 0, 0 };
 	static const uint8_t red[] = { 255, 0, 0, 15 };
 	static const uint8_t pix[] = { 1, 0, 2, 3, 0, 2, 0, 0 };
-	struct fenykl_shot_frame f;
+	struct fovea_shot_frame f;
 
 	t_frame(&f);
 	f.lv = t_lv[1];
 	f.lv_pitch = 0;		/* every row the same */
-	f.lv_w = FENYKL_DISP_W;
-	f.lv_h = FENYKL_DISP_H;
+	f.lv_w = FOVEA_DISP_W;
+	f.lv_h = FOVEA_DISP_H;
 	for (unsigned int i = 0; i < sizeof(t_lv[1]); i++)
 		t_lv[1][i] = 128;
-	f.frames = (struct fenykl_shot_frames){ pix, 4, 4, 2, 8, 4, 3, fpal };
-	fenykl_shot_compose(&f, 1, t_rgb);
+	f.frames = (struct fovea_shot_frames){ pix, 4, 4, 2, 8, 4, 3, fpal };
+	fovea_shot_compose(&f, 1, t_rgb);
 	if (!t_px(t_rgb, 0, 255, 255, 255) || !t_px(t_rgb, 1, 255, 255, 255) ||
 	    !t_px(t_rgb, 2, 128, 128, 128) || !t_px(t_rgb, 5, 0, 255, 0) ||
 	    !t_px(t_rgb, 6, 128, 128, 128) || !t_px(t_rgb, 8, 128, 128, 128))
 		return 512;
-	fenykl_shot_compose(&f, 2, t_rgb);
+	fovea_shot_compose(&f, 2, t_rgb);
 	if (!t_px(t_rgb, 0, 128, 128, 128) || !t_px(t_rgb, 3, 0, 255, 0))
 		return 512;
-	fenykl_shot_compose(&f, 4, t_rgb);
+	fovea_shot_compose(&f, 4, t_rgb);
 	if (!t_px(t_rgb, 0, 128, 128, 128))
 		return 512;
 	t_l8[1][0] = 0;
 	t_l8[1][4] = 1;
-	f.layer[0] = (struct fenykl_shot_layer){ t_l8[1], sizeof(t_l8[1]), 8, 1, red };
-	fenykl_shot_compose(&f, 0, t_rgb);
+	f.layer[0] = (struct fovea_shot_layer){ t_l8[1], sizeof(t_l8[1]), 8, 1, red };
+	fovea_shot_compose(&f, 0, t_rgb);
 	return t_px(t_rgb, 0, 255, 0, 0) && t_px(t_rgb, 4, 0, 255, 0) ? 0 : 512;
 }
 
 static uint32_t t_stretch(void)
 {
-	for (unsigned int i = 0; i < 3 * FENYKL_DISP_W; i++)
-		t_rgb[i] = (uint8_t)(i / 3 * 250 / (FENYKL_DISP_W - 1) + i % 3);
-	fenykl_shot_stretch(t_rgb, FENYKL_DISP_W, t_out, FENYKL_DISP_W);
-	for (unsigned int i = 0; i < 3 * FENYKL_DISP_W; i++)
+	for (unsigned int i = 0; i < 3 * FOVEA_DISP_W; i++)
+		t_rgb[i] = (uint8_t)(i / 3 * 250 / (FOVEA_DISP_W - 1) + i % 3);
+	fovea_shot_stretch(t_rgb, FOVEA_DISP_W, t_out, FOVEA_DISP_W);
+	for (unsigned int i = 0; i < 3 * FOVEA_DISP_W; i++)
 		if (t_out[i] != t_rgb[i])
 			return 128;
-	fenykl_shot_stretch(t_rgb, FENYKL_DISP_W, t_out, FENYKL_DISP_SQUARE_W);
+	fovea_shot_stretch(t_rgb, FOVEA_DISP_W, t_out, FOVEA_DISP_SQUARE_W);
 	for (unsigned int c = 0; c < 3; c++) {
 		if (t_out[c] != t_rgb[c] ||
-		    t_out[3 * (FENYKL_DISP_SQUARE_W - 1) + c] != t_rgb[3 * (FENYKL_DISP_W - 1) + c])
+		    t_out[3 * (FOVEA_DISP_SQUARE_W - 1) + c] != t_rgb[3 * (FOVEA_DISP_W - 1) + c])
 			return 128;
-		for (unsigned int x = 1; x < FENYKL_DISP_SQUARE_W; x++)
+		for (unsigned int x = 1; x < FOVEA_DISP_SQUARE_W; x++)
 			if (t_out[3 * x + c] < t_out[3 * (x - 1) + c])
 				return 128;
 	}
-	for (unsigned int i = 0; i < 3 * FENYKL_DISP_W; i++)
+	for (unsigned int i = 0; i < 3 * FOVEA_DISP_W; i++)
 		t_rgb[i] = (uint8_t)(77 + i % 3);
-	fenykl_shot_stretch(t_rgb, FENYKL_DISP_W, t_out, FENYKL_DISP_SQUARE_W);
-	for (unsigned int i = 0; i < 3 * FENYKL_DISP_SQUARE_W; i++)
+	fovea_shot_stretch(t_rgb, FOVEA_DISP_W, t_out, FOVEA_DISP_SQUARE_W);
+	for (unsigned int i = 0; i < 3 * FOVEA_DISP_SQUARE_W; i++)
 		if (t_out[i] != 77 + i % 3)
 			return 128;
 	return 0;
@@ -276,12 +276,12 @@ static bool t_same(const char *a, const char *b, unsigned int n)
 
 static uint32_t t_ppm(void)
 {
-	char h[FENYKL_SHOT_HDR_MAX];
-	unsigned int n = fenykl_shot_ppm_header(h, FENYKL_DISP_SQUARE_W, FENYKL_DISP_H);
+	char h[FOVEA_SHOT_HDR_MAX];
+	unsigned int n = fovea_shot_ppm_header(h, FOVEA_DISP_SQUARE_W, FOVEA_DISP_H);
 
 	if (n != 15 || !t_same(h, "P6\n853 480\n255\n", n))
 		return 256;
-	n = fenykl_shot_ppm_header(h, 7, 1);
+	n = fovea_shot_ppm_header(h, 7, 1);
 	return n == 11 && t_same(h, "P6\n7 1\n255\n", n) ? 0 : 256;
 }
 

@@ -13,9 +13,9 @@
  *
  * Rules kept (sdk/README.md, Payload rules): the emulator runs in its own task below the watchdog's
  * priority and sleeps every frame; it writes nothing to flash, EEPROM, settings or the card (the
- * log library writes C:\FENYKL.LOG); the ROM file is read once, in one batch, behind the card gate.
+ * log library writes C:\FOVEA.LOG); the ROM file is read once, in one batch, behind the card gate.
  */
-#include <fenykl.h>
+#include <fovea.h>
 #include <body.h>
 #include <hud.h>
 #include <key.h>
@@ -45,12 +45,12 @@
 #define GBE_STATS_FIRST 120u	/* frames before the first log line */
 #define GBE_STATS_EVERY 600u	/* frames between the later ones */
 #define GBE_LAYER 1u
-#define GBE_X ((FENYKL_DISP_W - GB_BLIT_W) / 2)
-#define GBE_Y ((FENYKL_DISP_H - GB_BLIT_H) / 2)
+#define GBE_X ((FOVEA_DISP_W - GB_BLIT_W) / 2)
+#define GBE_Y ((FOVEA_DISP_H - GB_BLIT_H) / 2)
 
-_Static_assert(GBE_X % 4 == 0 && FENYKL_OSD_PLANE_W % 4 == 0, "the scaler writes whole words");
+_Static_assert(GBE_X % 4 == 0 && FOVEA_OSD_PLANE_W % 4 == 0, "the scaler writes whole words");
 
-static FENYKL_LOG_MODULE(gbe_log, "gbemu", FENYKL_LOG_INFO);
+static FOVEA_LOG_MODULE(gbe_log, "gbemu", FOVEA_LOG_INFO);
 
 static struct gbe_state {
 	struct gb gb;
@@ -82,73 +82,73 @@ static uint8_t gbe_ram[GB_RAM_MAX];
 /* --- keys --- */
 
 struct gbe_key {
-	struct fenykl_key_handler h;
+	struct fovea_key_handler h;
 	uint8_t btn;
 };
 
 /* key task (hook): a claimed press is a held button until its release completes it */
-static bool gbe_pad_claim(enum fenykl_key key, uint16_t gui, void *arg)
+static bool gbe_pad_claim(enum fovea_key key, uint16_t gui, void *arg)
 {
 	const struct gbe_key *k = arg;
 
 	(void)key;
 	(void)gui;
-	if (!gbe.running || !fenykl_gui_live_view())
+	if (!gbe.running || !fovea_gui_live_view())
 		return false;
 	gbe.pad |= k->btn;
 	return true;
 }
 
-static void gbe_pad_on(const struct fenykl_key_event *ev, void *arg)
+static void gbe_pad_on(const struct fovea_key_event *ev, void *arg)
 {
 	const struct gbe_key *k = arg;
 
-	if (ev->kind != FENYKL_KEY_PRESS)
+	if (ev->kind != FOVEA_KEY_PRESS)
 		gbe.pad &= (uint8_t)~k->btn;
 }
 
-static bool gbe_fn_claim(enum fenykl_key key, uint16_t gui, void *arg)
+static bool gbe_fn_claim(enum fovea_key key, uint16_t gui, void *arg)
 {
 	(void)key;
 	(void)gui;
 	(void)arg;
-	return gbe.loaded && fenykl_gui_live_view();
+	return gbe.loaded && fovea_gui_live_view();
 }
 
-static void gbe_fn_on(const struct fenykl_key_event *ev, void *arg)
+static void gbe_fn_on(const struct fovea_key_event *ev, void *arg)
 {
 	(void)arg;
-	if (ev->kind == FENYKL_KEY_SHORT || ev->kind == FENYKL_KEY_LONG)
+	if (ev->kind == FOVEA_KEY_SHORT || ev->kind == FOVEA_KEY_LONG)
 		gbe.toggle_req++;
 }
 
 #define GBE_PAD(key_, btn_)                                                         \
-	{ .h = { .name = "pad", .keys = FENYKL_KEY_BIT(key_), .claim = gbe_pad_claim, \
+	{ .h = { .name = "pad", .keys = FOVEA_KEY_BIT(key_), .claim = gbe_pad_claim, \
 		 .on = gbe_pad_on, .enabled = true },                               \
 	  .btn = (btn_) }
 
 /* One handler per key: a handler holds one key at a time, a game wants several. */
 static struct gbe_key gbe_keys[] = {
-	GBE_PAD(FENYKL_KEY_RIGHT, GB_BTN_RIGHT), GBE_PAD(FENYKL_KEY_LEFT, GB_BTN_LEFT),
-	GBE_PAD(FENYKL_KEY_UP, GB_BTN_UP),	 GBE_PAD(FENYKL_KEY_DOWN, GB_BTN_DOWN),
-	GBE_PAD(FENYKL_KEY_OK, GB_BTN_A),	 GBE_PAD(FENYKL_KEY_INFO, GB_BTN_B),
-	GBE_PAD(FENYKL_KEY_DEL, GB_BTN_SELECT),	 GBE_PAD(FENYKL_KEY_PLAY, GB_BTN_START),
+	GBE_PAD(FOVEA_KEY_RIGHT, GB_BTN_RIGHT), GBE_PAD(FOVEA_KEY_LEFT, GB_BTN_LEFT),
+	GBE_PAD(FOVEA_KEY_UP, GB_BTN_UP),	 GBE_PAD(FOVEA_KEY_DOWN, GB_BTN_DOWN),
+	GBE_PAD(FOVEA_KEY_OK, GB_BTN_A),	 GBE_PAD(FOVEA_KEY_INFO, GB_BTN_B),
+	GBE_PAD(FOVEA_KEY_DEL, GB_BTN_SELECT),	 GBE_PAD(FOVEA_KEY_PLAY, GB_BTN_START),
 };
 
-static struct fenykl_key_handler gbe_fn_key = {
-	.name = "gbemu", .keys = FENYKL_KEY_BIT(FENYKL_KEY_FN), .claim = gbe_fn_claim,
+static struct fovea_key_handler gbe_fn_key = {
+	.name = "gbemu", .keys = FOVEA_KEY_BIT(FOVEA_KEY_FN), .claim = gbe_fn_claim,
 	.on = gbe_fn_on, .enabled = true,
 };
 
 static int gbe_keys_install(void)
 {
-	int r = fenykl_key_add(&gbe_fn_key);
+	int r = fovea_key_add(&gbe_fn_key);
 
 	for (unsigned int i = 0; !r && i < sizeof(gbe_keys) / sizeof(gbe_keys[0]); i++) {
 		gbe_keys[i].h.arg = &gbe_keys[i];
-		r = fenykl_key_add(&gbe_keys[i].h);
+		r = fovea_key_add(&gbe_keys[i].h);
 	}
-	return r ? r : fenykl_key_install();
+	return r ? r : fovea_key_install();
 }
 
 /* --- the ROM file --- */
@@ -171,10 +171,10 @@ static unsigned int gbe_probe(void)
 	unsigned int mask = 0;
 
 	for (unsigned int i = 0; i <= GBE_ROM_PATHS; i++) {
-		void *fp = fenykl_fopen(i < GBE_ROM_PATHS ? gbe_rom_paths[i] : "C:\\GAME.GB", "r");
+		void *fp = fovea_fopen(i < GBE_ROM_PATHS ? gbe_rom_paths[i] : "C:\\GAME.GB", "r");
 
 		if (fp) {
-			fenykl_fclose(fp);
+			fovea_fclose(fp);
 			mask |= 1u << i;
 		}
 	}
@@ -190,10 +190,10 @@ static const char *gbe_load(void)
 	const char *err = NULL;
 	void *fp = NULL;
 
-	if (!fenykl_card_io_allowed())
+	if (!fovea_card_io_allowed())
 		return "card not available";
 	for (; which < GBE_ROM_PATHS; which++) {
-		fp = fenykl_fopen(gbe_rom_paths[which], "r");
+		fp = fovea_fopen(gbe_rom_paths[which], "r");
 		if (fp)
 			break;
 	}
@@ -202,12 +202,12 @@ static const char *gbe_load(void)
 	gbe.path = gbe_rom_paths[which];
 	/* the file server stores into DRAM: no dirty cache line of the pool may be written back
 	   over it, and the image is read through the cache afterwards */
-	fenykl_dcache_flush();
-	if (fw_rpc_fread(FENYKL_UNCACHED(base), 1, GB_ROM_CHUNK, fp) != (int)GB_ROM_CHUNK) {
+	fovea_dcache_flush();
+	if (fw_rpc_fread(FOVEA_UNCACHED(base), 1, GB_ROM_CHUNK, fp) != (int)GB_ROM_CHUNK) {
 		err = "file shorter than 8 KiB";
 		goto out;
 	}
-	code = ((const volatile uint8_t *)FENYKL_UNCACHED(base))[0x148];
+	code = ((const volatile uint8_t *)FOVEA_UNCACHED(base))[0x148];
 	n = 4u << code;
 	if (code > 6) {
 		err = "ROM size code above 2 MiB";
@@ -216,42 +216,42 @@ static const char *gbe_load(void)
 	if (n > GBE_POOL_CHUNKS) {
 		uint32_t bytes = n * GB_ROM_CHUNK, buf;
 
-		if (!fenykl_recfile_fits(bytes)) {
+		if (!fovea_recfile_fits(bytes)) {
 			err = "no room for the image";
 			goto out;
 		}
-		buf = fenykl_recfile_alloc(bytes);
-		if (!fenykl_dram(buf, bytes)) {
+		buf = fovea_recfile_alloc(bytes);
+		if (!fovea_dram(buf, bytes)) {
 			err = "bad image buffer";
 			goto out;
 		}
 		gbe.recfile = buf;
 		for (unsigned int i = 0; i < GB_ROM_CHUNK; i += 4)
-			fenykl_wr32((uint32_t)FENYKL_UNCACHED(buf) + i,
-				    fenykl_rd32((uint32_t)FENYKL_UNCACHED(base) + i));
-		base = (uint8_t *)(uintptr_t)fenykl_cached(buf);
+			fovea_wr32((uint32_t)FOVEA_UNCACHED(buf) + i,
+				    fovea_rd32((uint32_t)FOVEA_UNCACHED(base) + i));
+		base = (uint8_t *)(uintptr_t)fovea_cached(buf);
 	}
 	for (unsigned int i = 1; i < n; i++) {
-		if (!fenykl_card_io_allowed()) {
+		if (!fovea_card_io_allowed()) {
 			err = "card taken away";
 			goto out;
 		}
-		if (fw_rpc_fread(FENYKL_UNCACHED(base + i * GB_ROM_CHUNK), 1, GB_ROM_CHUNK, fp) !=
+		if (fw_rpc_fread(FOVEA_UNCACHED(base + i * GB_ROM_CHUNK), 1, GB_ROM_CHUNK, fp) !=
 		    (int)GB_ROM_CHUNK) {
 			err = "file shorter than its header says";
 			goto out;
 		}
 		if (i % 8 == 0)
-			fenykl_task_sleep(1);
+			fovea_task_sleep(1);
 	}
 	for (unsigned int i = 0; i < n; i++)
 		gbe.chunks[i] = base + i * GB_ROM_CHUNK;
 	gbe.nchunks = n;
 out:
-	fenykl_fclose(fp);
-	fenykl_dcache_flush();
+	fovea_fclose(fp);
+	fovea_dcache_flush();
 	if (err && gbe.recfile) {
-		fenykl_recfile_free(gbe.recfile);
+		fovea_recfile_free(gbe.recfile);
 		gbe.recfile = 0;
 	}
 	return err;
@@ -263,21 +263,21 @@ static const char *gbe_load_image(void)
 	const char *err = "card not available";
 
 	for (unsigned int i = 0, opens = 0; i < GBE_CARD_TRIES; i++) {
-		fenykl_task_sleep(GBE_CARD_WAIT_MS);
-		if (fenykl_card_io_allowed()) {
+		fovea_task_sleep(GBE_CARD_WAIT_MS);
+		if (fovea_card_io_allowed()) {
 			err = gbe_load();
 			if (err != gbe_no_file || ++opens >= GBE_OPEN_TRIES)
 				break;
 			continue;
 		}
-		if (fenykl_card_usb_seen())
+		if (fovea_card_usb_seen())
 			break;
 	}
 	if (err)
-		fenykl_log_err(&gbe_log, "%s (opens %02x)", err,
-			       fenykl_card_io_allowed() ? gbe_probe() : 0);
+		fovea_log_err(&gbe_log, "%s (opens %02x)", err,
+			       fovea_card_io_allowed() ? gbe_probe() : 0);
 	else
-		fenykl_log_info(&gbe_log, "read %s, %u KiB (opens %02x)", gbe.path,
+		fovea_log_info(&gbe_log, "read %s, %u KiB (opens %02x)", gbe.path,
 				gbe.nchunks * (GB_ROM_CHUNK / 1024), gbe_probe());
 	return err;
 }
@@ -300,7 +300,7 @@ static unsigned int gbe_checksums(void)
 		for (unsigned int i = 0; i < GB_ROM_CHUNK; i++)
 			sum += p[i];
 		if (c % 8 == 7)
-			fenykl_task_sleep(1);
+			fovea_task_sleep(1);
 	}
 	sum -= h[0x14E] + h[0x14F];
 	if ((sum & 0xFFFF) == (unsigned int)(h[0x14E] << 8 | h[0x14F]))
@@ -320,35 +320,35 @@ static int gbe_buffers(uint32_t buf[2], unsigned int *why)
 	uint32_t b[2], shown;
 
 	*why = GBE_NOT_LIVE_VIEW;
-	if (!fenykl_gui_live_view())
+	if (!fovea_gui_live_view())
 		return -1;
 	*why = GBE_LAYER_HIDDEN;
-	if (fenykl_osd_hide_mask() & (1u << (4 * GBE_LAYER)))
+	if (fovea_osd_hide_mask() & (1u << (4 * GBE_LAYER)))
 		return -1;
 	*why = GBE_LAYER_BPP;
-	if (fenykl_osd_bpp(GBE_LAYER) != 8)
+	if (fovea_osd_bpp(GBE_LAYER) != 8)
 		return -1;
 	*why = GBE_NO_BUFFERS;
-	b[0] = fenykl_osd_buf(GBE_LAYER, 0);
-	b[1] = fenykl_osd_buf(GBE_LAYER, 1);
+	b[0] = fovea_osd_buf(GBE_LAYER, 0);
+	b[1] = fovea_osd_buf(GBE_LAYER, 1);
 	if (!b[0] || !b[1])
 		return -1;
 	*why = GBE_DRAWS;
-	buf[0] = (uint32_t)FENYKL_UNCACHED(b[0]);
-	buf[1] = (uint32_t)FENYKL_UNCACHED(b[1]);
-	shown = fenykl_cached(fenykl_osd_shown(GBE_LAYER));
+	buf[0] = (uint32_t)FOVEA_UNCACHED(b[0]);
+	buf[1] = (uint32_t)FOVEA_UNCACHED(b[1]);
+	shown = fovea_cached(fovea_osd_shown(GBE_LAYER));
 	gbe.by_index = false;
-	if (shown == fenykl_cached(b[0]))
+	if (shown == fovea_cached(b[0]))
 		return 0;
-	if (shown == fenykl_cached(b[1]))
+	if (shown == fovea_cached(b[1]))
 		return 1;
 	gbe.by_index = true; /* not one of the GUI's two buffers: the one it is not drawing into */
-	return (int)((fenykl_osd_draw_buf() ^ 1u) & 1u);
+	return (int)((fovea_osd_draw_buf() ^ 1u) & 1u);
 }
 
 static uint32_t *gbe_origin(uint32_t surface)
 {
-	return (uint32_t *)(uintptr_t)(surface + GBE_Y * FENYKL_OSD_PLANE_W + GBE_X);
+	return (uint32_t *)(uintptr_t)(surface + GBE_Y * FOVEA_OSD_PLANE_W + GBE_X);
 }
 
 /*
@@ -366,13 +366,13 @@ static void gbe_draw(bool spare)
 
 	if (why != gbe.why) {
 		/* 0 draws, 1 not live view, 2 layer hidden, 3 not 8 bpp, 4 no layer buffers */
-		fenykl_log_info(&gbe_log, "draw state %u, gui %04x, shown buffer %d, by index %u", why,
-				fenykl_gui_state(), shown, gbe.by_index);
-		fenykl_log_info(&gbe_log, "  shown %08x, buffers %08x %08x, draw index %u",
-				fenykl_osd_shown(GBE_LAYER), fenykl_osd_buf(GBE_LAYER, 0),
-				fenykl_osd_buf(GBE_LAYER, 1), fenykl_osd_draw_buf());
+		fovea_log_info(&gbe_log, "draw state %u, gui %04x, shown buffer %d, by index %u", why,
+				fovea_gui_state(), shown, gbe.by_index);
+		fovea_log_info(&gbe_log, "  shown %08x, buffers %08x %08x, draw index %u",
+				fovea_osd_shown(GBE_LAYER), fovea_osd_buf(GBE_LAYER, 0),
+				fovea_osd_buf(GBE_LAYER, 1), fovea_osd_draw_buf());
 		gbe.why = (uint8_t)why;
-		fenykl_log_flush();
+		fovea_log_flush();
 	}
 	if (gbe.gb.lines_drawn)
 		gbe.pending[0] = gbe.pending[1] = true;
@@ -386,28 +386,28 @@ static void gbe_draw(bool spare)
 		spare = true;
 	if (spare)
 		gbe.waited = 0;
-	t0 = FENYKL_TIMER_NOW();
+	t0 = FOVEA_TIMER_NOW();
 	for (unsigned int k = 0; k < (spare ? 2u : 1u); k++) {
 		unsigned int b = (unsigned int)shown ^ k;
 		uint32_t *dst = gbe_origin(buf[b]);
 
 		if (gbe.pending[b] || !gbe.blit[b].valid) {
-			gbe.rows += gb_blit_frame(&gbe.blit[b], &gbe.gb, dst, FENYKL_OSD_PLANE_W,
+			gbe.rows += gb_blit_frame(&gbe.blit[b], &gbe.gb, dst, FOVEA_OSD_PLANE_W,
 						  false);
 			gbe.pending[b] = false;
 			gbe.blits++;
 		}
-		gb_blit_rows(&gbe.blit[b], &gbe.gb, dst, FENYKL_OSD_PLANE_W, gbe.refresh[b],
+		gb_blit_rows(&gbe.blit[b], &gbe.gb, dst, FOVEA_OSD_PLANE_W, gbe.refresh[b],
 			     GBE_REFRESH_ROWS);
 		gbe.refresh[b] = (uint8_t)((gbe.refresh[b] + GBE_REFRESH_ROWS) % GB_H);
 	}
-	gbe.blit_us += FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW());
+	gbe.blit_us += FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW());
 }
 
 /* Makes the game's area transparent again in both layer buffers. */
 static void gbe_erase(void)
 {
-	const uint32_t clear = FENYKL_HUD_CLEAR * 0x01010101u;
+	const uint32_t clear = FOVEA_HUD_CLEAR * 0x01010101u;
 	uint32_t buf[2];
 	unsigned int why;
 
@@ -417,11 +417,11 @@ static void gbe_erase(void)
 	for (unsigned int b = 0; b < 2; b++) {
 		uint32_t *p = gbe_origin(buf[b]);
 
-		for (unsigned int y = 0; y < GB_BLIT_H; y++, p += FENYKL_OSD_PLANE_W / 4) {
+		for (unsigned int y = 0; y < GB_BLIT_H; y++, p += FOVEA_OSD_PLANE_W / 4) {
 			for (unsigned int x = 0; x < GB_BLIT_W / 4; x++)
 				p[x] = clear;
 			if (y % 64 == 63)
-				fenykl_task_sleep(1);
+				fovea_task_sleep(1);
 		}
 	}
 }
@@ -431,31 +431,31 @@ static void gbe_erase(void)
 static void gbe_stats(void)
 {
 	/* drawn: frames the core drew; blits: buffer updates with changed rows; rows: those rows */
-	fenykl_log_info(&gbe_log, "frames %u drawn %u blits %u rows %u", gbe.frames, gbe.drawn,
+	fovea_log_info(&gbe_log, "frames %u drawn %u blits %u rows %u", gbe.frames, gbe.drawn,
 			gbe.blits, gbe.rows);
 	/* speed: emulated time against the time it took, sleeps included */
-	fenykl_log_info(&gbe_log, "  emulation %u us/frame, drawing %u us/drawn frame, speed %u %%, flips %u",
+	fovea_log_info(&gbe_log, "  emulation %u us/frame, drawing %u us/drawn frame, speed %u %%, flips %u",
 			gbe.emu_us / gbe.frames, gbe.drawn ? gbe.blit_us / gbe.drawn : 0,
 			gbe.frames * GBE_FRAME_US / (gbe.active_us / 100 + 1), gbe.flips);
 	if (gbe.resyncs)
-		fenykl_log_info(&gbe_log, "  too slow: schedule dropped %u times", gbe.resyncs);
+		fovea_log_info(&gbe_log, "  too slow: schedule dropped %u times", gbe.resyncs);
 	gbe.frames = gbe.drawn = gbe.blits = gbe.rows = gbe.flips = gbe.resyncs = 0;
 	gbe.emu_us = gbe.blit_us = gbe.active_us = 0;
 	gbe.stats_at = GBE_STATS_EVERY;
 }
 
-FENYKL_TASK(gbe_main);
+FOVEA_TASK(gbe_main);
 void gbe_main(void)
 {
-	static const uint8_t colors[4] = { 0x04, 0x05, 0x06, FENYKL_HUD_BLACK };
+	static const uint8_t colors[4] = { 0x04, 0x05, 0x06, FOVEA_HUD_BLACK };
 	uint32_t deadline = 0;
 	int r;
 
 	r = gb_init(&gbe.gb, gbe.chunks, gbe.nchunks, gbe_ram, sizeof(gbe_ram));
-	fenykl_log_info(&gbe_log, "cartridge type %02x, RAM code %u, checksums %u of 3, init %d",
+	fovea_log_info(&gbe_log, "cartridge type %02x, RAM code %u, checksums %u of 3, init %d",
 			gbe.chunks[0][0x147], gbe.chunks[0][0x149], gbe_checksums(), r);
 	if (r) {
-		fenykl_log_err(&gbe_log, "gb_init %d: cartridge type not supported", r);
+		fovea_log_err(&gbe_log, "gb_init %d: cartridge type not supported", r);
 		return;
 	}
 	gb_blit_init(&gbe.blit[0], colors);
@@ -463,14 +463,14 @@ void gbe_main(void)
 	gbe.shown = -1;
 	r = gbe_keys_install();
 	if (r) {
-		fenykl_log_err(&gbe_log, "key install %d", r);
+		fovea_log_err(&gbe_log, "key install %d", r);
 		return;
 	}
 	gbe.why = 0xFF;
 	gbe.stats_at = GBE_STATS_FIRST;
 	gbe.loaded = true;
-	fenykl_log_info(&gbe_log, "ready: Fn in live view starts and pauses");
-	fenykl_log_flush(); /* on the card now, whatever happens next */
+	fovea_log_info(&gbe_log, "ready: Fn in live view starts and pauses");
+	fovea_log_flush(); /* on the card now, whatever happens next */
 
 	for (;;) {
 		uint32_t t0, now, late;
@@ -478,22 +478,22 @@ void gbe_main(void)
 		if (gbe.toggle_done != gbe.toggle_req) {
 			gbe.toggle_done = gbe.toggle_req;
 			gbe.running = !gbe.running;
-			fenykl_log_info(&gbe_log, "running %u, gui %04x", gbe.running,
-					fenykl_gui_state());
-			fenykl_log_flush();
+			fovea_log_info(&gbe_log, "running %u, gui %04x", gbe.running,
+					fovea_gui_state());
+			fovea_log_flush();
 			if (!gbe.running)
 				gbe_erase();
-			deadline = FENYKL_TIMER_NOW();
+			deadline = FOVEA_TIMER_NOW();
 			gbe.skipped = 0;
 		}
-		if (!gbe.running || !fenykl_gui_live_view()) {
-			fenykl_task_sleep(GBE_IDLE_MS);
-			deadline = FENYKL_TIMER_NOW();
+		if (!gbe.running || !fovea_gui_live_view()) {
+			fovea_task_sleep(GBE_IDLE_MS);
+			deadline = FOVEA_TIMER_NOW();
 			continue;
 		}
-		t0 = FENYKL_TIMER_NOW();
+		t0 = FOVEA_TIMER_NOW();
 		/* behind schedule: emulate without drawing, a few frames at most */
-		late = FENYKL_TIMER_ELAPSED(deadline, t0);
+		late = FOVEA_TIMER_ELAPSED(deadline, t0);
 		if (late >= (1u << 29))
 			late = 0; /* early */
 		gb_set_buttons(&gbe.gb, gbe.pad);
@@ -504,31 +504,31 @@ void gbe_main(void)
 			gb_run_frame(&gbe.gb, true);
 			gbe.skipped = 0;
 		}
-		now = FENYKL_TIMER_NOW();
-		gbe.emu_us += FENYKL_TIMER_ELAPSED(t0, now);
-		deadline = (deadline + GBE_FRAME_US) & FENYKL_TIMER_MASK;
+		now = FOVEA_TIMER_NOW();
+		gbe.emu_us += FOVEA_TIMER_ELAPSED(t0, now);
+		deadline = (deadline + GBE_FRAME_US) & FOVEA_TIMER_MASK;
 		if (!gbe.skipped) {
 			/* time left before the next frame is due (huge when it is past) */
-			uint32_t left = FENYKL_TIMER_ELAPSED(now, deadline);
+			uint32_t left = FOVEA_TIMER_ELAPSED(now, deadline);
 
 			gbe_draw(left > GBE_SPARE_US && left < (1u << 29));
 		}
 		gbe.frames++;
 
-		now = FENYKL_TIMER_NOW();
-		late = FENYKL_TIMER_ELAPSED(deadline, now);
+		now = FOVEA_TIMER_NOW();
+		late = FOVEA_TIMER_ELAPSED(deadline, now);
 		if (late >= (1u << 29)) {
-			unsigned int ms = FENYKL_TIMER_ELAPSED(now, deadline) / 1000;
+			unsigned int ms = FOVEA_TIMER_ELAPSED(now, deadline) / 1000;
 
-			fenykl_task_sleep(ms > GBE_MIN_SLEEP_MS ? (int)ms : GBE_MIN_SLEEP_MS);
+			fovea_task_sleep(ms > GBE_MIN_SLEEP_MS ? (int)ms : GBE_MIN_SLEEP_MS);
 		} else {
 			if (late > GBE_RESYNC_US) {
 				deadline = now;
 				gbe.resyncs++;
 			}
-			fenykl_task_sleep(GBE_MIN_SLEEP_MS);
+			fovea_task_sleep(GBE_MIN_SLEEP_MS);
 		}
-		gbe.active_us += FENYKL_TIMER_ELAPSED(t0, FENYKL_TIMER_NOW());
+		gbe.active_us += FOVEA_TIMER_ELAPSED(t0, FOVEA_TIMER_NOW());
 		if (gbe.frames >= gbe.stats_at)
 			gbe_stats();
 	}
@@ -536,17 +536,17 @@ void gbe_main(void)
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
-	struct fenykl_log_config lcfg = { 0 };
-	int r = fenykl_log_init(&lcfg);
+	struct fovea_log_config lcfg = { 0 };
+	int r = fovea_log_init(&lcfg);
 
-	fenykl_log_task_start();
-	fenykl_log_info(&gbe_log, "gbemu, load %08x size %x, log init %d", load_base, image_size, r);
+	fovea_log_task_start();
+	fovea_log_info(&gbe_log, "gbemu, load %08x size %x, log init %d", load_base, image_size, r);
 	/* this task may block: the image is read here, the emulator's task only emulates */
 	r = gbe_load_image() != NULL;
-	fenykl_log_flush();
+	fovea_log_flush();
 	if (r)
 		return;
-	r = fenykl_task_create("GBEMU", gbe_main_task, GBE_PRIO, GBE_STACK);
+	r = fovea_task_create("GBEMU", gbe_main_task, GBE_PRIO, GBE_STACK);
 	if (r < 0)
-		fenykl_log_err(&gbe_log, "task create %d", r);
+		fovea_log_err(&gbe_log, "task create %d", r);
 }

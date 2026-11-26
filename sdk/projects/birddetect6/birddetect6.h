@@ -3,14 +3,14 @@
 #ifndef BIRDDETECT6_H
 #define BIRDDETECT6_H
 
-#include <fenykl.h>
+#include <fovea.h>
 #include "inject.h"
 #include "log.h"
 #include "net.h"
 
 /* timer_now: 1 MHz, both cores. */
-#define BD6_NOW() FENYKL_TIMER_NOW()
-#define BD6_ELAPSED(from, to) FENYKL_TIMER_ELAPSED(from, to)
+#define BD6_NOW() FOVEA_TIMER_NOW()
+#define BD6_ELAPSED(from, to) FOVEA_TIMER_ELAPSED(from, to)
 
 /* Cached alias of a DRAM address (the firmware's addr_to_cached: 0x8/0xA -> 0x4/0x6). */
 #define BD6_CACHED(p) ((const uint8_t *)(((uint32_t)(p) & 0x3FFFFFFFu) | 0x40000000u))
@@ -18,7 +18,7 @@
 #define BD6_SLICE_US 6000u	/* the worker sleeps a tick after at most this much work (+ a band) */
 
 /*
- * FENYKL_SHARED, used only through FENYKL_SHARED_PTR. One request at a time: CPU0 writes req_addr
+ * FOVEA_SHARED, used only through FOVEA_SHARED_PTR. One request at a time: CPU0 writes req_addr
  * and req_t, then req_seq; the worker writes the results, then res_seq = req_seq.
  */
 struct bd6_shared {

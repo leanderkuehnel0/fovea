@@ -7,7 +7,7 @@
 
 #include <body.h>
 
-#if FENYKL_HAS_IMG_EXEC
+#if FOVEA_HAS_IMG_EXEC
 /* main_img_hook.c, before the original runs the pass; any task, CPU0 only acts. */
 void main_grain_before(void *ctrl);
 /* plugin task */

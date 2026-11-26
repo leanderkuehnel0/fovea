@@ -2,7 +2,7 @@
 
 E-M10 II only: pre-capture holds frames of the stock **silent sequential H** burst, which needs the
 fully electronic shutter; the E-PL3 has no electronic shutter and no such burst. Built for targets with
-the `precap` capability (`include/precap.h`); a plugin that does not call `fenykl_precap_*` gets no
+the `precap` capability (`include/precap.h`); a plugin that does not call `fovea_precap_*` gets no
 byte of it (`--gc-sections`).
 
 Status: the mechanism (key control, hold, commit, cancel, fail-safes) is camera-proven in a prototype
@@ -85,8 +85,8 @@ go in first. While installed, bursts outside the gate pass straight to stock.
 
 Any of these disarms the wrappers (their next call drops the held frames and passes to stock),
 releases the injected press once the real one is up, restores the slots once nothing is in flight
-and stops injecting. Pre-capture then stays off (`FENYKL_PRECAP_FAILED`, ERR line with the cause)
-until `fenykl_precap_enable(false)` and `(true)` or a power cycle.
+and stops injecting. Pre-capture then stays off (`FOVEA_PRECAP_FAILED`, ERR line with the cause)
+until `fovea_precap_enable(false)` and `(true)` or a power cycle.
 
 - wrapper checks: flag word not as set, side list changed, list-1 head changed by the stock call,
   list 1 not a chain of buffers in state 3, a head without its handle or picture, discard that did
@@ -109,13 +109,13 @@ the shadow differ on another kind-1 key: the half press then gives a stock burst
 ## 5. API (`include/precap.h`)
 
 ```c
-enum fenykl_precap_state { FENYKL_PRECAP_OFF, FENYKL_PRECAP_ARMED, FENYKL_PRECAP_RING,
-			   FENYKL_PRECAP_SAVE, FENYKL_PRECAP_FAILED };
-extern struct fenykl_log_module fenykl_precap_log;
-int fenykl_precap_start(void);			/* CPU0: the task, priority 60, 10 ms poll */
-void fenykl_precap_enable(bool on);		/* any task */
-enum fenykl_precap_state fenykl_precap_state(void);
-void fenykl_precap_status(void);
+enum fovea_precap_state { FOVEA_PRECAP_OFF, FOVEA_PRECAP_ARMED, FOVEA_PRECAP_RING,
+			   FOVEA_PRECAP_SAVE, FOVEA_PRECAP_FAILED };
+extern struct fovea_log_module fovea_precap_log;
+int fovea_precap_start(void);			/* CPU0: the task, priority 60, 10 ms poll */
+void fovea_precap_enable(bool on);		/* any task */
+enum fovea_precap_state fovea_precap_state(void);
+void fovea_precap_status(void);
 ```
 
 `ARMED`: option on, slots in, gate true, no burst; `RING`: a pre-capture burst holds frames;
@@ -129,7 +129,7 @@ library tasks are 55).
 - WARN: a refused injection, a deferred install, a burst end without a take-end call.
 - ERR: `fail-safe: <cause> (<where>, <value>), off until re-enabled`.
 - DEBUG: key control transitions, the injection, the commit time, gate changes, stock bursts.
-- `fenykl_precap_status`: bursts, commits, cancels, races (full press after the stop), frames saved
+- `fovea_precap_status`: bursts, commits, cancels, races (full press after the stop), frames saved
   and dropped, half presses, injections, refusals, wrapper holds/drops/defers/passes, take fails,
   calls on other cores, installs, restores, fail-safes.
 

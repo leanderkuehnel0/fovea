@@ -1,11 +1,11 @@
 /*
  * Settings page, E-PL3 part (sdk/docs/ui.md; the option core is ui.c). All changes are RAM
  * writes to GUI tables, made only after every stock word was checked:
- * - custom_menu_items[70] (Eye-Fi, the last row of tab J) becomes "Fenykl": lang ids 0x122/0x1DF
+ * - custom_menu_items[70] (Eye-Fi, the last row of tab J) becomes "Fovea": lang ids 0x122/0x1DF
  *   point at our strings, its setting is 0xFFFFFFF1 (no value column), its kid is never greyed.
  * - Super state 0x0D (a dead stub slot) gets our one-state descriptor.
  * - SS_MENU_MAIN gets a cloned action table plus the wrapper; the OK and RIGHT cells of state 4
- *   (StWizardMenu) point at it. On the Fenykl row it returns 0x0D01, elsewhere the stock result.
+ *   (StWizardMenu) point at it. On the Fovea row it returns 0x0D01, elsewhere the stock result.
  * - The page draws no pixel: it leaves the stock menu list view on screen and publishes its own
  *   item list in GUI data slot 0xF, which the view draws as it draws the Custom list. Row titles
  *   are lang ids of Custom tabs A..D lent to the option labels while the page is open.
@@ -49,9 +49,9 @@ const uint16_t fui_borrowed_ids[FUI_BORROWED] = {
 	0x15D,
 };
 
-static const __CHAR16_TYPE__ fui_s_title[] = u"Fenykl";
-static const __CHAR16_TYPE__ fui_s_help[] = u"Fenykl plugin settings";
-static const __CHAR16_TYPE__ fui_s_unsaved[] = u"Fenykl: not saved";
+static const __CHAR16_TYPE__ fui_s_title[] = u"Fovea";
+static const __CHAR16_TYPE__ fui_s_help[] = u"Fovea plugin settings";
+static const __CHAR16_TYPE__ fui_s_unsaved[] = u"Fovea: not saved";
 
 /* --- the list slot --- */
 
@@ -87,7 +87,7 @@ static int fui_publish(void)
 	fui.st.publishes++;
 	if (!r) {
 		fui.st.publish_fail++;
-		fenykl_log_err(&fenykl_ui_log, "gui_data_set(0xF) failed");
+		fovea_log_err(&fovea_ui_log, "gui_data_set(0xF) failed");
 	}
 	return r;
 }
@@ -99,17 +99,17 @@ static int fui_publish(void)
    entries ours or inside it. Its array, or 0. */
 static uint32_t fui_lang_table(void)
 {
-	uint32_t b = fenykl_rd32(FW_OSD_LANG_CUR), a, e, t, h;
+	uint32_t b = fovea_rd32(FW_OSD_LANG_CUR), a, e, t, h;
 
-	if (!fenykl_dram_ptr(b, 4))
+	if (!fovea_dram_ptr(b, 4))
 		return 0;
-	a = fenykl_rd32(b);
-	e = fenykl_rd32(b + 4);
-	if (!fenykl_dram_ptr(a, 4) || e - a != 4 * FUI_LANG_COUNT || fenykl_rd32(a) != b + 8 ||
-	    fenykl_rd32(e) != 0)
+	a = fovea_rd32(b);
+	e = fovea_rd32(b + 4);
+	if (!fovea_dram_ptr(a, 4) || e - a != 4 * FUI_LANG_COUNT || fovea_rd32(a) != b + 8 ||
+	    fovea_rd32(e) != 0)
 		return 0;
-	t = fenykl_rd32(a + 4 * FUI_TITLE);
-	h = fenykl_rd32(a + 4 * FUI_LANG_HELP);
+	t = fovea_rd32(a + 4 * FUI_TITLE);
+	h = fovea_rd32(a + 4 * FUI_LANG_HELP);
 	if (t != (uint32_t)fui_s_title && (t < b + 8 || t >= a))
 		return 0;
 	if (h != (uint32_t)fui_s_help && (h < b + 8 || h >= a))
@@ -119,8 +119,8 @@ static uint32_t fui_lang_table(void)
 
 static void fui_lang_apply(uint32_t arr)
 {
-	fenykl_wr32(arr + 4 * FUI_TITLE, (uint32_t)fui_s_title);
-	fenykl_wr32(arr + 4 * FUI_LANG_HELP, (uint32_t)fui_s_help);
+	fovea_wr32(arr + 4 * FUI_TITLE, (uint32_t)fui_s_title);
+	fovea_wr32(arr + 4 * FUI_LANG_HELP, (uint32_t)fui_s_help);
 	fui.lang_arr = arr;
 }
 
@@ -147,8 +147,8 @@ void fui_lang_lend(uint32_t arr)
 
 		if (!s)
 			continue;
-		fui.lent_orig[k] = fenykl_rd32(a);
-		fenykl_wr32(a, s);
+		fui.lent_orig[k] = fovea_rd32(a);
+		fovea_wr32(a, s);
 	}
 	fui.lent_arr = arr;
 	fui.st.lends++;
@@ -163,8 +163,8 @@ void fui_lang_return(void)
 	for (unsigned int k = 0; k < FUI_BORROWED; k++) {
 		uint32_t a = arr + 4 * fui_borrowed_ids[k], s = fui_lent_string(k);
 
-		if (s && fenykl_rd32(a) == s)
-			fenykl_wr32(a, fui.lent_orig[k]);
+		if (s && fovea_rd32(a) == s)
+			fovea_wr32(a, fui.lent_orig[k]);
 	}
 	fui.lent_arr = 0;
 	fui.st.returns++;
@@ -184,12 +184,12 @@ static void fui_lang_poll(void)
 	}
 	fui.lang_same = arr == fui.lang_last_arr ? fui.lang_same + 1 : 0;
 	fui.lang_last_arr = arr;
-	if (fenykl_rd32(arr + 4 * FUI_TITLE) == (uint32_t)fui_s_title &&
-	    fenykl_rd32(arr + 4 * FUI_LANG_HELP) == (uint32_t)fui_s_help)
+	if (fovea_rd32(arr + 4 * FUI_TITLE) == (uint32_t)fui_s_title &&
+	    fovea_rd32(arr + 4 * FUI_LANG_HELP) == (uint32_t)fui_s_help)
 		return;
 	if (fui.lang_same < FUI_LANG_STABLE_TICKS)
 		return;
-	fenykl_log_info(&fenykl_ui_log, "language re-applied, table %08x%s", arr,
+	fovea_log_info(&fovea_ui_log, "language re-applied, table %08x%s", arr,
 			arr != fui.lang_arr ? " (moved)" : "");
 	fui_lang_apply(arr);
 	fui.st.lang_reapply++;
@@ -202,26 +202,26 @@ static uint32_t fui_menu_actions[FUI_MENU_NACT + 1];	/* SS_MENU_MAIN's table + t
 /* Class vtable of the panel object on screen, 0 if there is none. */
 static uint32_t fui_panel_vtable(void)
 {
-	uint32_t app = fenykl_rd32(FW_GUI_APP), panel;
+	uint32_t app = fovea_rd32(FW_GUI_APP), panel;
 
-	if (!fenykl_dram_ptr(app, 4))
+	if (!fovea_dram_ptr(app, 4))
 		return 0;
-	panel = fenykl_rd32(app + FUI_APP_PANEL);
-	return fenykl_dram_ptr(panel, 4) ? fenykl_rd32(panel) : 0;
+	panel = fovea_rd32(app + FUI_APP_PANEL);
+	return fovea_dram_ptr(panel, 4) ? fovea_rd32(panel) : 0;
 }
 
 /* StWizardMenu's stock action for a system event, 0 if none. */
 static unsigned int fui_wizard_action(unsigned int code)
 {
 	for (unsigned int i = 0; i < FUI_MENU_ROWS; i++) {
-		if (fenykl_rd32(FW_MENU_EVMAP + 8 * i) != code)
+		if (fovea_rd32(FW_MENU_EVMAP + 8 * i) != code)
 			continue;
-		unsigned int row = fenykl_rd32(FW_MENU_EVMAP + 8 * i + 4);
+		unsigned int row = fovea_rd32(FW_MENU_EVMAP + 8 * i + 4);
 
 		if (row >= FUI_MENU_ROWS)
 			return 0;
 		unsigned int act =
-			fenykl_rd8(FW_MENU_MATRIX + row * FUI_MENU_STATES + FUI_ST_WIZARD - 1);
+			fovea_rd8(FW_MENU_MATRIX + row * FUI_MENU_STATES + FUI_ST_WIZARD - 1);
 
 		return act <= 2 || act >= FUI_MENU_NACT ? 0 : act;
 	}
@@ -233,10 +233,10 @@ static unsigned int fui_wizard_action(unsigned int code)
    which rebuilds the Custom list (slots 0xE/0xF) with the cursor unchanged. */
 static unsigned int fui_back_to_list(void)
 {
-	uint32_t flags = fenykl_rd32(FW_MENU_FLAGS_PTR);
+	uint32_t flags = fovea_rd32(FW_MENU_FLAGS_PTR);
 
 	if (flags)
-		fenykl_wr32(flags + 0x14, 1);
+		fovea_wr32(flags + 0x14, 1);
 	else
 		fui.st.flag_missing++;
 	return FUI_TO_LIST;
@@ -251,29 +251,29 @@ static unsigned int fui_on_wrap(void *sm, unsigned int code, unsigned int p, voi
 
 	if (fui_count_core())
 		return fw_call_gui_action(stock, sm, code, p, p2);
-	panel = fenykl_rd32(FW_CUSTOM_PANEL);
-	if (!panel || fenykl_rd32(FW_MENU_CUR_PANEL) != panel ||
-	    (int16_t)fenykl_rd16(FW_CUSTOM_CUR_ITEM) != FUI_CUSTOM_ROW) {
+	panel = fovea_rd32(FW_CUSTOM_PANEL);
+	if (!panel || fovea_rd32(FW_MENU_CUR_PANEL) != panel ||
+	    (int16_t)fovea_rd16(FW_CUSTOM_CUR_ITEM) != FUI_CUSTOM_ROW) {
 		r = fw_call_gui_action(stock, sm, code, p, p2);
 		fui.st.wrap_pass++;
-		fenykl_log_dbg(&fenykl_ui_log, "wrapper pass %04x -> %04x, cur %d", c, r & 0xFFFF,
-			       (int16_t)fenykl_rd16(FW_CUSTOM_CUR_ITEM));
+		fovea_log_dbg(&fovea_ui_log, "wrapper pass %04x -> %04x, cur %d", c, r & 0xFFFF,
+			       (int16_t)fovea_rd16(FW_CUSTOM_CUR_ITEM));
 		return r;
 	}
 	vt = fui_panel_vtable();
 	arr = fui_lang_table();
 	if (vt != FW_MENULIST_VTABLE || !arr) {
 		fui.st.refused++;
-		fenykl_log_err(&fenykl_ui_log, "NOT opened: panel %d vtable %08x (want %08x), lang %08x",
-			       (int16_t)fenykl_rd16(FW_GUI_CUR_PANEL), vt, FW_MENULIST_VTABLE, arr);
+		fovea_log_err(&fovea_ui_log, "NOT opened: panel %d vtable %08x (want %08x), lang %08x",
+			       (int16_t)fovea_rd16(FW_GUI_CUR_PANEL), vt, FW_MENULIST_VTABLE, arr);
 		return 0;
 	}
 	fui.st.wrap_in++;
-	fenykl_log_info(&fenykl_ui_log, "open (key %04x, panel %d, vtable %08x)", c,
-			(int16_t)fenykl_rd16(FW_GUI_CUR_PANEL), vt);
+	fovea_log_info(&fovea_ui_log, "open (key %04x, panel %d, vtable %08x)", c,
+			(int16_t)fovea_rd16(FW_GUI_CUR_PANEL), vt);
 	return FUI_TO_PAGE;
 }
-FENYKL_CALLBACK(gui_action, fui_on_wrap);
+FOVEA_CALLBACK(gui_action, fui_on_wrap);
 
 unsigned int fui_on_entry(void *sm, unsigned int code, unsigned int p, void *p2)
 {
@@ -285,15 +285,15 @@ unsigned int fui_on_entry(void *sm, unsigned int code, unsigned int p, void *p2)
 	if (arr)
 		fui_lang_lend(arr);
 	else
-		fenykl_log_err(&fenykl_ui_log, "entry: no language table, titles NOT lent");
+		fovea_log_err(&fovea_ui_log, "entry: no language table, titles NOT lent");
 	r = fui_publish();
-	fenykl_log_info(&fenykl_ui_log, "entry %04x: panel %d vtable %08x, lang %08x", code & 0xFFFF,
-			(int16_t)fenykl_rd16(FW_GUI_CUR_PANEL), fui_panel_vtable(), arr);
-	fenykl_log_info(&fenykl_ui_log, "entry: %u rows, cursor %u, data_set %d", fui.nopts,
+	fovea_log_info(&fovea_ui_log, "entry %04x: panel %d vtable %08x, lang %08x", code & 0xFFFF,
+			(int16_t)fovea_rd16(FW_GUI_CUR_PANEL), fui_panel_vtable(), arr);
+	fovea_log_info(&fovea_ui_log, "entry: %u rows, cursor %u, data_set %d", fui.nopts,
 			fui.cursor, r);
 	return 0;
 }
-FENYKL_CALLBACK(gui_action, fui_on_entry);
+FOVEA_CALLBACK(gui_action, fui_on_entry);
 
 /* Every way out of super 0x0D passes here: a pending edit is dropped, the ids go back. */
 unsigned int fui_on_exit(void *sm, unsigned int code, unsigned int p, void *p2)
@@ -301,10 +301,10 @@ unsigned int fui_on_exit(void *sm, unsigned int code, unsigned int p, void *p2)
 	fui_count_core();
 	fui_page_close();
 	fui_lang_return();
-	fenykl_log_info(&fenykl_ui_log, "exit %04x", code & 0xFFFF);
+	fovea_log_info(&fovea_ui_log, "exit %04x", code & 0xFFFF);
 	return 0;
 }
-FENYKL_CALLBACK(gui_action, fui_on_exit);
+FOVEA_CALLBACK(gui_action, fui_on_exit);
 
 unsigned int fui_on_key(void *sm, unsigned int code, unsigned int p, void *p2)
 {
@@ -321,23 +321,23 @@ unsigned int fui_on_key(void *sm, unsigned int code, unsigned int p, void *p2)
 	if (r == FUI_LEAVE) {
 		fui.st.backs++;
 		fui_lang_return();
-		fenykl_log_dbg(&fenykl_ui_log, "key %04x: back", c);
+		fovea_log_dbg(&fovea_ui_log, "key %04x: back", c);
 		return fui_back_to_list();
 	}
 	if (r == FUI_REDRAW)
 		d = fui_publish();
 	if (!dial)
-		fenykl_log_dbg(&fenykl_ui_log, "key %04x -> %d: cursor %u, data_set %d", c, r,
+		fovea_log_dbg(&fovea_ui_log, "key %04x -> %d: cursor %u, data_set %d", c, r,
 			       fui.cursor, d);
 	else if (fui.edit)
-		fenykl_log_dbg(&fenykl_ui_log, "dial %04x p2 %08x step %d -> value %d", c,
+		fovea_log_dbg(&fovea_ui_log, "dial %04x p2 %08x step %d -> value %d", c,
 			       (unsigned int)(uintptr_t)p2, n, fui.edit_val);
 	else
-		fenykl_log_dbg(&fenykl_ui_log, "dial %04x p2 %08x step %d -> cursor %u", c,
+		fovea_log_dbg(&fovea_ui_log, "dial %04x p2 %08x step %d -> cursor %u", c,
 			       (unsigned int)(uintptr_t)p2, n, fui.cursor);
 	return 0;
 }
-FENYKL_CALLBACK(gui_action, fui_on_key);
+FOVEA_CALLBACK(gui_action, fui_on_key);
 
 /* A system event: run what StWizardMenu (the Custom list's state) runs for it. Its "stay" becomes
    the way back to the list; a result within SS_MENU_MAIN (super byte 0 or 3) gets 0 bytes filled
@@ -359,19 +359,19 @@ unsigned int fui_on_sys(void *sm, unsigned int code, unsigned int p, void *p2)
 
 		t = super << 8 | state;
 	}
-	fenykl_log_info(&fenykl_ui_log, "sys %04x: action %u -> %04x, to %04x", c, act, r, t);
+	fovea_log_info(&fovea_ui_log, "sys %04x: action %u -> %04x, to %04x", c, act, r, t);
 	return t;
 }
-FENYKL_CALLBACK(gui_action, fui_on_sys);
+FOVEA_CALLBACK(gui_action, fui_on_sys);
 
 static unsigned int fui_on_ignore(void *sm, unsigned int code, unsigned int p, void *p2)
 {
 	fui_count_core();
 	fui.st.ignored++;
-	fenykl_log_dbg(&fenykl_ui_log, "ignored %04x %08x", code & 0xFFFF, p);
+	fovea_log_dbg(&fovea_ui_log, "ignored %04x %08x", code & 0xFFFF, p);
 	return 0;
 }
-FENYKL_CALLBACK(gui_action, fui_on_ignore);
+FOVEA_CALLBACK(gui_action, fui_on_ignore);
 
 /* --- super state 0x0D: one state; action indices 0..2 are the shared no-ops --- */
 
@@ -434,24 +434,24 @@ static struct fui_ss_desc fui_desc;
 static void fui_build_tables(void)
 {
 	memcpy(fui_menu_actions, (const void *)FW_MENU_ACTIONS, FUI_MENU_NACT * 4);
-	fui_menu_actions[FUI_MENU_NACT] = FENYKL_CB(gui_action, fui_on_wrap);
+	fui_menu_actions[FUI_MENU_NACT] = FOVEA_CB(gui_action, fui_on_wrap);
 	fui.stock_ok = fui_menu_actions[FUI_ACT_OK];
 	fui.stock_right = fui_menu_actions[FUI_ACT_RIGHT];
 
 	fui_actions[0] = FW_MENU_NOOP0;
 	fui_actions[1] = FW_MENU_NOOP1;
 	fui_actions[2] = FW_MENU_NOOP2;
-	fui_actions[FUI_A_KEY] = FENYKL_CB(gui_action, fui_on_key);
-	fui_actions[FUI_A_SYS] = FENYKL_CB(gui_action, fui_on_sys);
-	fui_actions[FUI_A_IGNORE] = FENYKL_CB(gui_action, fui_on_ignore);
+	fui_actions[FUI_A_KEY] = FOVEA_CB(gui_action, fui_on_key);
+	fui_actions[FUI_A_SYS] = FOVEA_CB(gui_action, fui_on_sys);
+	fui_actions[FUI_A_IGNORE] = FOVEA_CB(gui_action, fui_on_ignore);
 	fui_actions[FUI_A_GENIFA] = fui_menu_actions[FUI_ACT_GENIFA];
 	for (unsigned int i = 0; i < FUI_EVENTS; i++) {
 		fui_evmap[2 * i] = fui_events[i][0];
 		fui_evmap[2 * i + 1] = i;
 		fui_matrix[i] = (uint8_t)fui_events[i][1];
 	}
-	fui_entry_tab[0] = FENYKL_CB(gui_action, fui_on_entry);
-	fui_exit_tab[0] = FENYKL_CB(gui_action, fui_on_exit);
+	fui_entry_tab[0] = FOVEA_CB(gui_action, fui_on_entry);
+	fui_exit_tab[0] = FOVEA_CB(gui_action, fui_on_exit);
 	fui_desc = (struct fui_ss_desc){
 		.n_states = 1,
 		.n_rows = FUI_EVENTS,
@@ -509,11 +509,11 @@ static bool fui_check_stock(void)
 	for (unsigned int k = 0; k < FUI_BORROWED; k++) {
 		uint32_t a = FW_CUSTOM_MENU_ITEMS + 16 * k + 2;
 
-		if (fenykl_rd16(a) == fui_borrowed_ids[k])
+		if (fovea_rd16(a) == fui_borrowed_ids[k])
 			continue;
 		ok = false;
-		fenykl_log_err(&fenykl_ui_log, "stock MISMATCH item %u title %08x = %x, expected %x",
-			       k, a, fenykl_rd16(a), fui_borrowed_ids[k]);
+		fovea_log_err(&fovea_ui_log, "stock MISMATCH item %u title %08x = %x, expected %x",
+			       k, a, fovea_rd16(a), fui_borrowed_ids[k]);
 	}
 	return ok;
 }
@@ -522,12 +522,12 @@ static bool fui_check_stock(void)
 
 static void fui_write32(const char *what, uint32_t addr, uint32_t v)
 {
-	fenykl_log_info(&fenykl_ui_log, "write %s %08x %08x -> %08x", what, addr, fenykl_rd32(addr),
+	fovea_log_info(&fovea_ui_log, "write %s %08x %08x -> %08x", what, addr, fovea_rd32(addr),
 			v);
-	fenykl_wr32(addr, v);
+	fovea_wr32(addr, v);
 }
 
-int fenykl_ui_install(void)
+int fovea_ui_install(void)
 {
 	unsigned int super;
 	uint32_t arr;
@@ -535,29 +535,29 @@ int fenykl_ui_install(void)
 
 	if (r)
 		return r;
-	super = fenykl_rd8(FW_GUI_SUPER);
+	super = fovea_rd8(FW_GUI_SUPER);
 	arr = fui_lang_table();
 	if ((super != 2 && (super < 6 || super > 8)) || !arr)
-		return FENYKL_UI_EAGAIN;
+		return FOVEA_UI_EAGAIN;
 	if (!fui_check_stock())
-		return FENYKL_UI_ESTOCK;
-	fenykl_log_info(&fenykl_ui_log, "%u stock words, %u borrowed ids ok, %u rows, lang %08x",
+		return FOVEA_UI_ESTOCK;
+	fovea_log_info(&fovea_ui_log, "%u stock words, %u borrowed ids ok, %u rows, lang %08x",
 			FUI_STOCK, FUI_BORROWED, fui.nopts, arr);
 	fui_build_tables();
 	/* the clone before the cells that index past the stock table */
 	fui_write32("slot 0x0D", FUI_SLOT_0D, (uint32_t)&fui_desc);
 	fui_write32("menu actions", FW_SS_DESC_MENU + 0xC, (uint32_t)fui_menu_actions);
-	fenykl_log_info(&fenykl_ui_log, "write cells OK %u RIGHT %u -> %u", fenykl_rd8(FUI_CELL_OK),
-			fenykl_rd8(FUI_CELL_RIGHT), FUI_MENU_NACT);
-	fenykl_wr8(FUI_CELL_OK, FUI_MENU_NACT);
-	fenykl_wr8(FUI_CELL_RIGHT, FUI_MENU_NACT);
+	fovea_log_info(&fovea_ui_log, "write cells OK %u RIGHT %u -> %u", fovea_rd8(FUI_CELL_OK),
+			fovea_rd8(FUI_CELL_RIGHT), FUI_MENU_NACT);
+	fovea_wr8(FUI_CELL_OK, FUI_MENU_NACT);
+	fovea_wr8(FUI_CELL_RIGHT, FUI_MENU_NACT);
 	fui_write32("rec setting", FUI_REC + 4, FUI_SETTING_NONE);
 	fui_write32("kid avail", FW_CUSTOM_MENU_KID70 + 4, FUI_AVAIL_ALWAYS);
 	fui_write32("lang title", arr + 4 * FUI_TITLE, (uint32_t)fui_s_title);
 	fui_write32("lang help", arr + 4 * FUI_LANG_HELP, (uint32_t)fui_s_help);
 	fui.lang_arr = arr;
 	fui.installed = true;
-	fenykl_log_info(&fenykl_ui_log, "installed: Custom J row 70 -> super 0x0D");
+	fovea_log_info(&fovea_ui_log, "installed: Custom J row 70 -> super 0x0D");
 	return 0;
 }
 
@@ -565,19 +565,19 @@ int fenykl_ui_install(void)
    did not see): given back here and logged as an error. */
 static void fui_check_lent(void)
 {
-	if (!fui.lent_arr || fenykl_rd8(FW_GUI_SUPER) == FUI_SS) {
+	if (!fui.lent_arr || fovea_rd8(FW_GUI_SUPER) == FUI_SS) {
 		fui.stray_ticks = 0;
 		return;
 	}
 	if (++fui.stray_ticks < FUI_LANG_STABLE_TICKS)
 		return;
-	fenykl_log_err(&fenykl_ui_log, "lang ids still lent in GUI %02x: returned by the tick",
-		       fenykl_rd8(FW_GUI_SUPER));
+	fovea_log_err(&fovea_ui_log, "lang ids still lent in GUI %02x: returned by the tick",
+		       fovea_rd8(FW_GUI_SUPER));
 	fui_lang_return();
 	fui.st.lang_stray++;
 }
 
-void fenykl_ui_tick(void)
+void fovea_ui_tick(void)
 {
 	if (!fui.installed)
 		return;

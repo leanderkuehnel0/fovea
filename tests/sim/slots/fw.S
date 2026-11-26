@@ -99,7 +99,7 @@ _sim_call_cbcall:
 	mov	d0,(4,sp)
 	mov	1,d0
 	mov	2,d1
-	call	_fenykl_cb_cbcall_cbcallfn,[d2,a2],12
+	call	_fovea_cb_cbcall_cbcallfn,[d2,a2],12
 	CHECK	.Lbad_call
 	cmp	0x5a5a000b,a3
 	bne	.Lbad_call

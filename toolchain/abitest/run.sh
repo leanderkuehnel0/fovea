@@ -1,12 +1,12 @@
 #!/bin/sh
 # Builds the ABI bridge test and runs it in the GDB simulator; exit status 0 = pass.
 #   abitest/run.sh <build-dir> [extra CFLAGS...]
-# Uses the toolchain from toolchain/build.sh at the prefix `fenykl toolchain path` prints.
+# Uses the toolchain from toolchain/build.sh at the prefix `fovea toolchain path` prints.
 set -eu
 out=${1:?usage: run.sh <build-dir> [CFLAGS...]}
 shift
 here=$(cd "$(dirname "$0")" && pwd)
-bin=$(uv run --project "$here/../.." fenykl toolchain path)/bin/mn10300-elf-
+bin=$(uv run --project "$here/../.." fovea toolchain path)/bin/mn10300-elf-
 mkdir -p "$out"
 cflags=$(cat "$here/../cflags")
 # shellcheck disable=SC2086

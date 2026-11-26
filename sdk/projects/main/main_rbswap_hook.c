@@ -9,24 +9,24 @@
  * read ashMat; the others use a ROM matrix. Class 0/1 passes with an identity ashMat are skipped:
  * stills follow the WB pass with identity passes, and changing those would apply L twice.
  * The same passes get the look's picture-mode tone (sharpness, contrast, saturation, noise filter:
- * IMG_PARAM bytes the pass reads into its setup, fenykl_body.h), restored after the pass like the
+ * IMG_PARAM bytes the pass reads into its setup, fovea_body.h), restored after the pass like the
  * matrix and the gains; a field holding a value outside the menu's range is left alone.
  * Runs on the caller's task and stack (MOV, REC_IMAGE, ...).
  */
 #include "main_rbswap.h"
 
-FENYKL_SHARED struct main_rbswap_hook_state main_rbswap_hk;
+FOVEA_SHARED struct main_rbswap_hook_state main_rbswap_hk;
 
 static const uint8_t main_rbswap_tone_at[MAIN_RBSWAP_TONE_N] = {
-	[MAIN_RBSWAP_SHARP] = FENYKL_IMG_PARAM_SHARP,
-	[MAIN_RBSWAP_CONTRAST] = FENYKL_IMG_PARAM_CONTRAST,
-	[MAIN_RBSWAP_SATURATION] = FENYKL_IMG_PARAM_SATURATION,
-	[MAIN_RBSWAP_NF] = FENYKL_IMG_PARAM_NF,
+	[MAIN_RBSWAP_SHARP] = FOVEA_IMG_PARAM_SHARP,
+	[MAIN_RBSWAP_CONTRAST] = FOVEA_IMG_PARAM_CONTRAST,
+	[MAIN_RBSWAP_SATURATION] = FOVEA_IMG_PARAM_SATURATION,
+	[MAIN_RBSWAP_NF] = FOVEA_IMG_PARAM_NF,
 };
 
 static bool main_rbswap_tone_ok(int32_t v)
 {
-	return v >= FENYKL_IMG_TONE_MIN && v <= FENYKL_IMG_TONE_MAX;
+	return v >= FOVEA_IMG_TONE_MIN && v <= FOVEA_IMG_TONE_MAX;
 }
 
 static bool main_rbswap_identity(const volatile int16_t *m)
@@ -79,9 +79,9 @@ static void main_rbswap_snap(volatile struct main_rbswap_hook_state *s, const vo
 			     unsigned int mode)
 {
 	const volatile uint8_t *param = *(const volatile uint8_t *const volatile *)(c +
-		FENYKL_IMG_CTRL_PARAM);
+		FOVEA_IMG_CTRL_PARAM);
 
-	if (!param || main_rbswap_identity((const volatile int16_t *)(param + FENYKL_IMG_PARAM_MAT)))
+	if (!param || main_rbswap_identity((const volatile int16_t *)(param + FOVEA_IMG_PARAM_MAT)))
 		return;
 	for (unsigned int i = 0; i < MAIN_RBSWAP_SNAP_BYTES; i++)
 		s->p[i] = param[i];
@@ -99,10 +99,10 @@ static uint16_t main_rbswap_gain(uint16_t gain, int32_t f)
 
 unsigned int main_rbswap_exec(void *ctrl)
 {
-	volatile struct main_rbswap_hook_state *s = FENYKL_SHARED_PTR(main_rbswap_hk);
+	volatile struct main_rbswap_hook_state *s = FOVEA_SHARED_PTR(main_rbswap_hk);
 	const volatile uint8_t *c = ctrl;
 	volatile int16_t *m;
-	int16_t saved[FENYKL_IMG_MAT_N], swapped[FENYKL_IMG_MAT_N];
+	int16_t saved[FOVEA_IMG_MAT_N], swapped[FOVEA_IMG_MAT_N];
 	unsigned int sel;
 	unsigned int mode, cls, eng2, r, i;
 	uint8_t *param;
@@ -112,46 +112,46 @@ unsigned int main_rbswap_exec(void *ctrl)
 	unsigned int t_set = 0;		/* bit i: tone field i set */
 	bool tint;
 
-	if (FENYKL_CORE_ID() != 0) {
+	if (FOVEA_CORE_ID() != 0) {
 		s->cpu1++;
-		return FENYKL_ORIG(img_exec)(ctrl);
+		return FOVEA_ORIG(img_exec)(ctrl);
 	}
 	if (!ctrl)
-		return FENYKL_ORIG(img_exec)(ctrl);
-	mode = c[FENYKL_IMG_CTRL_MODE];
-	cls = fenykl_img_mode_class(mode);
-	eng2 = (*(const volatile uint32_t *)(c + FENYKL_IMG_CTRL_FLAG) &
-		FENYKL_IMG_FLAG_ENGINE2) != 0;
+		return FOVEA_ORIG(img_exec)(ctrl);
+	mode = c[FOVEA_IMG_CTRL_MODE];
+	cls = fovea_img_mode_class(mode);
+	eng2 = (*(const volatile uint32_t *)(c + FOVEA_IMG_CTRL_FLAG) &
+		FOVEA_IMG_FLAG_ENGINE2) != 0;
 	s->cls[cls]++;
 	if (!eng2)
 		s->eng1++;
 	if (!eng2 && cls <= 1)
 		main_rbswap_snap(s, c, mode);
 	if (!s->enable || cls > 1)
-		return FENYKL_ORIG(img_exec)(ctrl);
+		return FOVEA_ORIG(img_exec)(ctrl);
 
-	param = *(uint8_t *const volatile *)(c + FENYKL_IMG_CTRL_PARAM);
+	param = *(uint8_t *const volatile *)(c + FOVEA_IMG_CTRL_PARAM);
 	if (!param) {
 		s->no_param++;
-		return FENYKL_ORIG(img_exec)(ctrl);
+		return FOVEA_ORIG(img_exec)(ctrl);
 	}
-	m = (volatile int16_t *)(param + FENYKL_IMG_PARAM_MAT);
+	m = (volatile int16_t *)(param + FOVEA_IMG_PARAM_MAT);
 	if (main_rbswap_identity(m)) {
 		s->identity++;
-		return FENYKL_ORIG(img_exec)(ctrl);
+		return FOVEA_ORIG(img_exec)(ctrl);
 	}
 
-	for (i = 0; i < FENYKL_IMG_MAT_N; i++)
+	for (i = 0; i < FOVEA_IMG_MAT_N; i++)
 		saved[i] = m[i];
 	sel = s->sel & 1;
 	main_rbswap_compose(swapped, s->look[sel], saved);
-	for (i = 0; i < FENYKL_IMG_MAT_N; i++)
+	for (i = 0; i < FOVEA_IMG_MAT_N; i++)
 		m[i] = swapped[i];
 
 	/* the white-balance shift: R and B gains scaled; R's ucMode 3 copy follows R */
-	gr = (volatile uint16_t *)(param + FENYKL_IMG_PARAM_GAIN_R);
-	gb = (volatile uint16_t *)(param + FENYKL_IMG_PARAM_GAIN_B);
-	gr2 = (volatile uint16_t *)(param + FENYKL_IMG_PARAM_GAIN_R2);
+	gr = (volatile uint16_t *)(param + FOVEA_IMG_PARAM_GAIN_R);
+	gb = (volatile uint16_t *)(param + FOVEA_IMG_PARAM_GAIN_B);
+	gr2 = (volatile uint16_t *)(param + FOVEA_IMG_PARAM_GAIN_R2);
 	tint = s->gain[sel][0] != 4096 || s->gain[sel][1] != 4096;
 	if (tint) {
 		g_saved[0] = *gr;
@@ -184,7 +184,7 @@ unsigned int main_rbswap_exec(void *ctrl)
 	s->swaps[eng2]++;
 	if (!eng2) {
 		s->m_mode = mode;
-		for (i = 0; i < FENYKL_IMG_MAT_N; i++) {
+		for (i = 0; i < FOVEA_IMG_MAT_N; i++) {
 			s->m[i] = saved[i];
 			s->out[i] = swapped[i];
 		}
@@ -199,7 +199,7 @@ unsigned int main_rbswap_exec(void *ctrl)
 		s->m_seq++;
 	}
 
-	r = FENYKL_ORIG(img_exec)(ctrl);
+	r = FOVEA_ORIG(img_exec)(ctrl);
 
 	if (tint) {
 		/* a firmware task may have stored new gains meanwhile: keep those */
@@ -224,12 +224,12 @@ unsigned int main_rbswap_exec(void *ctrl)
 	}
 
 	/* A firmware task may have stored a new matrix meanwhile (LV WB update): keep that one. */
-	for (i = 0; i < FENYKL_IMG_MAT_N; i++)
+	for (i = 0; i < FOVEA_IMG_MAT_N; i++)
 		if (m[i] != swapped[i]) {
 			s->kept++;
 			return r;
 		}
-	for (i = 0; i < FENYKL_IMG_MAT_N; i++)
+	for (i = 0; i < FOVEA_IMG_MAT_N; i++)
 		m[i] = saved[i];
 	return r;
 }

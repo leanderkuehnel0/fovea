@@ -1,5 +1,5 @@
 /*
- * fenykl_hud_image and fenykl_hud_draw (sdk/lib/hud.c) in the GDB simulator: images.c holds the stock
+ * fovea_hud_image and fovea_hud_draw (sdk/lib/hud.c) in the GDB simulator: images.c holds the stock
  * firmware's own encoded bytes of the exposure-row cells 1095-1098, a live-view digit and the AF dot
  * (fmt 0x02). Each cell image is decoded and dumped, then a 10-cell row in the focus meter's element
  * is drawn through a callback and its rectangle in buffer 0 dumped for
@@ -37,18 +37,18 @@ uint32_t c_gpi_get_glyph(void)
 }
 
 static struct {
-	struct fenykl_hud_elem el;
+	struct fovea_hud_elem el;
 	uint8_t cell[4][SIM_CELL_PX];
 	uint8_t faint[SIM_CELL_PX];
 	int bad_args;
 } sim = {
-	.el = { .x = 620, .y = 42, .w = 80, .h = 12, .bg = FENYKL_HUD_CLEAR },
+	.el = { .x = 620, .y = 42, .w = 80, .h = 12, .bg = FOVEA_HUD_CLEAR },
 };
 
 /* Unlit cell: the white fill 0x04 translucent black, the border kept. */
 static uint8_t sim_faint(uint8_t v)
 {
-	return v == 0x04 ? FENYKL_HUD_TRANSLUCENT : v;
+	return v == 0x04 ? FOVEA_HUD_TRANSLUCENT : v;
 }
 
 static const uint8_t *sim_cell(char kind)
@@ -105,7 +105,7 @@ static void sim_dump_image(uint16_t id, const uint8_t *px, int w, int h)
 /* "#row x y w h pattern\n", then the rectangle of buffer 0, row by row */
 static void sim_dump_row(void)
 {
-	const struct fenykl_hud_elem *e = &sim.el;
+	const struct fovea_hud_elem *e = &sim.el;
 	char line[48] = "#row ", *o = line + 5;
 
 	o = sim_dec(o, e->x);
@@ -125,7 +125,7 @@ static int sim_decode_cells(void)
 	int w, h;
 
 	for (unsigned int i = 0; i < sizeof(sim_ids) / sizeof(sim_ids[0]); i++) {
-		if (fenykl_hud_image(sim_ids[i], sim.cell[i], SIM_CELL_PX, &w, &h) != 0 ||
+		if (fovea_hud_image(sim_ids[i], sim.cell[i], SIM_CELL_PX, &w, &h) != 0 ||
 		    w != SIM_CELL_W || h != SIM_CELL_H)
 			return 0;
 		sim_dump_image(sim_ids[i], sim.cell[i], w, h);
@@ -140,36 +140,36 @@ static int sim_refusals(void)
 	uint8_t px[SIM_CELL_PX];
 	int w = -1, h = -1;
 
-	if (fenykl_hud_image(SIM_DIGIT, px, sizeof(px), &w, &h) != FENYKL_HUD_EGLYPH ||
-	    fenykl_hud_image(SIM_DOT, px, sizeof(px), &w, &h) != FENYKL_HUD_EGLYPH ||
-	    fenykl_hud_image(SIM_MISSING, px, sizeof(px), &w, &h) != FENYKL_HUD_EGLYPH)
+	if (fovea_hud_image(SIM_DIGIT, px, sizeof(px), &w, &h) != FOVEA_HUD_EGLYPH ||
+	    fovea_hud_image(SIM_DOT, px, sizeof(px), &w, &h) != FOVEA_HUD_EGLYPH ||
+	    fovea_hud_image(SIM_MISSING, px, sizeof(px), &w, &h) != FOVEA_HUD_EGLYPH)
 		return 0;
 	SIM_U32(SIM_IMAGE_TABLE) = 0;
-	int r = fenykl_hud_image(sim_ids[0], px, sizeof(px), &w, &h);
+	int r = fovea_hud_image(sim_ids[0], px, sizeof(px), &w, &h);
 
 	SIM_U32(SIM_IMAGE_TABLE) = (uint32_t)sim_images;
-	return r == FENYKL_HUD_EGLYPH && w == -1 && h == -1;
+	return r == FOVEA_HUD_EGLYPH && w == -1 && h == -1;
 }
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
 	(void)load_base;
 	(void)image_size;
-	struct fenykl_hud_buf buf[2];
-	struct fenykl_hud_elem *e = &sim.el;
+	struct fovea_hud_buf buf[2];
+	struct fovea_hud_elem *e = &sim.el;
 	int fail = 0;
 
 	sim_setup_memory();
 	sim_fill(SIM_BUF0, e, SIM_GUI);
 	sim_fill(SIM_BUF1, e, SIM_GUI);
-	if (fenykl_hud_init(FENYKL_HUD_INFO_SCREENS, buf) != 0 || fenykl_hud_add(e) != 0 ||
+	if (fovea_hud_init(FOVEA_HUD_INFO_SCREENS, buf) != 0 || fovea_hud_add(e) != 0 ||
 	    !sim_decode_cells()) {
 		sim_exit_code = SIM_FAIL_SETUP;
 		return;
 	}
 	if (!sim_refusals())
 		fail |= SIM_FAIL_REFUSE;
-	if (fenykl_hud_draw(e, sim_paint_row, &sim) != 0)
+	if (fovea_hud_draw(e, sim_paint_row, &sim) != 0)
 		fail |= SIM_FAIL_SETUP;
 	if (sim.bad_args)
 		fail |= SIM_FAIL_ARGS;
@@ -179,7 +179,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 
 	uint32_t pub = e->pub;
 
-	if (fenykl_hud_draw(e, sim_paint_fail, NULL) != -42 || e->pub != pub || !sim_same(e) ||
+	if (fovea_hud_draw(e, sim_paint_fail, NULL) != -42 || e->pub != pub || !sim_same(e) ||
 	    sim_all(SIM_BUF0, e, SIM_GUI))
 		fail |= SIM_FAIL_ABORT;
 	sim_exit_code = (uint32_t)fail;

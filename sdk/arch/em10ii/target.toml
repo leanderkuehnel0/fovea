@@ -1,15 +1,15 @@
-# Olympus OM-D E-M10 Mark II with the fenykl-loader firmware. Plugin runtime: start, string, log and
+# Olympus OM-D E-M10 Mark II with the fovea-loader firmware. Plugin runtime: start, string, log and
 # cfg libraries, the settings page (lib/ui.c + ui_em10ii.c), the HUD library (lib/hud.c +
-# hud_em10ii.c), the body API's batt and afc groups (fenykl_body.h), the own contrast client
+# hud_em10ii.c), the body API's batt and afc groups (fovea_body.h), the own contrast client
 # (lib/afc.c), pre-capture (lib/precap_em10ii.c), data slots (lib/slots.c), code hooks (hooks.c,
 # CPU0 I-cache only) and the event layer (lib/event.c); no CPU1 runtime or key layer (its key map is
 # the E-PL3's) yet.
-model = "E-M10II"                      # FENYKL.BIN header model field, checked by the loader (<= 8 ASCII chars)
-toolchain = "mn10300-elf"              # <prefix>/bin/<toolchain>-gcc, prefix from `fenykl toolchain path`
-cflags = "toolchain/cflags"            # relative to the fenykl checkout
+model = "E-M10II"                      # FOVEA.BIN header model field, checked by the loader (<= 8 ASCII chars)
+toolchain = "mn10300-elf"              # <prefix>/bin/<toolchain>-gcc, prefix from `fovea toolchain path`
+cflags = "toolchain/cflags"            # relative to the fovea checkout
 isa_check = "toolchain/isacheck/check_isa.py"  # rejects AM33 instructions; the core is MN103 base ISA too
 elf_machine = 89                       # EM_MN10300
-load = 0x60DA5000                      # the loader reads FENYKL.BIN here: the never-loaded gap between sec4 and sec5
+load = 0x60DA5000                      # the loader reads FOVEA.BIN here: the never-loaded gap between sec4 and sec5
 max_size = 0x67000                     # bytes the loader reads; the loader stack follows, up to sec5 at 0x60E10000
 # Hooks the SDK binds itself, generated for every plugin; plugin.toml may not list them.
 # appevent_post: the event layer (sdk/lib/event.c, docs/event.md).
@@ -42,7 +42,7 @@ size = 69599232
 # Real load address per block kind; header addresses are not trusted.
 load_addresses = { main-code-01 = 0x60021020 }
 
-# Where the [stock] image keeps its GUI assets (`fenykl assets dump`, py/fenykl/assets.py AssetLayout).
+# Where the [stock] image keeps its GUI assets (`fovea assets dump`, py/fovea/assets.py AssetLayout).
 # Addresses are runtime (DRAM) addresses unless noted.
 [assets]
 lang_block = "main-lang"

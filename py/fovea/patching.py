@@ -113,10 +113,10 @@ def apply_patches(stock: bytes, patches: list[Patch]) -> bytes:
     return output
 
 
-# The FENYKL.BIN boot loader of each camera: sdk/arch/<name>/loader/patch.toml,
-# registered as "<name>/fenykl-loader".
+# The FOVEA.BIN boot loader of each camera: sdk/arch/<name>/loader/patch.toml,
+# registered as "<name>/fovea-loader".
 
-LOADER = "fenykl-loader"
+LOADER = "fovea-loader"
 
 
 def _load_loader(path: Path) -> Patch:

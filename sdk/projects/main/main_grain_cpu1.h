@@ -2,7 +2,7 @@
  * main: the grain's second core (main_grain_cpu1.c): a CPU1 worker that grains the lower rows of a
  * still's raw image while CPU0 (main_grain.c, the img_exec hook) grains the upper ones.
  *
- * The request lives in .shared, used through FENYKL_SHARED_PTR only (uncached: each core sees the
+ * The request lives in .shared, used through FOVEA_SHARED_PTR only (uncached: each core sees the
  * other's writes at once). One request at a time:
  *   CPU0  writes the arguments, cancel = 0, then req = a new sequence number;
  *   CPU1  (polling once a tick) writes taken = req, then reads cancel: equal to req, it leaves
@@ -33,14 +33,14 @@ struct main_grain_job {
 	uint32_t black, k, tex, side, seed;
 	/* CPU1 writes */
 	uint32_t ready;			/* the worker's loop runs */
-	uint32_t core;			/* FENYKL_CORE_ID() as the worker read it (1) */
+	uint32_t core;			/* FOVEA_CORE_ID() as the worker read it (1) */
 	uint32_t beats;			/* + 1 per poll */
 	uint32_t taken, done, result;
 	uint32_t us, sleeps;		/* of the last DONE request: wall time, ticks slept */
 };
 
-extern struct main_grain_job main_grain_job;	/* FENYKL_SHARED, main_grain.c */
+extern struct main_grain_job main_grain_job;	/* FOVEA_SHARED, main_grain.c */
 
-void main_grain_worker_cpu1(void);	/* FENYKL_CPU1_WORKER(main_grain_worker) */
+void main_grain_worker_cpu1(void);	/* FOVEA_CPU1_WORKER(main_grain_worker) */
 
 #endif

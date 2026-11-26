@@ -7,7 +7,7 @@
 
 #include <body.h>
 
-#if FENYKL_HAS_EXIF
+#if FOVEA_HAS_EXIF
 /* plugin task: installs the hook */
 void main_exif_start(void);
 /* CPU0 task (option callbacks): takes the lens options and the film look */
