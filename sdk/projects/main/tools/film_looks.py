@@ -275,6 +275,13 @@ LOOKS = [
     # Fitted (MAPPED); its Clarity -23 and Texture -4 as sharpness -1, its vignette (-18) left out.
     # The fit's camera model assumes contrast 0 and saturation 0, so the look sets them
     ("RoseMatte", "Rose Matte", "ROSE", "map:rose_matte", dict(contrast=0, sharpness=-1, saturation=0)),
+    # A Lightroom preset (Exposure +1.15, Contrast -37, Highlights -75, Shadows +34, Whites +20,
+    # Blacks +60, a matte point curve topping out at 237, Temp +15 Tint +39, Vibrance -3 Saturation
+    # +87, HSL purple to blue, colour grading yellow mids / violet highlights, Grain 72) as
+    # Lightroom renders it on E-PL3 JPEGs: greys go coral pink, warm light amber, blacks lifted.
+    # Fitted (MAPPED); its Clarity -65 and Dehaze -15 as sharpness -2. Saturation +87 lifts
+    # near-greys more than the matrix and maps can (the fit's weakest part).
+    ("CoralHaze", "Coral Haze", "CORL", "map:coral_haze", dict(contrast=0, sharpness=-2, saturation=0)),
     ("TealOrange", "Teal Orange", "TEAL",
      look(skin=(4, 1.40), foliage=(-35, 0.60)), dict(contrast=1)),
     ("Bleach", "Bleach Bypass", "BLCH",
@@ -313,7 +320,7 @@ GRAIN = {
     "Vision250D": (3, "fine"),
     "Gold200": 1, "Ultramax": 2, "Kodachrome": 1,
     "Ektachrome": 1, "Ektar100": (1, "fine"), "Velvia": 0, "Superia": 2, "Pro400H": 1, "ClassicNeg": 1, "Cinestill": (3, "coarse"),
-    "RoseMatte": 0, "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
+    "RoseMatte": 0, "CoralHaze": (3, "coarse"), "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
 }
 
 # Halation per look (main_halation.c levels: 0 Off, 1 Weak, 2 Medium, 3 Strong), used while option

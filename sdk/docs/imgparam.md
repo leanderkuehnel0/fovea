@@ -310,6 +310,15 @@ B curves, each channel through its own 65-point map (x = 16 i, 10-bit), and the 
 output through a fourth (`main_rgb_map`, `main_film_maps`). The maps lift black (R 70, G 0, B 58
 and brightness 124 for Rose Matte), which no stock still curve does.
 
+The fit keeps the look matrix composed with the camera's within 0xFE (Q7), the range the
+hand-made looks already use. Coral Haze would take about 0x180 unbounded, for about 0.2 less
+Oklab error (x100); whether the image pipeline takes coefficients that large is untested.
+
+The training photos decide which scenes a fitted look gets right: R, G and B maps cannot give
+grey-blue and warm grey of the same brightness different casts where the preset does. Coral Haze
+fitted to 6 warm indoor photos missed a held-out overcast street by 4.17 (sky 5.75); with 6
+outdoor dusk and night photos added, 3.25 (sky 4.87), the indoor ones unchanged.
+
 ### Exposure modes (IMG_PARAM +0x4F)
 
 Records {id, class, flags, name} at 0x6E9E719C. The record layout is inferred: the still/movie

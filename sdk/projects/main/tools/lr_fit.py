@@ -15,7 +15,9 @@ The model of a still (sdk/docs/imgparam.md):
      far as the inverted channel alone explains)
   -> JPEG.
 A camera JPEG is run backwards through the same chain to get its linear RGB. The fit minimises the
-Oklab difference (x100) to Lightroom's output, with smooth, rising maps.
+Oklab difference (x100) to Lightroom's output, with smooth, rising maps, and keeps the look matrix
+composed with the camera's (film_looks.py's CAM) within COEF_MAX: the range other looks already
+run on the camera; larger coefficients are untested.
 
 Run from the repository root (the firmware's main code, unpacked, for the camera's curves):
     uv run --no-project --with numpy --with scipy --with pillow python -I \
@@ -37,6 +39,8 @@ CHROMA_GAIN = (1.12, 1.49)      # Cb, Cr, for small chroma
 CHROMA_KNEE = 0.12              # chroma (0..1 units) where the extra gain is half gone
 NK = 17                         # knots of a fitted map, 0..1 of the full scale
 MAP_N = 65                      # entries of a map in the plugin: x = 16 i (10-bit)
+CAM = np.array([0xB5, -0x1C, -0x19, -0x1C, 0xC0, -0x24, 0x01, -0x44, 0xC3]).reshape(3, 3)  # Q7
+COEF_MAX = 0xFE                 # |L x CAM| bound, Q7 (film_looks.py's worst before fitted looks)
 Y601 = np.array([0.299, 0.587, 0.114])
 KN = np.linspace(0, 1, NK)
 
@@ -159,6 +163,7 @@ def fit(cam, sets, weights, reg=3.0):
             r.append(reg * np.diff(maps[c], 2) * 10)
             r.append(300 * np.minimum(np.diff(maps[c]), 0))
         r.append(3 * (maps["y"] - KN))      # the tone goes into R, G and B first, as Lightroom's
+        r.append(2 * np.maximum(np.abs(L @ CAM) - COEF_MAX, 0).ravel())
         return np.concatenate(r)
     x0 = np.concatenate([np.zeros(6)] + [KN] * 4)
     return least_squares(res, x0, max_nfev=600, x_scale="jac").x
@@ -179,6 +184,7 @@ def main(fw, root, name):
                       "untouched_mean": round(float(e0.mean()), 2)}
         print(f"{tag}: Oklab error mean {e.mean():.2f} p90 {np.percentile(e, 90):.2f} "
               f"(untouched {e0.mean():.2f})")
+    print(f"max |coef| after the camera matrix: 0x{int(np.abs(L @ CAM).max()):X} (bound 0x{COEF_MAX:X})")
     x10 = np.minimum(np.arange(MAP_N) * 16, 1023) / 1023.0
     out = {
         "name": name,
