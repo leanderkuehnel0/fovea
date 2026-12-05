@@ -23,6 +23,14 @@
  *    the brightness curve's, also scaled by the strength.
  * A look also names its recipe grain, used while option "Film grain" is "Look" (main_grain.c), and
  * its halation, used while option "Halation" is "Look" (main_halation.c).
+ *
+ * E-M10 II (ported in the fenykl fork, 2026-11-24/25): the colour goes on the colour-matrix bases
+ * (main_rbswap_wb.c, at once, no hook), the tint on the WB gains and the tone on the picture-mode
+ * fields of each pass, and the Highlight/Shadow curve on the brightness curve, through the
+ * image-processing hooks (main_imgpro.c: installed shortly after power-on in a live-view pause, or
+ * at the first visit to playback). Its recipe grain goes in through main_grain_em10ii.c. Color
+ * Chrome, toning, fitted maps and halation have no stage there yet and are not applied. Its
+ * settings tab shows BOOL and ENUM options only, so strength and warmth are ENUMs there.
  */
 #include "main.h"
 #include "main_film.h"
@@ -32,6 +40,8 @@
 #include "main_halation.h"
 #include "main_rbswap.h"
 #include "main_film_looks.h"
+
+#if MAIN_FILM
 
 #define MAIN_FILM_ONE 4096
 /*
@@ -47,19 +57,45 @@ static const int32_t main_film_cce_k[3] = { 0, 1024, 2048 };
 
 static FOVEA_LOG_MODULE(main_film_log, "film", FOVEA_LOG_INFO);
 
-static uint32_t main_film_changes;
+static volatile uint32_t main_film_changes;
 
 static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old);
+static bool main_film_tone_on(void);
 
 /* Order 1: the Film rows come first on the settings page (look, strength, warmth, then the grain
    of main_grain.c). The film tag is a HUD row. */
 FOVEA_CFG_GROUP(main_grp_film, "Film", 1);
 FOVEA_CFG_ENUM(main_film_id, "main.film.look", "Film look", &main_grp_film, 0, main_film_ids,
 		.texts = main_film_labels, .on_change = main_film_apply);
+#if FOVEA_TARGET_EM10II
+/*
+ * Strength and warmth are ENUMs on the E-M10 II: its settings tab shows BOOL and ENUM options only
+ * (an INT made the whole tab refuse to install, camera 2026-11-24). Index i: strength 10 (i + 1) %,
+ * warmth i - MAIN_FILM_WARM_MAX.
+ */
+static const char *const main_film_pcts[] = {
+	"10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%",
+};
+static const char *const main_film_warms[] = {
+	"-5", "-4", "-3", "-2", "-1", "0", "+1", "+2", "+3", "+4", "+5",
+};
+
+FOVEA_CFG_ENUM(main_film_pct, "main.film.pct", "Film strength", &main_grp_film, 9,
+		main_film_pcts, .on_change = main_film_apply);
+FOVEA_CFG_ENUM(main_film_warm, "main.film.warm", "Film warmth", &main_grp_film,
+		MAIN_FILM_WARM_MAX, main_film_warms, .on_change = main_film_apply);
+_Static_assert(sizeof(main_film_warms) / sizeof(main_film_warms[0]) == 2 * MAIN_FILM_WARM_MAX + 1,
+	       "warmth names");
+#define MAIN_FILM_PCT_OF(v) (10 * ((v) + 1))
+#define MAIN_FILM_WARM_OF(v) ((v) - MAIN_FILM_WARM_MAX)
+#else
 FOVEA_CFG_INT(main_film_pct, "main.film.pct", "Film strength", &main_grp_film, 100, 10, 100, 10,
 	       .on_change = main_film_apply);
 FOVEA_CFG_INT(main_film_warm, "main.film.warm", "Film warmth", &main_grp_film, 0,
 	       -MAIN_FILM_WARM_MAX, MAIN_FILM_WARM_MAX, 1, .on_change = main_film_apply);
+#define MAIN_FILM_PCT_OF(v) (v)
+#define MAIN_FILM_WARM_OF(v) (v)
+#endif
 
 static const char *const main_film_tone_names[] = { "Camera", "Look" };
 
@@ -68,7 +104,11 @@ FOVEA_CFG_ENUM(main_film_tone_src, "main.film.tone", "Film tone", &main_grp_film
 FOVEA_CFG_BOOL(main_film_tag_on, "main.film.tag", "Film tag", &main_grp_hud, 1);
 
 _Static_assert(sizeof(main_film_ids) / sizeof(main_film_ids[0]) == MAIN_FILM_N, "ids");
-_Static_assert(sizeof(main_film_tones[0]) == MAIN_RBSWAP_TONE_N, "tone fields");
+_Static_assert(sizeof(main_film_tones[0]) == MAIN_FILM_TONE_N, "tone fields");
+#if FOVEA_HAS_IMG_EXEC
+_Static_assert(MAIN_RBSWAP_TONE_N == MAIN_FILM_TONE_N && MAIN_RBSWAP_TONE_KEEP == MAIN_FILM_TONE_KEEP,
+	       "the hook's tone fields");
+#endif
 _Static_assert(MAIN_FILM_MAP_N == MAIN_FILM_MAP_POINTS, "map points");
 
 static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old)
@@ -77,18 +117,28 @@ static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old)
 	(void)old;
 	main_film_changes++;
 	main_rbswap_update();
+	main_rbswap_changed();	/* E-M10 II: the bases follow from main_rbswap_wb.c's tick */
 	main_grain_update();	/* Film grain "Look" follows the look */
 	main_halation_update();	/* so does Halation "Look" */
 	main_curve_update();
 	main_exif_update();	/* the look's name in the EXIF */
-	fovea_log_info(&main_film_log, "film look %s at %d%%, warmth %d, tone %s",
-			main_film_ids[main_film_cur()], main_film_pct, main_film_warm,
-			main_film_tone_names[main_film_tone_src == 1]);
+	fovea_log_info(&main_film_log, "film look %s at %u%%, warmth %d, tone %s",
+			main_film_ids[main_film_cur()], main_film_percent(), main_film_warmth(),
+			main_film_tone_names[main_film_tone_on()]);
+}
+
+/* The options are read through volatile: E-M10 II hooks on other cores read them too
+   (main_imgpro.c). */
+static bool main_film_tone_on(void)
+{
+	return *(volatile int32_t *)&main_film_tone_src == 1;
 }
 
 unsigned int main_film_cur(void)
 {
-	return main_film_id >= 0 && main_film_id < MAIN_FILM_N ? (unsigned int)main_film_id : 0;
+	int32_t id = *(volatile int32_t *)&main_film_id;
+
+	return id >= 0 && id < MAIN_FILM_N ? (unsigned int)id : 0;
 }
 
 unsigned int main_film_count(void)
@@ -116,9 +166,9 @@ bool main_film_tone(int8_t *t)
 	const int8_t *l = main_film_tones[main_film_cur()];
 	bool any = false;
 
-	for (unsigned int i = 0; i < MAIN_RBSWAP_TONE_N; i++) {
-		t[i] = main_film_tone_src == 1 ? l[i] : MAIN_RBSWAP_TONE_KEEP;
-		any |= t[i] != MAIN_RBSWAP_TONE_KEEP;
+	for (unsigned int i = 0; i < MAIN_FILM_TONE_N; i++) {
+		t[i] = main_film_tone_on() ? l[i] : MAIN_FILM_TONE_KEEP;
+		any |= t[i] != MAIN_FILM_TONE_KEEP;
 	}
 	return any;
 }
@@ -142,13 +192,15 @@ unsigned int main_film_halation_level(void)
 
 int32_t main_film_warmth(void)
 {
-	return main_film_warm < -MAIN_FILM_WARM_MAX ? -MAIN_FILM_WARM_MAX
-	       : main_film_warm > MAIN_FILM_WARM_MAX ? MAIN_FILM_WARM_MAX : main_film_warm;
+	int32_t w = MAIN_FILM_WARM_OF(*(volatile int32_t *)&main_film_warm);
+
+	return w < -MAIN_FILM_WARM_MAX ? -MAIN_FILM_WARM_MAX
+	       : w > MAIN_FILM_WARM_MAX ? MAIN_FILM_WARM_MAX : w;
 }
 
 bool main_film_tag_shown(void)
 {
-	return main_film_tag_on != 0;
+	return *(volatile int32_t *)&main_film_tag_on != 0;
 }
 
 uint32_t main_film_seq(void)
@@ -163,7 +215,9 @@ int main_film_select(unsigned int id)
 
 static int32_t main_film_strength(void)
 {
-	return main_film_pct < 0 ? 0 : main_film_pct > 100 ? 100 : main_film_pct;
+	int32_t p = MAIN_FILM_PCT_OF(*(volatile int32_t *)&main_film_pct);
+
+	return p < 0 ? 0 : p > 100 ? 100 : p;
 }
 
 uint32_t main_film_percent(void)
@@ -237,7 +291,7 @@ bool main_film_toning(int32_t *sh, int32_t *hi)
 	bool any = false;
 
 	for (unsigned int c = 0; c < 3; c++) {
-		bool on = main_film_tone_src == 1;
+		bool on = main_film_tone_on();
 
 		sh[c] = on ? main_film_pct_of(t[c], pct) : 0;
 		hi[c] = on ? main_film_pct_of(t[3 + c], pct) : 0;
@@ -276,3 +330,9 @@ bool main_film_curve(int32_t *h10, int32_t *s10)
 	*s10 = main_film_pct_of(c[1], pct);
 	return *h10 || *s10;
 }
+
+void main_film_set_level(unsigned int level)
+{
+	fovea_log_set_level(&main_film_log, level);
+}
+#endif

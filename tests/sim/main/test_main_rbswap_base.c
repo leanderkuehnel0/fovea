@@ -1,9 +1,11 @@
 /*
- * The E-M10 II R/B swap's registry work (sdk/projects/main/main_rbswap_base.c) on a fake property
- * registry at the real data.prop_table / prop_override addresses, with the slots and entry checks
- * of the body (fovea_wb_base_slot, fovea_wb_base_entry_ok) and rbswap_fw.S for the interrupt
- * mask. Checks the first store (copy = rows 0 and 2 of the stock base exchanged, stock untouched,
- * stored under the mask), no store while the copy holds, re-assert after a registry rebuilt to the
+ * The E-M10 II colour look's registry work (sdk/projects/main/main_rbswap_base.c) on a fake
+ * property registry at the real data.prop_table / prop_override addresses, with the slots and entry
+ * checks of the body (fovea_wb_base_slot, fovea_wb_base_entry_ok) and rbswap_fw.S for the
+ * interrupt mask, with the R/B swap as the look (main_film_px.c linked). Checks the first store
+ * (copy = rows 0 and 2 of the stock base exchanged, stock untouched, stored under the mask), a
+ * changed look (a film matrix: the copy rebuilt to L x stock, then kept; back to the swap), no store
+ * while the copy holds, re-assert after a registry rebuilt to the
  * same or to a new object, a stock changed in place, a slot moved to the override table (the old
  * one restored) also when the override entry holds the copy already, the refusals (null, odd,
  * outside DRAM, another alias or base's copy, a wrong entry head), the restore, also over a slot that
@@ -14,6 +16,7 @@
 #include <fovea.h>
 
 #include "../../../sdk/projects/main/main_rbswap.h"
+#include "../../../sdk/projects/main/main_film_px.h"
 
 #define CHECK(n, cond)					\
 	do {						\
@@ -40,6 +43,10 @@ static const int16_t sim_swapped[FOVEA_WB_MAT_N] = { 0x05, -0x50, 0x14B, -0x3A, 
 static struct sim_mat sim_other = { { 0x100, 1, 2, 3, 0x100, 4, 5, 6, 0x100 } };
 static const int16_t sim_other_swapped[FOVEA_WB_MAT_N] = { 5, 6, 0x100, 3, 0x100, 4, 0x100, 1, 2 };
 static struct sim_mat sim_override = { { 0x80, 0, 7, 0, 0x80, 0, 9, 0, 0x80 } };
+
+/* The looks: the R/B swap, and the Portra 400 matrix (Q12) */
+static const int32_t sim_look_swap[9] = { 0, 0, 4096, 0, 4096, 0, 4096, 0, 0 };
+static const int32_t sim_look_film[9] = { 3543, 1366, -813, 234, 3600, 262, -687, 888, 3895 };
 
 static uint32_t sim_copy(void)
 {
@@ -72,6 +79,26 @@ static void sim_first_store(uint32_t slot)
 	CHECK(6, sim_masked && sim_psw == 0x700);
 	CHECK(7, main_rbswap_base_assert(0) == MAIN_RBSWAP_KEPT);
 	CHECK(8, fovea_rd32(slot) == sim_copy());
+}
+
+/* A changed look with the copy stored: rebuilt in place of the old one, the stock untouched. */
+static void sim_look_change(uint32_t slot)
+{
+	int16_t want[FOVEA_WB_MAT_N];
+
+	main_film_px_apply(want, sim_look_film, sim_stock.m);
+	main_rbswap_base_set_look(sim_look_film);
+	CHECK(100, main_rbswap_base_assert(0) == MAIN_RBSWAP_STORED);
+	CHECK(101, fovea_rd32(slot) == sim_copy());
+	CHECK(102, sim_same(main_rbswap_base_copy(0), want));
+	CHECK(103, !sim_same(main_rbswap_base_copy(0), sim_swapped));
+	CHECK(104, sim_stock.m[0] == 0x14A && sim_stock.m[8] == 0x14B);
+	CHECK(105, main_rbswap_base_get(0)->stock == (uint32_t)sim_stock.m);
+	CHECK(106, main_rbswap_base_assert(0) == MAIN_RBSWAP_KEPT);
+	main_rbswap_base_set_look(sim_look_swap);
+	CHECK(107, main_rbswap_base_assert(0) == MAIN_RBSWAP_STORED);
+	CHECK(108, sim_same(main_rbswap_base_copy(0), sim_swapped));
+	CHECK(109, main_rbswap_base_assert(0) == MAIN_RBSWAP_KEPT && fovea_rd32(slot) == sim_copy());
 }
 
 static void sim_rebuilt(uint32_t slot)
@@ -190,7 +217,9 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	CHECK(81, fovea_wb_base_slot(2) == FW_PROP_TABLE + 8u * 0xAA5u + 4u);
 	fovea_wr32(main - 4u, SIM_HEAD);
 	fovea_wr32(ovr - 4u, SIM_HEAD);
+	main_rbswap_base_set_look(sim_look_swap);
 	sim_first_store(main);
+	sim_look_change(main);
 	sim_rebuilt(main);
 	sim_moved(main, ovr);
 	sim_refused(main);

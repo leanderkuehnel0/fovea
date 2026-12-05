@@ -7,6 +7,9 @@
  */
 #include "main.h"
 #include "main_film.h"
+#if FOVEA_HAS_WB_BASE
+#include "main_film_px.h"
+#endif
 #include "main_rbswap.h"
 
 #if MAIN_RBSWAP
@@ -24,12 +27,39 @@ static void main_rbswap_apply(const struct fovea_cfg_opt *o, int32_t old)
 	(void)o;
 	(void)old;
 	main_rbswap_update();
+	main_rbswap_changed();
 	fovea_log_info(&main_rbswap_log, "R/B swap %s", main_rbswap_on ? "on" : "off");
 }
 
 void main_rbswap_set_level(unsigned int level)
 {
 	fovea_log_set_level(&main_rbswap_log, level);
+}
+#endif
+
+#if FOVEA_HAS_WB_BASE
+static volatile uint32_t main_rbswap_changes;
+
+void main_rbswap_changed(void)
+{
+	main_rbswap_changes++;
+}
+
+uint32_t main_rbswap_seq(void)
+{
+	return main_rbswap_changes;
+}
+
+/* L = P x F: the tint is not here but on the WB gains (main_imgpro.c), as the image processor
+   keeps white neutral whatever row sums the matrix has [camera 2026-11-24]. */
+bool main_rbswap_look(int32_t *l)
+{
+	static const int32_t one[2] = { MAIN_FILM_ONE, MAIN_FILM_ONE };
+	int32_t f[MAIN_FILM_MAT_N];
+
+	main_film_look(f);
+	main_film_px_look(l, f, one, *(volatile int32_t *)&main_rbswap_on != 0);
+	return !main_film_px_identity(l);
 }
 
 #endif

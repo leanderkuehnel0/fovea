@@ -42,7 +42,7 @@ unsigned int main_grain_raw_probe(const uint8_t *buf, uint32_t h, const uint16_t
 
 	*f = (struct main_grain_raw_fmt){ 0 };
 	for (unsigned int i = 0; i < n; i++)
-		if (widths[i] >= 512u && widths[i] <= 4096u && !(widths[i] & 1u) && widths[i] < min_w)
+		if (widths[i] >= 512u && widths[i] <= MAIN_GRAIN_RAW_W_MAX && !(widths[i] & 1u) && widths[i] < min_w)
 			min_w = widths[i];
 	if (min_w == 0xFFFFFFFFu || h < 16u)
 		return MAIN_GRAIN_PACK_NONE;
@@ -86,7 +86,7 @@ unsigned int main_grain_raw_probe(const uint8_t *buf, uint32_t h, const uint16_t
 	for (unsigned int i = 0; i < n; i++) {
 		uint32_t w = widths[i], pitch, v = 0;
 
-		if (w < 512u || w > 4096u || !main_grain_raw_fits(best, w))
+		if (w < 512u || w > MAIN_GRAIN_RAW_W_MAX || !main_grain_raw_fits(best, w))
 			continue;
 		pitch = main_grain_raw_row_bytes(best, w);
 		for (unsigned int k = 1; k <= MAIN_GRAIN_RAW_ROWS; k++) {
@@ -192,6 +192,11 @@ MAIN_GRAIN_RAW_INLINE void main_grain_raw_pair12(uint8_t *b, int32_t nk, unsigne
 	const uint16_t *tab = main_grain_raw_tab;
 	uint32_t v0, v1;
 
+	/*
+	 * GDB simulator 2026-11-25, 4640-pixel L12X16 rows: 32.9 instructions a pixel. Taking |nk|
+	 * first and one direction branch after both multiplies came to 38.6 (more spills: four data
+	 * and four address registers), unpacking whole 16-byte blocks in registers to 35.0.
+	 */
 	main_grain_raw_get2b(b, pack, &v0, &v1);
 	if (nk < 0) {
 		uint32_t m = (uint32_t)-nk;
@@ -270,6 +275,7 @@ MAIN_GRAIN_RAW_INLINE void main_grain_raw_row(uint8_t *r, const int16_t *nk, uin
 {
 	const int16_t *end = nk + quads;
 
+
 	if (pack == MAIN_GRAIN_PACK_L16) {
 		for (; nk != end; nk++, r += 4) {
 			int32_t n = *nk;
@@ -331,29 +337,34 @@ bool main_grain_raw_prepare(const struct main_grain_raw_fmt *f, uint32_t black, 
 	return true;
 }
 
+typedef void (*main_grain_raw_row_fn)(uint8_t *r, const int16_t *nk, uint32_t quads,
+				      uint32_t black);
+
+static main_grain_raw_row_fn main_grain_raw_row_of(unsigned int pack)
+{
+	switch (pack) {
+	case MAIN_GRAIN_PACK_L12:
+		return main_grain_raw_row_l12;
+	case MAIN_GRAIN_PACK_B12:
+		return main_grain_raw_row_b12;
+	case MAIN_GRAIN_PACK_L16:
+		return main_grain_raw_row_l16;
+	case MAIN_GRAIN_PACK_L12X16:
+		return main_grain_raw_row_l12x16;
+	default:
+		return 0;
+	}
+}
+
 void main_grain_raw_rows(uint8_t *buf, const struct main_grain_raw_fmt *f, uint32_t y0,
 			 uint32_t y1, uint32_t black, uint32_t k, const int8_t *tex, uint32_t side,
 			 uint32_t seed, int16_t *nk)
 {
-	void (*row)(uint8_t *r, const int16_t *nk, uint32_t quads, uint32_t black);
+	main_grain_raw_row_fn row = main_grain_raw_row_of(f->pack);
 	uint32_t quads = f->w / 2u;
 
-	switch (f->pack) {
-	case MAIN_GRAIN_PACK_L12:
-		row = main_grain_raw_row_l12;
-		break;
-	case MAIN_GRAIN_PACK_B12:
-		row = main_grain_raw_row_b12;
-		break;
-	case MAIN_GRAIN_PACK_L16:
-		row = main_grain_raw_row_l16;
-		break;
-	case MAIN_GRAIN_PACK_L12X16:
-		row = main_grain_raw_row_l12x16;
-		break;
-	default:
+	if (!row)
 		return;
-	}
 	buf += y0 * f->pitch;
 	for (uint32_t y = y0; y + 1u < y1; y += 2u, buf += 2u * f->pitch) {
 		main_grain_raw_line(nk, quads, y / 2u, (int32_t)k, tex, side, seed);

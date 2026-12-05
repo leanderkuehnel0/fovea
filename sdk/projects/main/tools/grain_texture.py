@@ -9,15 +9,18 @@ Steps:
    do not) passes DUST_SIGMA sigma, or a sample passes 5 sigma, the grain there is replaced by
    grain copied from a clean spot nearby (a median leaves smooth patches);
  - resampled (Lanczos) to the camera's scale: the plugin puts one texel on each 2x2 Bayer quad, a
-   quad is 2 output pixels, and the scan's frame width maps to the camera's 4032 output pixels,
-   so texels per scan pixel = (4032 / 2) / scan width for "Fine" (the film's own grain at the
+   quad is 2 output pixels, and the scan's frame width maps to the camera's CAMERA_W output pixels,
+   so texels per scan pixel = (CAMERA_W / 2) / scan width for "Fine" (the film's own grain at the
    camera's frame size) and twice that for "Coarse" (grain twice as large, still smooth);
  - per size, the TEX x TEX window with the fewest outliers, normalised to mean 0 and sigma
    TEX_SIGMA, clipped to int8.
 
-Run (repository root):
+Run (repository root), per camera (CAMERAS: texture side and JPEG width):
     uv run --no-project --with numpy --with pillow --with scipy python -I \\
         sdk/projects/main/tools/grain_texture.py SCAN.jpg sdk/projects/main/main_grain_tex.h
+    uv run --no-project --with numpy --with pillow --with scipy python -I \\
+        sdk/projects/main/tools/grain_texture.py SCAN.jpg \\
+        sdk/projects/main/main_grain_tex_em10ii.h em10ii
 Writes a preview PNG of each texture next to the header (OUT.fine.png, OUT.coarse.png).
 """
 import sys
@@ -25,12 +28,19 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 
-TEX = 384           # texture side (two textures of TEX^2 bytes fit the payload limit)
+# Per camera: the texture side (two textures of TEX^2 bytes must fit the payload with the grain
+# code) and the JPEG width the scan's frame maps to.
+CAMERAS = {
+    "epl3": (384, 4032),
+    # the E-M10 II's payload is smaller: 384 did not fit, 256 overflowed with the grain code, 224
+    # the dev-monitor build with the row buffer; 208 then too, with fovea's longer texts
+    "em10ii": (200, 4608),
+}
+TEX, CAMERA_W = CAMERAS["epl3"]
 TEX_SIGMA = 32      # int8 scale: 1 sigma = 32, clip at about 4 sigma
 CROP = 150          # scan pixels dropped at each edge (frame border, falloff)
 HP_SIGMA = 8.0
 DUST_SIGMA = 3.5    # on the blurred high-pass
-CAMERA_W = 4032
 SIZES = (("fine", 1.0), ("coarse", 2.0))
 
 
@@ -76,7 +86,9 @@ def texture(hp, scale):
 
 
 def main():
+    global TEX, CAMERA_W
     src, out = sys.argv[1], sys.argv[2]
+    TEX, CAMERA_W = CAMERAS[sys.argv[3] if len(sys.argv) > 3 else "epl3"]
     sw, sh, s, n_dust, hp = clean_grain(src)
     base = (CAMERA_W / 2) / sw
     head = f"scan {sw}x{sh}, grain sigma {s:.2f}, dust {n_dust} px filled"

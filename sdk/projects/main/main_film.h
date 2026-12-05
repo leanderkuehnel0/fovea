@@ -1,12 +1,21 @@
 /*
- * main: the "Film" options (main_film.c), the film look F of the colour look the img_exec hook
- * applies (main_rbswap.h); feat_film.c (HUD) and act_film.c (Fn) use it. Plugin task only.
+ * main: the "Film" options (main_film.c), the film look F of the colour look (main_rbswap.h: E-PL3
+ * the img_exec hook, E-M10 II the colour-matrix bases); feat_film*.c (HUD) and act_film.c (Fn) use
+ * it. Built where one of the two exists (MAIN_FILM). Plugin task, except where noted.
  */
 #ifndef _MAIN_FILM_H
 #define _MAIN_FILM_H
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <body.h>
+
+#define MAIN_FILM (FOVEA_HAS_IMG_EXEC || FOVEA_HAS_WB_BASE)
+
+/* The picture-mode tone of a look, in this order: sharpness, contrast, saturation, noise filter
+   (s8 menu values); MAIN_FILM_TONE_KEEP leaves the camera's value. */
+#define MAIN_FILM_TONE_N 4u
+#define MAIN_FILM_TONE_KEEP 0x7F
 
 /* The look's colour matrix at the chosen strength into f (9 entries, Q12, rows 4096); false while
    it is the identity. */
@@ -25,9 +34,8 @@ unsigned int main_film_count(void);
 /* A look's menu label (<= 14 characters) and HUD tag (<= 4, "" for Off). */
 const char *main_film_label(unsigned int id);
 const char *main_film_tag(unsigned int id);
-/* The look's picture-mode tone into t (main_rbswap.h order: sharpness, contrast, saturation, noise
-   filter; MAIN_RBSWAP_TONE_KEEP where it sets none, and everywhere while option "Film tone" is
-   "Camera"); false while it sets nothing. */
+/* The look's picture-mode tone into t (MAIN_FILM_TONE_N, MAIN_FILM_TONE_KEEP where it sets none,
+   and everywhere while option "Film tone" is "Camera"); false while it sets nothing. */
 bool main_film_tone(int8_t *t);
 /* The look's stills curve (main_curve.c): Highlight and Shadow in tenths of a step at the chosen
    strength into *h10, *s10; false while it has none or option "Film tone" is "Camera". */
@@ -59,5 +67,7 @@ bool main_film_tag_shown(void);
 uint32_t main_film_seq(void);
 /* Chooses look id (mod the count) through the option, so it is saved: fovea_cfg_set's result. */
 int main_film_select(unsigned int id);
+/* Log level of module "film" (main.c's "Log level"). */
+void main_film_set_level(unsigned int level);
 
 #endif

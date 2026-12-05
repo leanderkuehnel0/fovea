@@ -27,10 +27,10 @@ Then call `fovea_devmon_start()` (`include/devmon.h`) once from `plugin_main`, a
 `fovea_log_init` and `fovea_cfg_init`. `FOVEA_HAS_DEVMON` is defined only in plugins that link
 the monitor, so a plugin can start it under `#ifdef`, as `projects/main` does: a demo build of main
 with the monitor is `fovea plugin build sdk/projects/main -t em10ii --with devmon`, without
-changing main's plugin.toml. Its options then sit on main's settings page with main's own. To get the settings page, also call `fovea_ui_install`
+changing main's plugin.toml. Its options then sit on main's settings tab with main's own. To get the settings tab, also call `fovea_ui_install`
 and `fovea_ui_tick`. `projects/devmon1` is the minimal plugin.
 
-The options on the settings page (Custom menu K, the Eye-Fi row):
+The options on the settings tab (Custom menu tab L. Fovea):
 
 | option | default | effect |
 |---|---|---|
@@ -308,7 +308,7 @@ injected unless a client asks.
 | 6 | MENU | 0x0089 | 14 | FULL | 0x0101 |
 | 7 | PLAY | 0x0087 | | | |
 
-The codes are the key layer's (`lib/key_em10ii.c`). FULL is a half press, 300 ms, the full press
+The codes are the buttons' event codes (`docs/event.md` 5). FULL is a half press, 300 ms, the full press
 for hold_ms, then both released. The power switch is not offered. Only the lever (0x0C) and the
 full press are proven by injection on the camera so far; the others are camera-seen key codes.
 

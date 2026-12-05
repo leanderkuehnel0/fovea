@@ -1,11 +1,15 @@
 /*
- * main: the E-M10 II R/B swap's registry work on the colour-matrix bases (body.h wb_base), free of
- * logging and options so that the simulator test (tests/sim/main/) runs it alone. A registry word
- * is changed only by a single aligned 32-bit store, and only while it still holds the value checked
- * (interrupts masked); the stock object is only read; a copy is never written while a registry word
- * points at it.
+ * main: the colour look's registry work on the colour-matrix bases (body.h wb_base), free of
+ * logging and options so that the simulator test (tests/sim/main/) runs it alone. Each copy is
+ * L x the stock base (main_film_px_apply), L the look the plugin task sets. A registry word is
+ * changed only by a single aligned 32-bit store, and only while it still holds the value checked
+ * (interrupts masked); the stock object is only read; a copy is never written while a registry
+ * word points at it, so a changed look puts the stock word back before the copy is rebuilt.
  */
 #include "main_rbswap.h"
+#include "main_film_px.h"
+
+_Static_assert(FOVEA_WB_MAT_N == MAIN_FILM_MAT_N, "a base is a 3 x 3 matrix");
 
 struct main_rbswap_base_mat {
 	int16_t m[FOVEA_WB_MAT_N];
@@ -13,9 +17,18 @@ struct main_rbswap_base_mat {
 
 struct main_rbswap_base_state {
 	struct main_rbswap_base base[FOVEA_WB_BASE_N];
+	int32_t look[MAIN_FILM_MAT_N];	/* L, Q12 */
 };
 
-static struct main_rbswap_base_state main_rbswap_base_st;
+static struct main_rbswap_base_state main_rbswap_base_st = {
+	.look = { MAIN_FILM_ONE, 0, 0, 0, MAIN_FILM_ONE, 0, 0, 0, MAIN_FILM_ONE },
+};
+
+void main_rbswap_base_set_look(const int32_t *l)
+{
+	for (unsigned int i = 0; i < MAIN_FILM_MAT_N; i++)
+		main_rbswap_base_st.look[i] = l[i];
+}
 
 /* Read by the firmware on every core through the registry: a .shared line of its own, so no cached
    data shares it, used through the uncached alias only. */
@@ -57,7 +70,7 @@ static bool main_rbswap_base_valid(uint32_t stock)
 	return fovea_dram_ptr(stock, 2) && a - mats >= sizeof(main_rbswap_base_mats);
 }
 
-/* The stock base, read now through the uncached alias, with rows 0 and 2 exchanged. */
+/* The stock base, read now through the uncached alias, times the look. */
 static void main_rbswap_base_swapped(int16_t *s, uint32_t stock)
 {
 	const volatile int16_t *b = FOVEA_UNCACHED(stock);
@@ -65,7 +78,7 @@ static void main_rbswap_base_swapped(int16_t *s, uint32_t stock)
 
 	for (unsigned int i = 0; i < FOVEA_WB_MAT_N; i++)
 		m[i] = b[i];
-	main_rbswap_pxm(s, m);
+	main_film_px_apply(s, main_rbswap_base_st.look, m);
 }
 
 static bool main_rbswap_base_same(const volatile int16_t *copy, uint32_t stock)

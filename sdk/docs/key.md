@@ -1,11 +1,12 @@
 # Key layer (`sdk/lib/key.c`)
 
-Status: simulator-tested (`tests/sim/key/`, and the E-M10 II key map in `tests/sim/key_em10ii/`);
-E-PL3: two camera runs with a key probe (2026-10-17): every key code but POWER seen through the
-hook, all on `ui_key_task`, layer counters clean (section 4). E-M10 II: the key map's codes are
-camera-seen through a hook probe (section 5), the layer itself has not run on that camera. The
-E-PL3's rear dial posts no APPEVENT and is not part of the layer (section 5). A claim consumes a
-key's events but does **not** hide a hold from the firmware (section 3.1). Used by main's Fn
+Status: simulator-tested (`tests/sim/key/`); E-PL3: two camera runs with a key probe (2026-10-17):
+every key code but POWER seen through the hook, all on `ui_key_task`, layer counters clean (section
+4). The E-M10 II has no key layer any more: main's Fn action there is a Button Function entry
+(`docs/fnfunc.md`, from fenykl 2026-11-20); its key codes (camera-seen through a hook probe) stay
+in section 5 for reference. The E-PL3's rear dial posts no APPEVENT and is not part of the layer
+(section 5). A claim consumes a key's events but does **not** hide a hold from the firmware (section
+3.1). Used by main's Fn
 override (short Fn runs the action; a held Fn is replayed to the firmware by `fovea_key_tick` at
 `long_us` while still held, so the stock function runs late).
 main's tick-timed replay has not yet run on either camera: the E-PL3 runs so far replayed at the
@@ -212,7 +213,5 @@ nothing; busy handlers; the tick before and at `long_us` for both kinds, and a r
 the tick delivers LONG arriving after it; claimed and passed mode dial values; unknown codes and
 classes (0x02031902 among them);
 a disabled holder completing; `add` errors and install idempotence; `fovea_key_inject`; the
-counters. `tests/sim/key_em10ii/test_key.c` runs the layer with the E-M10 II key map through the
-E-M10 II hook runtime: Fn1, Fn2, Fn3 and REC decode to their keys, a claimed Fn1 completes as
-SHORT, the E-PL3's codes 0x000C (POWER) and 0x1209 (its REC) decode as Fn2 or not at all, and
-`add` and `inject` refuse POWER.
+counters. (The E-M10 II key map and its simulator test, `tests/sim/key_em10ii/`, were removed
+with the key layer on that camera.)

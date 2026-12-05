@@ -6,6 +6,8 @@
  * - panel OnCreate: the stock builder, then one widget per element, made by the stock factory from
  *   a copy of the ISO item's record (parent = panel, so the panel's OnDestroy deletes it), appended
  *   to the panel's child list and attached, showing the image the element should show.
+ *   An info panel on screen that has elements without a widget (built before fovea_hud_init, as at
+ *   most power-ons, or elements added since its create) gets them at the next HUD_EVENT, once each.
  * - panel destroy: drops the widget pointers when the panel is ours (the next panel is created
  *   before the old one is destroyed). Never frees a widget.
  * - GUI app OnMessage: HUD_EVENT, posted by fovea_hud_tick, sets the widgets' image handles.
@@ -52,9 +54,10 @@
 #define HUD_HEAP_POOL6 (FW_GUI_HEAP_DESC + 0x50u)
 #define HUD_HEAP_NODES 4096u
 #define HUD_HEAP_DEPTH 48
-/* The elements' bitmaps and image buffers: main's five take 54108 bytes. fw_malloc would give each
-   buffer over 0x800 bytes a block of the firmware's large class, which the firmware shares. */
-#define HUD_POOL_WORDS (0xD800u / 4)
+/* The elements' bitmaps and image buffers: main's six take 63784 bytes (an element w x h takes
+   about 5 w h bytes: two bitmaps and three encoded images). fw_malloc would give each buffer over
+   0x800 bytes a block of the firmware's large class, which the firmware shares. */
+#define HUD_POOL_WORDS (0x10000u / 4)
 
 /* the stock image record */
 struct hud_img {
@@ -82,6 +85,8 @@ struct hud_widget {
 static struct {
 	struct hud_widget w[FOVEA_HUD_ELEMS_MAX];
 	void *volatile panel;		/* the panel holding the widgets */
+	void *volatile made_in;		/* the panel widgets were last made in (create or top-up) */
+	volatile unsigned int made_n;	/* elements 0..made_n - 1 had their widget made there */
 	volatile bool posted;		/* HUD_EVENT posted, not yet received */
 	unsigned int waits;		/* ticks since the post */
 	uint32_t heap_stack[HUD_HEAP_DEPTH];	/* GUI task */
@@ -233,33 +238,41 @@ static void hud_make_widget(void *app, void *panel, unsigned int i, bool visible
 	hn.st.made++;
 }
 
+/* GUI task: panel holds the widgets; elements from..count - 1 get theirs (one attempt per element
+   and panel, failures counted), showing what they should. */
+static void hud_fill(void *panel, unsigned int from, bool visible)
+{
+	uint32_t app = fovea_rd32(FW_GUI_APP);
+	int rects = (int16_t)fovea_rd16(app + HUD_APP_RECTS);
+	int rect = (int16_t)fovea_rd16(app + HUD_APP_RECT);
+	unsigned int n = hud.count;
+
+	hn.panel = panel;
+	hn.made_in = panel;
+	hn.made_n = n;
+	for (unsigned int i = from; i < n; i++) {
+		hn.w[i].obj = NULL;
+		hn.w[i].shown = HUD_EMPTY;
+	}
+	/* the records hold HUD_RECTS rects */
+	if (rects > HUD_RECTS || rect < 0 || rect >= HUD_RECTS) {
+		hn.st.failed += n - from;
+		return;
+	}
+	for (unsigned int i = from; i < n; i++)
+		hud_make_widget((void *)app, panel, i, visible);
+	hn.st.heap_free = hud_heap_free(HUD_HEAP_POOL6 +
+					0x10u * (fovea_rd16((uint32_t)panel + HUD_W_POOL) >> 8 & 1u));
+}
+
 static int hud_panel_create(void *panel)
 {
 	int r = fw_orig_info_panel_create(panel);
 
 	if (hud_on_cpu1() || !r)
 		return r;
-	uint32_t app = fovea_rd32(FW_GUI_APP);
-	int rects = (int16_t)fovea_rd16(app + HUD_APP_RECTS);
-	int rect = (int16_t)fovea_rd16(app + HUD_APP_RECT);
-	unsigned int n = hud.count;
-	bool visible = fovea_hud_visible();
-
 	hn.st.creates++;
-	hn.panel = panel;
-	for (unsigned int i = 0; i < n; i++) {
-		hn.w[i].obj = NULL;
-		hn.w[i].shown = HUD_EMPTY;
-	}
-	/* the records hold HUD_RECTS rects */
-	if (rects > HUD_RECTS || rect < 0 || rect >= HUD_RECTS) {
-		hn.st.failed += n;
-		return r;
-	}
-	for (unsigned int i = 0; i < n; i++)
-		hud_make_widget((void *)app, panel, i, visible);
-	hn.st.heap_free = hud_heap_free(HUD_HEAP_POOL6 +
-					0x10u * (fovea_rd16((uint32_t)panel + HUD_W_POOL) >> 8 & 1u));
+	hud_fill(panel, 0, fovea_hud_visible());
 	return r;
 }
 FOVEA_CALLBACK(gui_panel_create, hud_panel_create);
@@ -268,6 +281,8 @@ static void hud_panel_destroy(void *panel)
 {
 	/* also on CPU1: the panel objects reuse two addresses, a kept pointer could match again */
 	hud_on_cpu1();
+	if (panel == hn.made_in)
+		hn.made_in = NULL;
 	if (panel == hn.panel) {
 		hn.st.destroys++;
 		for (unsigned int i = 0; i < FOVEA_HUD_ELEMS_MAX; i++) {
@@ -279,6 +294,39 @@ static void hud_panel_destroy(void *panel)
 	fw_orig_info_panel_destroy(panel);
 }
 FOVEA_CALLBACK(gui_obj_method, hud_panel_destroy);
+
+/* The info panel on screen, NULL while another panel (or none) is. The panel in the app's +0x19C is
+   alive: the loader swaps a new panel in before it destroys the old one. Any task. */
+static void *hud_info_on_screen(void)
+{
+	uint32_t panel = fovea_rd32(fovea_rd32(FW_GUI_APP) + HUD_APP_PANEL);
+
+	return fovea_dram_ptr(panel, 4) && fovea_rd32(panel) == FW_GUI_INFO_PANEL_VT ?
+	       (void *)panel : NULL;
+}
+
+/* The info panel on screen has elements whose widget was never made there, and it holds the
+   widgets or none does. Any task. */
+static bool hud_top_up_wanted(void *screen)
+{
+	unsigned int done = screen && hn.made_in == screen ? hn.made_n : 0;
+
+	return screen && (!hn.panel || hn.panel == screen) && done < hud.count;
+}
+
+/* GUI task: the widgets the info panel on screen lacks, as a create would make them (one attempt
+   per element and panel, failures counted). At power-on the GUI usually builds the panel before
+   fovea_hud_init replaces its OnCreate, so without this the HUD waited for the next panel (menu,
+   playback). */
+static void hud_top_up(bool visible)
+{
+	void *panel = hud_info_on_screen();
+
+	if (!hud_top_up_wanted(panel))
+		return;
+	hn.st.top_ups++;
+	hud_fill(panel, hn.made_in == panel ? hn.made_n : 0, visible);
+}
 
 /* The panel holding the widgets is the one on screen: only then are they touched (a widget freed
    by another path must not be). */
@@ -293,7 +341,10 @@ static int hud_app_message(void *app, unsigned int code, unsigned int p1, void *
 {
 	if ((code & 0xFFFFu) != HUD_EVENT || hud_on_cpu1())
 		return fw_orig_gui_app_message(app, code, p1, p2);
-	bool live = hud_live(), visible = fovea_hud_visible();
+	bool visible = fovea_hud_visible();
+
+	hud_top_up(visible);
+	bool live = hud_live();
 
 	hn.posted = false;
 	hn.st.messages++;
@@ -365,7 +416,8 @@ void fovea_hud_tick(void)
 			want_post = want_post || w->obj;
 		}
 	}
-	if (!want_post || !hud_live()) {
+	/* a top-up is made by the event's handler (widget calls run in the GUI task only) */
+	if ((!want_post || !hud_live()) && !hud_top_up_wanted(hud_info_on_screen())) {
 		hn.waits = 0;
 		return;
 	}

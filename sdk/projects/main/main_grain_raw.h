@@ -6,7 +6,9 @@
  * IMG_CTRL +0x00 and encodes the JPEG in the same hardware pass, so the developed image is never in
  * memory; grain has to go into the raw image before that pass. Camera raw dump 2026-11-09: the
  * E-PL3's raw image is L12X16 (10 pixels in each 16-byte block: five L12 pairs and a zero byte),
- * 4080 pixels (6528 bytes) a row, no padding, black about 64. The probe still checks every still.
+ * 4080 pixels (6528 bytes) a row, no padding, black about 64. The E-M10 II's is L12X16 too, 4640
+ * pixels (7424 bytes) a row, black about 254 (probe on the camera, 2026-11-24). The probe still
+ * checks every still.
  */
 #ifndef _MAIN_GRAIN_RAW_H
 #define _MAIN_GRAIN_RAW_H
@@ -83,7 +85,7 @@ struct main_grain_raw_fmt {
 /*
  * Reads the layout of an image of h rows: the packing (which unpacking makes same-colour
  * neighbours two pixels apart smooth) and then the width among widths[0..n) (which pitch makes
- * the row two rows down smooth). Samples 6 row pairs of 256 pixels; widths over 4096 or under
+ * the row two rows down smooth). Samples 6 row pairs of 256 pixels; widths over MAIN_GRAIN_RAW_W_MAX or under
  * 512 pixels are not tried, nor widths that are not a whole number of blocks (L12X16: 10 px).
  * NONE when either answer is not clearly better than the next (flat images): leave the image
  * alone.
@@ -101,14 +103,21 @@ unsigned int main_grain_raw_probe(const uint8_t *buf, uint32_t h, const uint16_t
  * does not repeat visibly; the scan's grain is gone within 2 texels, so tile edges do not show.
  * Each pixel moves by (v - black) x texel x k / 65536, tapered off over the last 1/4 of the way to
  * white so clipped highlights stay clipped; clamped to 0..MAIN_GRAIN_RAW_MAX. Rows h (even), the
- * first w pixels of each. side >= MAIN_GRAIN_RAW_TILE, w <= 4096 (wider: nothing is done), k over
+ * first w pixels of each. side >= MAIN_GRAIN_RAW_TILE, w <= MAIN_GRAIN_RAW_W_MAX (wider: nothing is done), k over
  * 255 counts as 255. Not reentrant (static work buffers): one image at a time.
  */
 void main_grain_raw_apply(uint8_t *buf, const struct main_grain_raw_fmt *f, uint32_t h,
 			  uint32_t black, uint32_t k, const int8_t *tex, uint32_t side,
 			  uint32_t seed);
 
-#define MAIN_GRAIN_RAW_LINE 2048u	/* entries of a line buffer: the quads of 4096 pixels */
+/* Widest raw row: the E-M10 II's sensor is about 4640 pixels wide; the E-PL3's 4080 keep its
+   line buffers (and the build) at the 4096 they had. */
+#if FOVEA_TARGET_EM10II
+#define MAIN_GRAIN_RAW_W_MAX 6144u
+#else
+#define MAIN_GRAIN_RAW_W_MAX 4096u
+#endif
+#define MAIN_GRAIN_RAW_LINE (MAIN_GRAIN_RAW_W_MAX / 2u)	/* entries of a line buffer: a row's quads */
 
 /*
  * main_grain_raw_apply in two steps, for an image shared between the cores. The first checks the
@@ -124,5 +133,6 @@ bool main_grain_raw_prepare(const struct main_grain_raw_fmt *f, uint32_t black, 
 void main_grain_raw_rows(uint8_t *buf, const struct main_grain_raw_fmt *f, uint32_t y0,
 			 uint32_t y1, uint32_t black, uint32_t k, const int8_t *tex, uint32_t side,
 			 uint32_t seed, int16_t *nk);
+
 
 #endif

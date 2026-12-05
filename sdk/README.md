@@ -6,11 +6,13 @@ it. No reflashing per plugin: the firmware is flashed once.
 
 The SDK is split per camera (`arch/<camera>/`, see Layout). The main target is `epl3` (E-PL3,
 MN10300); the firmware API, ABI, payload and FOVEA.BIN sections below describe it. `em10ii` (OM-D
-E-M10 Mark II v1.4, three MN10300 cores) has the runtime, `string`, `log`, `cfg`, the settings page
-(`lib/ui.c` + `lib/ui_em10ii.c`), the HUD library (`lib/hud.c` + `lib/hud_em10ii.c`: GUI widgets), the body API's
-`batt` group, slots (data pointer words, `lib/slots.c`) and code hooks
-(`arch/em10ii/hooks.c`); `main` builds for it with logging, configuration, the settings page and the
-HUD's battery percentage (runs on the camera; no Fn override).
+E-M10 Mark II v1.4, three MN10300 cores) has the runtime, `string`, `log`, `cfg`, the settings tab
+(`lib/ui_core_em10ii.c` + `lib/ui_em10ii.c`), the HUD library (`lib/hud.c` + `lib/hud_em10ii.c`: GUI
+widgets), Button Function entries (`lib/fnfunc_em10ii.c`), the body API's lens, batt, afc, shot,
+wb_base and imgpro groups, slots (data pointer words, `lib/slots.c`), code hooks
+(`arch/em10ii/hooks.c`) and the dev monitor (`lib/devmon_*.c`, opt-in); `main` builds for it with the
+settings tab, the HUD, the Button Function screenshot and film look, and the film looks and grain
+(ported in the fenykl fork 2026-11-24/25, which ran them on the camera; not yet run as fovea).
 
 ## Status
 
@@ -24,9 +26,10 @@ HUD's battery percentage (runs on the camera; no Fn override).
 | CPU1 worker (`fovea_cpu1_*`, `cpu1_sources`) | **works on the camera**: clean start/stop, first shown by a bird detector plugin that is no longer in this repository; `projects/main` runs its grain on it |
 | other thunks (`fw_OlyTaskCreate` from C, `fw_malloc`/`fw_free`, `fw_dcache_purge_all_irqsafe`, `fw_dbg_puts*`) | used on the camera by the libraries and plugins; `fw_dbg_puts*` output is invisible without the internal UART |
 | logging library (`lib/log*.c`) | **works on the camera**: init, `"a"` append, overflow counters, CPU1 ring, hook and console tee, flushes into standby. Not run: wake from standby, the 4 MiB cap. `fw_malloc` refuses more than 0x3FFC bytes |
-| configuration, HUD and settings page libraries (`lib/cfg.c`, `lib/hud.c`, `lib/ui.c` + `lib/ui_epl3.c`) | simulator (`tests/`); **on the camera** (E-PL3) through `projects/main` |
-| E-M10 II settings page (`lib/ui.c` + `lib/ui_em10ii.c`) and configuration | simulator (`tests/test_sim.py`, `ui_em10ii`); **works on the camera** in `projects/main` (2026-10-21 and 2026-10-23): "Fovea" row, page open, RIGHT stepping the value, MENU popping the page, half press closing the menu, reopen after a half press, `cfg` save to `C:\FOVEA.CF0` and reload after a power cycle; all on CPU0. Not run: dials, LEFT, several rows |
-| event and key layers (`lib/event.c`, `lib/key.c`) | simulator (`tests/test_sim.py`); E-PL3: **on the camera** through `projects/main`, counters clean (`docs/key.md` 4); main's Fn override with the tick-timed replay (`fovea_key_tick`, the key probe's tick path ran in `docs/key.md` 3.1) not yet run on the camera. E-M10 II: simulator only (`key_em10ii`) |
+| configuration, HUD and settings page libraries (`lib/cfg.c`, `lib/hud.c`, `lib/ui_core_epl3.c` + `lib/ui_epl3.c`) | simulator (`tests/`); **on the camera** (E-PL3) through `projects/main` |
+| E-M10 II settings tab (`lib/ui_core_em10ii.c` + `lib/ui_em10ii.c`) and configuration | simulator (`tests/test_sim.py`, `ui_em10ii`); the tab mechanism (Custom tab L, native rows, patched stock pickers) ran on the camera in a probe plugin (2026-11-19); this library **works on the camera** (2026-11-20: the main plugin's tab with sets saved and kept over a reboot; 41 rows on 6 pages, ENUMs up to 26 names, the removal; `docs/ui.md` B); its own tab icon **works on the camera** (2026-11-20). `cfg` save to `C:\FOVEA.CF0` and reload after a power cycle **work on the camera** (2026-10-23) |
+| Button Function entries (`lib/fnfunc_em10ii.c`) | simulator (`tests/test_sim.py`, `fnfunc_em10ii`); Fn3's entry and press listener ran on the camera, Fn1/Fn2/REC/L-Fn and main's screenshot through it not yet |
+| event and key layers (`lib/event.c`, `lib/key.c`) | simulator (`tests/test_sim.py`); E-PL3: **on the camera** through `projects/main`, counters clean (`docs/key.md` 4); main's Fn override with the tick-timed replay (`fovea_key_tick`, the key probe's tick path ran in `docs/key.md` 3.1) not yet run on the camera. E-M10 II: no key layer (the Button Function entries instead); its event layer: simulator (`fnfunc_em10ii`), a pass-through handler ran on the camera (`docs/fnfunc.md`) |
 | USB boot skip (`fovea_usb_attached`, power-on factor 0x60551630 == 0x400) | **works on the camera**: a cable-started boot skips the plugin, a power-button boot runs it |
 | card gate at run time (`fovea_usb_cable_present`, `fovea_card_io_allowed`; the logging library holds its flushes) | **on the camera**: the gate closed on a cable plugged into a running E-PL3; reopening after the USB session corrupted the FAT (2026-10-19), so the gate now stays closed until power-off once a cable was seen; that rule: simulator (`tests/test_log_sim.py`, `tests/test_cfg_sim.py`) |
 | E-PL3 focus peaking (`peak` group in `arch/epl3/fovea_body.h`, `projects/main`) | **works on the camera** in `projects/main`, tried by hand without a log check: red edges over the still live view, slight lag. Known: the overlay can stop updating after MF assist is left with a half press; no peaking in the MF assist (magnified) view |
@@ -512,15 +515,14 @@ Declared on the E-M10 II:
 
 | name | kind | what |
 |---|---|---|
-| `mode_cond` / slot `mode_cond_eyefi` 0x60AFF404 | `calls`, stock 0x6071DDE0 | `unsigned cond(void)`: mode-check condition 113 of setting 0x193 (Eye-Fi); 0 = allowed |
-| `menu_row` / slots `eyefi_ok_fn` 0x60D2F5A4, `eyefi_right_fn` 0x60D2F484 | `calls`, empty | `int fn(void *actuator)`: row callback of the Eye-Fi row's OK/RIGHT dispatch records in Custom menu tab K; 4 = continue with the stock pop-up |
+| `menu_row` | `calls` | `int fn(void *actuator)`: row callback of a Custom-menu dispatch or L1 record (`lib/ui_em10ii.c`); 4 = continue with the stock controller |
+| `menu_picker` | `calls` | `unsigned fn(void *picker, unsigned code, unsigned param)`: the option picker's +0x48 handler |
 | `cam_cnt_frame_cb` | `calls` | as on the E-PL3: request +0x4C, events masked by +0x6C (1 frame start, 2 data complete, 0x200 error; `lib/afc.c`) |
 | `cam_req_done_cb` | `calls` | as on the E-PL3: request +0x38 |
 
-**SDK slots.** These three slots are the settings page's (`lib/ui_em10ii.c`): `target.toml` lists
-them in `sdk_slots`, the generator emits their descriptors for every plugin, and a `plugin.toml` that
-lists one in `slots` is refused at build time. A probe may still replace them with
-`FOVEA_SLOT_REPLACE` if it does not install the settings page. An SDK hook or slot whose CPU1 scope is
+**SDK slots.** The slots of pre-capture and the HUD (`lib/precap_em10ii.c`, `lib/hud_em10ii.c`):
+`target.toml` lists them in `sdk_slots`, the generator emits their descriptors for every plugin, and
+a `plugin.toml` that lists one in `slots` is refused at build time. An SDK hook or slot whose CPU1 scope is
 unproven needs `target.toml`'s acknowledgement, `sdk_cpu1_unproven` (the counterpart of a plugin's
 `cpu1_unproven`); the build fails without it.
 
@@ -796,9 +798,11 @@ payload. Loaders older than this format reject `FNL2` files as well.
 | `lib/precap_em10ii.c` | pre-capture, E-M10 II only (silent sequential H): injected full press, frames held in the Base sequence's slot wrappers, commit and cancel, slot install and restore, fail-safes; doc `docs/precap.md` |
 | `lib/devmon_em10ii.c`, `lib/devmon_cpu1_em10ii.c`, `lib/devmon_proto.c`, `lib/devmon_int.h` | dev monitor, opt-in (`[capabilities.devmon]` in plugin.toml): CPU0 monitor and test program tasks, the CPU1 server, the protocol helpers; doc `docs/devmon.md` |
 | `tp/` | test programs of the dev monitor: `tp_crt.c` (header), `tp.ld` (slot link), `examples/`, `sampler/` (the memory sampler of `fovea dev sample`); API `include/tp.h` |
-| `lib/ui.c`, `lib/ui_int.h` | settings page library, option core: one list of the cfg options, key and dial semantics, value text, and the page lifecycle both bodies share (open and close bookkeeping, install start, stock word check, "not saved" state); doc `docs/ui.md` |
+| `lib/ui_core_epl3.c`, `lib/ui_int_epl3.h` | settings page library, option core: one list of the cfg options, key and dial semantics, value text, and the page lifecycle of the E-PL3 page (open and close bookkeeping, install start, stock word check, "not saved" state); doc `docs/ui.md` |
 | `lib/ui_epl3.c` | its E-PL3 page: Custom J "Fovea" row, super state 0x0D, drawn by the stock menu list view from GUI data slot 0xF |
-| `lib/ui_em10ii.c` | its E-M10 II page: Custom K Eye-Fi row as "Fovea" (`sdk_slots`), a screen pushed on the main menu app, drawn by the stock Custom list view from GUI data slot 0x38 |
+| `lib/ui_core_em10ii.c`, `lib/ui_int_em10ii.h` | E-M10 II settings tab library, option core: the list of the cfg options and its limits, the values and cfg calls, install start, stock word check, "not saved" state; doc `docs/ui.md` |
+| `lib/ui_em10ii.c` | its E-M10 II tab: Custom tab "L. Fovea" on the borrowed tab id 0x8F1, native rows, the stock option picker patched per row, the tab's own icon |
+| `lib/fnfunc_em10ii.c` | Button Function entries: a plugin function in the stock function pickers of Fn1, Fn2, Fn3, REC and L-Fn, with a press callback; doc `docs/fnfunc.md` |
 | `arch/epl3/target.toml` | model (FOVEA.BIN header), toolchain, cflags file, ISA check, ELF machine, payload `load` and `max_size`, `sdk_hooks`, `sdk_slots`, `sdk_cpu1_unproven`, `capabilities`, `[stock]` firmware identity, `[assets]` GUI asset layout of the stock image |
 | `arch/epl3/loader/` | the camera's boot loader patch: `loader.S`, `loader.ld`, `loader.lst`, `patch.toml` (pinned bytes) |
 | `arch/epl3/firmware.toml` | hand-curated firmware API: functions, hooks, callbacks, slots, data addresses |

@@ -1,17 +1,21 @@
 /*
  * main: the polished daily-use plugin. Starts logging, configuration and the HUD library (E-PL3:
- * with the hook of main_hooks.c), installs the settings page (sdk/lib/ui.c) and runs every
- * feature's tick, the Fn override (main_fn.c) and the R/B swap's task side (main_rbswap*.c)
- * from one task loop; peaking (main_peak.c) has a task of its own. Log: C:\FOVEA.LOG;
- * options: C:\FOVEA.CF0/CF1. A target without the hud capability gets no HUD (MAIN_HUD), one
- * without the key capability no Fn override.
+ * with the hook of main_hooks.c), installs the settings (sdk/lib/ui_core_*.c: E-PL3 a page, E-M10 II
+ * a native tab, before the first MENU) and runs every feature's tick, the Fn action (E-PL3: the Fn
+ * override, main_fn.c; E-M10 II: the Button Function entry, main_fnfunc.c), the colour look's task
+ * side (main_rbswap*.c) and the E-M10 II's image-processing hooks (main_imgpro.c) from one task
+ * loop; peaking (main_peak.c) has a task of its own. Log: C:\FOVEA.LOG; options:
+ * C:\FOVEA.CF0/CF1. A target without the hud capability gets no HUD (MAIN_HUD), one without the
+ * key or fnfunc capability no Fn action.
  */
 #include "main.h"
 #include "main_curve.h"
 #include "main_exif.h"
 #include "main_fdump.h"
+#include "main_film.h"
 #include "main_grain.h"
 #include "main_halation.h"
+#include "main_imgpro.h"
 #include "main_trace.h"
 #include "main_panel.h"
 #include "main_peak.h"
@@ -28,6 +32,14 @@
 
 #define MAIN_GUI_WAIT_TICKS (60000u / MAIN_TICK_MS)	/* for the GUI and its language font */
 #define MAIN_HUD_SEEN 8u			/* E-M10 II: values main_log_hud watches */
+#define MAIN_UI_STOCK_TRIES 5u			/* ui install retries after a stock mismatch */
+#define MAIN_UI_STOCK_TICKS (1000u / MAIN_TICK_MS)
+/* E-M10 II: the settings tab must be in before the first MENU, so it comes before the HUD. */
+#if FOVEA_TARGET_EM10II
+#define MAIN_UI_FIRST 1
+#else
+#define MAIN_UI_FIRST 0
+#endif
 #define MAIN_STATUS_FIRST (3000u / MAIN_TICK_MS)
 #define MAIN_STATUS_TICKS (30000u / MAIN_TICK_MS)
 
@@ -47,7 +59,7 @@ static const struct main_feat *const main_feats[] = {
 #if FOVEA_HAS_PRECAP
 	&feat_precap,
 #endif
-#if FOVEA_HAS_IMG_EXEC && FOVEA_TARGET_EPL3
+#if (FOVEA_HAS_IMG_EXEC && FOVEA_TARGET_EPL3) || (FOVEA_HAS_IMGPRO && MAIN_HUD)
 	&feat_film,
 #endif
 #if MAIN_PANEL
@@ -98,9 +110,15 @@ static void main_log_apply(const struct fovea_cfg_opt *o, int32_t old)
 		fovea_log_set_level(main_feats[i]->log, level);
 	main_fn_set_level(level);
 	main_rbswap_set_level(level);
-	main_grain_set_level(level);
+#if MAIN_FILM
+	main_film_set_level(level);
+#endif
+#if !MAIN_GRAIN_EM10II
+	main_grain_set_level(level);	/* E-M10 II: through main_imgpro_set_level */
+#endif
 	main_halation_set_level(level);
 	main_peak_set_level(level);
+	main_imgpro_set_level(level);
 	if (o)
 		fovea_log_info(&main_log, "log level %s (was %s)", main_log_names[main_log_level],
 				main_log_names[old]);
@@ -216,19 +234,26 @@ static void main_start_img(void)
 /* Settings page from a Custom menu row (sdk/docs/ui.md); does not need the HUD. */
 static void main_start_ui(void)
 {
-	unsigned int i;
+	unsigned int i, tries = 0, stock = 0;
 	int r;
 
 	for (i = 0; i < MAIN_GUI_WAIT_TICKS; i++) {
 		r = fovea_ui_install();
+		tries++;
+		if (r == FOVEA_UI_ESTOCK && stock < MAIN_UI_STOCK_TRIES) {
+			stock++;
+			for (unsigned int k = 0; k < MAIN_UI_STOCK_TICKS; k++)
+				main_sleep();
+			continue;
+		}
 		if (r != FOVEA_UI_EAGAIN)
 			break;
 		main_sleep();
 	}
 	if (r)
-		fovea_log_err(&main_log, "ui install %d after %u tries: no settings page", r, i);
+		fovea_log_err(&main_log, "ui install %d after %u tries: no settings", r, tries);
 	else
-		fovea_log_info(&main_log, "ui install 0 after %u tries", i);
+		fovea_log_info(&main_log, "ui install 0 after %u tries", tries);
 }
 
 #if MAIN_HUD
@@ -350,8 +375,9 @@ static void main_status(const struct fovea_hud_stats *hs)
 			hs->overrides, hs->nofont, hs->glyph_miss);
 	fovea_log_info(&main_log, "  wiped %u covered %u", hs->wiped, hs->covered);
 #elif MAIN_HUD
-	fovea_log_info(&main_log, "status t %u drawing %d, hud creates %u made %u", main_st.ticks,
-			main_st.drawing, hs->creates, hs->made);
+	fovea_log_info(&main_log, "status t %u drawing %d", main_st.ticks, main_st.drawing);
+	fovea_log_info(&main_log, "  hud creates %u top-ups %u made %u", hs->creates, hs->top_ups,
+			hs->made);
 	fovea_log_info(&main_log, "  fail %u destroys %u heap free %u posts %u", hs->failed,
 			hs->destroys, hs->heap_free, hs->posts);
 	fovea_log_info(&main_log, "  post_fail %u unstuck %u msgs %u swaps %u", hs->post_fail,
@@ -362,17 +388,27 @@ static void main_status(const struct fovea_hud_stats *hs)
 	(void)hs;
 	fovea_log_info(&main_log, "status t %u", main_st.ticks);
 #endif
+#if FOVEA_TARGET_EM10II
+	fovea_log_info(&main_log, "  ui opens %u set %u fail %u refresh %u", us.opens, us.sets,
+			us.set_fail, us.refreshes);
+	fovea_log_info(&main_log, "  ui refused %u late %u cpu1 %u", us.refused, us.late,
+			us.cpu1_actions);
+#else
 	fovea_log_info(&main_log, "  ui entry %u exit %u set %u fail %u", us.entries, us.exits,
 			us.sets, us.set_fail);
 	fovea_log_info(&main_log, "  ui refused %u stray %u cpu1 %u", us.refused, us.lang_stray,
 			us.cpu1_actions);
+#endif
 	main_check_pool(true);
 	for (unsigned int i = 0; main_feats[i]; i++)
 		if (main_st.started[i])
 			main_feats[i]->status();
 	main_fn_status();
 	main_rbswap_status();
-	main_grain_status();
+#if !MAIN_GRAIN_EM10II
+	main_grain_status();	/* E-M10 II: through main_imgpro_status */
+#endif
+	main_imgpro_status();
 	main_halation_status();
 	main_peak_status();
 	main_curve_status();
@@ -396,12 +432,15 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 #if FOVEA_HAS_WB_BASE
 	main_rbswap_start();
 #endif
+	if (MAIN_UI_FIRST)
+		main_start_ui();
 #if MAIN_HUD
 	main_st.drawing = main_start_hud();
 	if (main_st.drawing)
 		main_start_feats();
 #endif
-	main_start_ui();
+	if (!MAIN_UI_FIRST)
+		main_start_ui();
 
 	for (;;) {
 #if MAIN_HUD
@@ -429,6 +468,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 		main_curve_tick();
 		main_rgb_tick();
 		main_exif_tick();
+		main_imgpro_tick();
 		if (slow)
 			fovea_ui_tick();
 		for (unsigned int i = 0; main_st.drawing && main_feats[i]; i++)

@@ -5,6 +5,7 @@ GHIDRA_INSTALL_DIR and JAVA_HOME are set."""
 import dataclasses
 import os
 import re
+import struct
 
 import pytest
 from conftest import needs_toolchain
@@ -15,9 +16,11 @@ from fovea.payload import (
     check_image,
     describe,
     elf_section,
+    elf_segments,
     parse_header,
 )
 
+EM10II = sdk.target("em10ii")
 EXAMPLES = sorted(p.parent.name for p in (sdk.SDK / "projects").glob("*/plugin.toml"))
 # (example, target) for every target an example's plugin.toml lists.
 EXAMPLE_TARGETS = [
@@ -50,9 +53,10 @@ def test_feature_libraries_follow_the_target_capabilities():
         return {p.name for p in plugin.lib_sources(sdk.target(target))}
 
     assert names("epl3") == {p.name for p in plugin.LIB.glob("*.c")} - {
+        "ui_core_em10ii.c",
         "ui_em10ii.c",
         "hud_em10ii.c",
-        "key_em10ii.c",
+        "fnfunc_em10ii.c",
         "precap_em10ii.c",
         "devmon_proto.c",
         "devmon_em10ii.c",
@@ -68,11 +72,10 @@ def test_feature_libraries_follow_the_target_capabilities():
         "card.c",
         "cfg.c",
         "event.c",
+        "fnfunc_em10ii.c",
         "hud.c",
         "hud_em10ii.c",
         "hud_rle.c",
-        "key.c",
-        "key_em10ii.c",
         "log.c",
         "log_rec.c",
         "precap_em10ii.c",
@@ -81,7 +84,7 @@ def test_feature_libraries_follow_the_target_capabilities():
         "slots.c",
         "start.c",
         "string.c",
-        "ui.c",
+        "ui_core_em10ii.c",
         "ui_em10ii.c",
     }
 
@@ -124,10 +127,10 @@ def test_plugin_may_not_list_a_hook_the_sdk_binds(tmp_path):
 @needs_toolchain
 def test_plugin_may_not_list_a_slot_the_sdk_binds(tmp_path):
     (tmp_path / "plugin.toml").write_text(
-        'targets = ["em10ii"]\nslots = ["eyefi_ok_fn"]\ncpu1_unproven = ["eyefi_ok_fn"]\n'
+        'targets = ["em10ii"]\nslots = ["seq_take_end"]\ncpu1_unproven = ["seq_take_end"]\n'
     )
     (tmp_path / "main.c").write_text("void plugin_main(void) {}\n")
-    with pytest.raises(plugin.BuildError, match="eyefi_ok_fn: the SDK binds it itself"):
+    with pytest.raises(plugin.BuildError, match="seq_take_end: the SDK binds it itself"):
         plugin.build(tmp_path, tmp_path / "out", sdk.target("em10ii"))
 
 
@@ -265,7 +268,17 @@ def test_fw_sprintf_with_eight_variadic_words_builds(tmp_path):
 # ---- capability tables and the shared main plugin ----
 
 MAIN_DIR = sdk.SDK / "projects" / "main"
-BODY_CAPABILITIES = ("afc", "lens", "batt", "shot", "img_exec", "peak", "exif", "wb_base")
+BODY_CAPABILITIES = (
+    "afc",
+    "lens",
+    "batt",
+    "shot",
+    "img_exec",
+    "peak",
+    "exif",
+    "wb_base",
+    "imgpro",
+)
 
 
 def test_main_names_no_firmware_symbol():
@@ -369,18 +382,17 @@ def test_main_links_the_focus_meter_contrast_client_precap_and_rb_swap_for_the_e
 
 
 @needs_toolchain
-def test_main_links_the_lens_features_and_the_key_layer_for_the_em10ii(tmp_path):
-    """Focus distance, DoF and the Fn override with the E-M10 II key map and lens readings; its
-    screenshot action brings the key install and the PRIM block 0 lend."""
-    plugin.build(MAIN_DIR, tmp_path, sdk.target("em10ii"))
+def test_main_links_the_lens_features_and_the_button_function_for_the_em10ii(tmp_path):
+    """Focus distance, DoF and the Button Function entry with the E-M10 II lens readings; its
+    screenshot action brings the entry's install and the PRIM block 0 lend."""
+    plugin.build(MAIN_DIR, tmp_path, EM10II)
     symbols = (tmp_path / "plugin.map").read_text()
     for name in (
         "feat_focus",
         "feat_dof",
         "main_fn_tick",
-        "fovea_key_tick",
-        "fovea_key_codes",
-        "fovea_key_install",
+        "fovea_fnfunc_install",
+        "fovea_fnfunc_tick",
         "act_shot",
         "fovea_shot_start",
         "fw_imgbuff_alloc",
@@ -388,9 +400,74 @@ def test_main_links_the_lens_features_and_the_key_layer_for_the_em10ii(tmp_path)
     ):
         assert f" {name}\n" in symbols
     assert re.search(
-        r"\.rodata\.fovea_key_codes\n\s+0x\w+\s+0x\w+ \S*/lib_key_em10ii\.c\.o\n",
+        r"\.rodata\.ffn_buttons\n\s+0x\w+\s+0x\w+ \S*/lib_fnfunc_em10ii\.c\.o\n",
         symbols,
     )
+
+
+def _define(path, name):
+    return int(re.search(rf"#define {name}\s+(\d+)u?\b", path.read_text()).group(1))
+
+
+# struct fovea_cfg_opt (include/cfg.h): name, label, group, value, def, min, max, step, names,
+# texts, on_change, type (enum fovea_cfg_type: BOOL 0, INT 1, ENUM 2)
+CFG_OPT = struct.Struct("<4I4i3IB3x")
+
+
+@needs_toolchain
+def test_main_options_fit_the_em10ii_settings_tab(tmp_path):
+    """Every option of main with a group is one the E-M10 II settings tab shows (lib/ui.c
+    fui_collect): BOOL or ENUM, at most FOVEA_UI_VALUES_MAX values, labels and names within the
+    text limits, at most FOVEA_UI_OPTS_MAX options and FOVEA_UI_CELLS_MAX values in all. Read from
+    the linked .fovea_cfg descriptors. Otherwise the tab refuses to install and every row is gone
+    (camera 2026-11-24: two INT options)."""
+    plugin.build(MAIN_DIR, tmp_path, EM10II)
+    elf = (tmp_path / "plugin.elf").read_bytes()
+    _, _, segments = elf_segments(elf)
+
+    def read(addr, n):
+        for s in segments:
+            if s.vaddr <= addr and addr + n <= s.vaddr + len(s.data):
+                return s.data[addr - s.vaddr : addr - s.vaddr + n]
+        raise AssertionError(f"{addr:#x} not in a loaded segment")
+
+    def text(addr):
+        out = b""
+        while (c := read(addr + len(out), 1)) != b"\0":
+            out += c
+        return out.decode("ascii")
+
+    ui_h, cfg_h = sdk.SDK / "include" / "ui.h", sdk.SDK / "include" / "cfg.h"
+    values_max = _define(ui_h, "FOVEA_UI_VALUES_MAX")
+    opts_max = _define(ui_h, "FOVEA_UI_OPTS_MAX")
+    cells_max = _define(ui_h, "FOVEA_UI_CELLS_MAX")
+    label_max = _define(cfg_h, "FOVEA_CFG_LABEL_MAX")
+    text_max = _define(sdk.SDK / "lib" / "ui_int_em10ii.h", "FUI_TEXT_MAX")
+    addr, size = elf_section(elf, ".fovea_cfg")
+    assert size and size % CFG_OPT.size == 0
+    errors, shown, cells = [], 0, 0
+    for i in range(size // CFG_OPT.size):
+        name, label, group, _, _, _, hi, _, names, texts, _, kind = CFG_OPT.unpack(
+            read(addr + i * CFG_OPT.size, CFG_OPT.size)
+        )
+        if not group:
+            continue
+        opt, n = text(name), 2 if kind == 0 else hi + 1
+        shown += 1
+        cells += n
+        if kind not in (0, 2):
+            errors.append(f"{opt}: not BOOL or ENUM")
+        if n > values_max:
+            errors.append(f"{opt}: {n} values")
+        if len(text(label)) > label_max or len(text(struct.unpack("<I", read(group, 4))[0])) > text_max:
+            errors.append(f"{opt}: label or group name too long")
+        if kind == 2:
+            for v in range(n):
+                if len(text(struct.unpack("<I", read((texts or names) + 4 * v, 4))[0])) > text_max:
+                    errors.append(f"{opt}: value {v} name too long")
+    assert errors == []
+    assert 0 < shown <= opts_max
+    assert cells <= cells_max
 
 
 @needs_toolchain

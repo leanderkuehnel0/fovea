@@ -5,7 +5,7 @@
 
 #define FOVEA_GUI_SS_LV 0x01u		/* super state of the live-view screens */
 #define FOVEA_GUI_ST_LV 0x08u		/* its state while live view is shown */
-#define FOVEA_GUI_SS_MENU 0x11u	/* main menu (SsMenu), the plugin settings page included */
+#define FOVEA_GUI_SS_MENU 0x11u	/* main menu (SsMenu), the plugin settings tab included */
 #define FOVEA_GUI_SS_PLAY 0x06u	/* playback: camera-seen as 0x06xx */
 
 /* The registry word holding a property's object: the entry the lookup 0x60076078 reads, the
@@ -350,6 +350,175 @@ static inline void fovea_wb_lv_matrix(int16_t *m)
 {
 	for (unsigned int i = 0; i < FOVEA_WB_MAT_N; i++)
 		m[i] = (int16_t)fovea_rd16(FW_WB_LV_CMX + 2u * i);
+}
+#endif
+
+#if FOVEA_HAS_IMGPRO
+/*
+ * P, the type-0 (develop) parameter block of the imgpro module, 0x45C bytes at ctx + 0x2FB4, built by
+ * imgpro_p_build (memset first) from the IMAGE_PARAM at ctx + 0x24 (+0x1626..+0x162A the tone
+ * bytes, +0x134E the WB gains). Names from the firmware's debug printers; readers in firmware.toml
+ * and the static analysis of 2026-11-24 [V read in the code, I inferred].
+ */
+#define FOVEA_IMGP_SIZE 0x45Cu
+#define FOVEA_IMGP_MODE 0x08u		/* u8 group, u8 type, u16 mode (picker: group << 24 |
+					   type << 16 | mode) [V] */
+#define FOVEA_IMGP_CODE 0x0Cu		/* u16 pass code (0xF005, 0xF00D, 0xF012, 0xA000, ...) [V] */
+#define FOVEA_IMGP_FMT 0x0Eu		/* u16 format code [V] */
+#define FOVEA_IMGP_TYPE 0x10u		/* u8 pass type: 0 develop (imgpro_p_build) [V] */
+#define FOVEA_IMGP_TYPE_DEVELOP 0u
+#define FOVEA_IMGP_PATH 0x1Cu		/* u16, >> 8 = 1 / 2: the tone block's variant [V] */
+#define FOVEA_IMGP_FLAGS 0x30u		/* u8 [V] */
+#define FOVEA_IMGP_LIVEGUIDE 0x3B4u	/* u32, Live Guide state or 0 [V] */
+#define FOVEA_IMGP_IFINISH 0x3C0u	/* u32, i-Finish object (its curve replaces the pick) [V] */
+#define FOVEA_IMGP_GAIN 0x3DCu		/* u16 [4] effective WB gains [V]; order R, B, Gr, Gb [I] */
+#define FOVEA_IMGP_GAIN2 0x3E4u	/* u16 [4] the thumbnail set [V], same order [I] */
+#define FOVEA_IMGP_SV 0x40Eu		/* s16 Sv (selects the high-ISO compose) [V] */
+#define FOVEA_IMGP_SHARP 0x422u	/* s8 sharpness [V]; menu value [I] */
+#define FOVEA_IMGP_CONTRAST 0x423u	/* s8 contrast, read only by the curve picker [V] */
+#define FOVEA_IMGP_GRADATION 0x424u	/* s8: 0 Normal, 1 High Key, -1 Low Key, 2 Auto [V] */
+#define FOVEA_IMGP_SATURATION 0x425u	/* s8 saturation [V]; menu value [I] */
+#define FOVEA_IMGP_NF 0x426u		/* s8 noise filter [V]; encoding [I] */
+#define FOVEA_IMGP_SPACE 0x427u	/* u8, colour space [I] */
+#define FOVEA_IMGP_EXTRA 0x429u	/* u8 [8]: mono filter, mono colour, ex mode, .., HDR types [V] */
+#define FOVEA_IMGP_CURVE_OFF 0x436u	/* u16, 0x101: the picker's default curve [V] */
+#define FOVEA_IMGP_LV_GAINS_N 8u
+
+static inline void fovea_imgpro_lv_gains(uint16_t *g)
+{
+	for (unsigned int i = 0; i < FOVEA_IMGP_LV_GAINS_N; i++)
+		g[i] = fovea_rd16(FW_IMGPRO_LV_GAINS + 2u * i);
+}
+
+/*
+ * The module context's IMAGE_PARAM (ctx + 0x24) holds 16 per-frame records of 0x120 bytes; record i
+ * starts with astImage, an IMGPRO_CTRL_SRC (field names from the printer 0x604DC261 [V]): the source
+ * a develop pass of record i reads (the develop wrapper 0x604990C3 copies astImage[0] into P + 0x14
+ * after the builder [static]). The still filler 0x604E2F79 fills it through 0x604E374E: pAddress the
+ * take handle's PRIM block (uncached alias), data format 0x107 (12-bit Bayer), memory width 4640,
+ * used 4624 x 3472, area 4608 x 3456 [static]; packed L12X16 (10 pixels in 16 bytes, 7424 bytes a
+ * row: main_grain_raw_probe on the camera, 2026-11-24). ausOB[4] at record + 0xF4 from the take info
+ * (X + 0x47D2..) [V], channel order R, Gr, Gb, B [I].
+ */
+#define FBODY_IMGP_PARAM 0x24u
+#define FBODY_IMGP_REC 0x120u
+#define FBODY_IMGP_RECS 16u
+#define FBODY_IMGP_SRC_ADDR 0x00u
+#define FBODY_IMGP_SRC_FMT 0x08u
+#define FBODY_IMGP_SRC_MEMHW 0x0Au
+#define FBODY_IMGP_SRC_USEHW 0x0Cu
+#define FBODY_IMGP_SRC_USEVW 0x0Eu
+#define FBODY_IMGP_SRC_AREAHW 0x10u
+#define FBODY_IMGP_SRC_AREAVW 0x12u
+#define FBODY_IMGP_SRC_BAYER 0x1Cu
+#define FBODY_IMGP_OB 0xF4u
+#define FOVEA_IMGP_FMT_BAYER12 0x107u
+/* ausOB is in 14-bit units: x4 of the 12-bit still raw [camera 2026-11-24: OB 1016 on a raw of
+   mean 301..365, packed L12X16; Olympus' 12-bit black is about 254]. */
+#define FOVEA_IMGP_OB_SHIFT 2u
+
+static inline bool fovea_imgpro_raw(const void *ctx, unsigned int index,
+				     struct fovea_imgpro_raw *r)
+{
+	const uint8_t *rec;
+
+	if (!ctx || index >= FBODY_IMGP_RECS)
+		return false;
+	rec = (const uint8_t *)ctx + FBODY_IMGP_PARAM + index * FBODY_IMGP_REC;
+	r->addr = *(const volatile uint32_t *)(rec + FBODY_IMGP_SRC_ADDR);
+	r->fmt = *(const volatile uint16_t *)(rec + FBODY_IMGP_SRC_FMT);
+	r->mem_w = *(const volatile uint16_t *)(rec + FBODY_IMGP_SRC_MEMHW);
+	r->use_w = *(const volatile uint16_t *)(rec + FBODY_IMGP_SRC_USEHW);
+	r->use_h = *(const volatile uint16_t *)(rec + FBODY_IMGP_SRC_USEVW);
+	r->area_w = *(const volatile uint16_t *)(rec + FBODY_IMGP_SRC_AREAHW);
+	r->area_h = *(const volatile uint16_t *)(rec + FBODY_IMGP_SRC_AREAVW);
+	r->bayer = *(const volatile uint8_t *)(rec + FBODY_IMGP_SRC_BAYER);
+	for (unsigned int i = 0; i < 4; i++)
+		r->ob[i] = *(const volatile uint16_t *)(rec + FBODY_IMGP_OB + 2u * i);
+	return fovea_dram_ptr(r->addr, 4);
+}
+
+/* Live-view pause: TAKE_FUNC's through commands through task_rpc (firmware.toml). */
+#define FBODY_LV_QUEUE 104u
+#define FBODY_LV_CMD_PAUSE 0x1Bu
+#define FBODY_LV_CMD_RESTART 0x1Cu
+#define FBODY_LV_RUNNING 0x20u
+#define FBODY_LV_PAUSED 0x40u
+#define FBODY_LV_STATE_MASK 0xE0u
+#define FBODY_IMGP_SLOT_STRIDE 0x20D8u
+#define FBODY_IMGP_SLOT_STATE 0x20D4u
+#define FBODY_IMGP_SLOT_BUSY 1u
+#define FBODY_IMGP_SLOT_MAX 8u
+
+static inline bool fovea_lv_running_idle(void)
+{
+	return (fovea_rd32(FW_LV_THROUGH_STATE) & FBODY_LV_STATE_MASK) == FBODY_LV_RUNNING &&
+	       !fovea_rd8(FW_LV_THROUGH_PAUSE) && !fovea_rd16(FW_TAKE_STATE) &&
+	       !fovea_rd16(FW_SEQ_INFLIGHT) && !fovea_rd32(FW_SHOOTING);
+}
+
+static inline void fovea_lv_idle_state(struct fovea_lv_idle *s)
+{
+	s->through = fovea_rd32(FW_LV_THROUGH_STATE);
+	s->pause_flag = fovea_rd8(FW_LV_THROUGH_PAUSE);
+	s->take = fovea_rd16(FW_TAKE_STATE);
+	s->inflight = fovea_rd16(FW_SEQ_INFLIGHT);
+	s->shooting = fovea_rd32(FW_SHOOTING);
+}
+
+static inline bool fovea_lv_paused(void)
+{
+	return (fovea_rd32(FW_LV_THROUGH_STATE) & FBODY_LV_PAUSED) &&
+	       fovea_rd8(FW_LV_THROUGH_PAUSE) == 1;
+}
+
+static inline int fovea_lv_command(unsigned int cmd)
+{
+	if (fovea_rd16(FW_LV_QUEUE_IDS) != FBODY_LV_QUEUE || FOVEA_CORE_ID() != 0)
+		return -1;
+	return (int)fw_task_rpc((int)FBODY_LV_QUEUE, cmd, 0);
+}
+
+static inline int fovea_lv_pause(void)
+{
+	return fovea_lv_command(FBODY_LV_CMD_PAUSE);
+}
+
+static inline int fovea_lv_restart(void)
+{
+	return fovea_lv_command(FBODY_LV_CMD_RESTART);
+}
+
+static inline uint32_t fovea_lv_frame(void)
+{
+	return fovea_rd32(FW_DISP_IMG_LATCHED);
+}
+
+static inline int fovea_imgpro_busy(unsigned int core)
+{
+	uint32_t base, n;
+	int busy = 0;
+
+	if (core > 2)
+		return -1;
+	base = fovea_rd32(FW_IMGPRO_SLOTS + 4u * core);
+	n = fovea_rd8(FW_IMGPRO_SLOT_N + core);
+	if (n > FBODY_IMGP_SLOT_MAX || !fovea_dram_ptr(base, 4))
+		return -1;
+	for (uint32_t i = 0; i < n; i++)
+		busy += fovea_rd8((uint32_t)FOVEA_UNCACHED(base + i * FBODY_IMGP_SLOT_STRIDE +
+							     FBODY_IMGP_SLOT_STATE)) ==
+			FBODY_IMGP_SLOT_BUSY;
+	return busy;
+}
+
+/* cpucall_post: CPUCALL_CPU1 and CPUCALL_CPU2 tasks exist (task name strings 0x60096626,
+   0x60096A98); the dev monitor posts to core 1 the same way. */
+static inline int fovea_core_post(uint32_t fn, void *arg, unsigned int core)
+{
+	if (core < 1 || core > 2 || FOVEA_CORE_ID() != 0)
+		return -1;
+	return fw_cpucall_post((void *)fn, arg, core);
 }
 #endif
 

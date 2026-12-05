@@ -4,9 +4,11 @@
  * setting. L = P x F: P exchanges rows 0 and 2 while option "R/B swap" is on (red and blue swap), F
  * is the film look (main_film.c, identity while "Film look" is Off). The camera keeps the matrix's
  * rows at 1.0 whatever we send, so a white-balance shift (the look's tint, "Film warmth") scales the
- * pass's R and B white-balance gains instead (gain[sel]). On the E-M10 II, rows 0 and 2 of the
- * colour-matrix bases every matrix is computed from are exchanged (main_rbswap_wb.c,
- * main_rbswap_base.c).
+ * pass's R and B white-balance gains instead (gain[sel]). On the E-M10 II, where every live-view and
+ * still colour matrix is B x M, B one of the colour-matrix bases (body.h wb_base), each base's
+ * registry word points at a copy L x B while L is not the identity (main_rbswap_base.c), so every
+ * matrix becomes L x B x M; the plugin task does all registry work (main_rbswap_wb.c) and the
+ * look's tint goes on the WB gains of each pass (main_imgpro.c).
  */
 #ifndef _MAIN_RBSWAP_H
 #define _MAIN_RBSWAP_H
@@ -88,8 +90,9 @@ struct main_rbswap_base {
 };
 
 /* main_rbswap_base.c results of main_rbswap_base_assert */
-#define MAIN_RBSWAP_KEPT	0	/* the slot holds the copy of an unchanged stock */
-#define MAIN_RBSWAP_STORED	1	/* copy built and stored over the stock object */
+#define MAIN_RBSWAP_KEPT	0	/* the slot holds the copy of an unchanged stock and look */
+#define MAIN_RBSWAP_STORED	1	/* copy built and stored over the stock object (also after a
+					   changed look or stock: the stock word went back first) */
 #define MAIN_RBSWAP_FOREIGN	2	/* as STORED, but the slot held neither stock nor copy */
 #define MAIN_RBSWAP_MOVED	3	/* the lookup moved to another slot: the old one restored, the
 					   new one stored, or adopted if it already held the copy */
@@ -98,9 +101,15 @@ struct main_rbswap_base {
 #define MAIN_RBSWAP_CHANGED	(-3)	/* the slot changed before the store: nothing stored */
 
 /*
- * main_rbswap_base.c, plugin task. Makes the registry word the firmware reads base i from now point
- * at the base's uncached copy, rows 0 and 2 of the stock base exchanged, after putting back the
- * previous stock object (a moved slot, a changed stock).
+ * main_rbswap_base.c, plugin task. The look copies are built with (Q12, 9 entries, copied); a
+ * changed look rebuilds each stored copy at its next main_rbswap_base_assert. Initially the
+ * identity.
+ */
+void main_rbswap_base_set_look(const int32_t *l);
+/*
+ * Makes the registry word the firmware reads base i from now point at the base's uncached copy,
+ * L x the stock base (main_film_px_apply), after putting back the previous stock object (a moved
+ * slot, a changed stock or look).
  */
 int main_rbswap_base_assert(unsigned int i);
 /* Puts the stock object back into the recorded slot and into the slot the lookup gives now, where
@@ -146,6 +155,20 @@ static inline void main_rbswap_status(void)
 void main_rbswap_update(void);
 #else
 static inline void main_rbswap_update(void)
+{
+}
+#endif
+
+#if FOVEA_HAS_WB_BASE
+/* main_rbswap.c, E-M10 II: +1 per change of an option the look depends on (any task: on_change);
+   main_rbswap_wb.c's tick follows it. */
+void main_rbswap_changed(void);
+uint32_t main_rbswap_seq(void);
+/* L = P x F from the options now into l (9 entries, Q12); false while it is the identity. Plugin
+   task. */
+bool main_rbswap_look(int32_t *l);
+#else
+static inline void main_rbswap_changed(void)
 {
 }
 #endif

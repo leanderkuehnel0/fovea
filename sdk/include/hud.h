@@ -12,7 +12,12 @@
 #include <stdbool.h>
 #include <fovea.h>
 
+/* E-M10 II: each element costs a widget record in .bss, and main has six. */
+#if FOVEA_TARGET_EM10II
+#define FOVEA_HUD_ELEMS_MAX 8u
+#else
 #define FOVEA_HUD_ELEMS_MAX 16u
+#endif
 #define FOVEA_HUD_TEXT_MAX 80		/* characters per element, '\n' included (layout buffer:
 					   12 bytes a character on the caller's stack) */
 #define FOVEA_HUD_MARGIN 2		/* text inset from the top, and from the side it is aligned to */
@@ -195,7 +200,9 @@ void fovea_hud_frame(int show_front);
 #else
 struct fovea_hud_stats {
 	uint32_t creates;	/* info panel creates (GUI task) */
-	uint32_t made;		/* widgets made in them */
+	uint32_t top_ups;	/* widgets made in the panel on screen outside a create (GUI task): one
+				   built before fovea_hud_init, or elements added since */
+	uint32_t made;		/* widgets made in creates and top-ups */
 	uint32_t failed;	/* widgets the factory or the panel's child list refused */
 	uint32_t destroys;	/* destroys of the panel holding the widgets */
 	uint32_t heap_free;	/* GUI heap free bytes of that panel's pool after the last create */

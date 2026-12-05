@@ -48,7 +48,7 @@ Everything is configured on a settings page inside the camera's own menu.
 | camera | firmware | status |
 |---|---|---|
 | Olympus PEN E-PL3 | body 1.6 | main target, everything above |
-| Olympus OM-D E-M10 Mark II | body 1.4 | partial: settings page, battery percentage, focus meter, pre-capture. No install guide yet |
+| Olympus OM-D E-M10 Mark II | body 1.4 | partial: a settings tab, battery percentage, focus meter, focus distance and depth of field, pre-capture, film looks (colour, tint, tone and curve) and film grain, screenshot or next film look on a button (Button Function). Ported from fenykl, where it ran on the camera; the fovea build and loader have not run on it yet. No install guide yet |
 
 ## Install on the E-PL3
 

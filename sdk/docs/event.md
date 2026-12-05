@@ -6,6 +6,10 @@ the key layer (`docs/key.md`); the `appevent_post` hook under it is camera-prove
 plugin, like all of `sdk/lib/`; a plugin that does not call `fovea_event_*` gets no byte of it
 (`--gc-sections`).
 
+E-M10 II: the layer ran on the camera with a pass-through handler at prio 0 (2026-11-19: install,
+2624 events dispatched, remove; one nested entry) and runs the Button Function entries
+(`docs/fnfunc.md`, simulator `tests/sim/fnfunc_em10ii/`); its key events are in section 5.
+
 ## 1. What it does
 
 Every APPEVENT the firmware posts goes through `appevent_post(event, param, flag)` (48 call sites,
@@ -107,7 +111,29 @@ observer registers at prio 0). `add` is allowed from any CPU0 context, a handler
 dispatch cannot tell a handler from a preempted posting task, and masking the insert makes it safe
 everywhere. For the same reason `nested` can be non-zero; a depth guard bounds the nesting.
 
-## 5. Tests
+## 5. Key events on the E-M10 II
+
+UI_IN posts a button as `0x0200cccc` (press) and `0x0201cccc` (release), the mode dial as one
+`0x02021901` value per position, param and flag 0. "camera" = seen through the hook on the camera
+(2026-10-19/20).
+
+| key | code | evidence |
+| --- | --- | --- |
+| OK, UP, DOWN, LEFT | 0x0004..0x0007 | camera |
+| RIGHT | 0x0008 | key state seen on the camera, the key map entry is a button (static), no event seen yet |
+| INFO, MENU, PLAY, DEL | 0x1205, 0x0089, 0x0087, 0x0084 | camera |
+| Fn1, Fn2, Fn3 | 0x000B, 0x1209, 0x1224 | camera |
+| REC | 0x120A | camera: started and stopped recording |
+| shutter half, full | 0x0100, 0x0101 | camera |
+| lens L-Fn | 0x2202 | static only (a button in the key map), not seen on the camera |
+| mode dial | 0x1901 (class 0x0202) | camera: one value per position |
+| power lever | 0x000C (class 0x0202) | a switch: the value 0x0202000C is the power-off event; never consume it |
+
+Other key-class words: the dials' 0x02031903 (front) and 0x02031902 (rear), one per detent and
+without a delta (camera), the eye sensor's
+0x02022301 and switch values such as 0x02021215, 0x02022402 and 0x02021519.
+
+## 6. Tests
 
 `tests/sim/event/test_event.c` links the real library with the `appevent_post` mock at its real
 address with its real entry bytes (`tests/sim/hooks/appevent.S`, 3 * event + param + flag) and a

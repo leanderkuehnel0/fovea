@@ -7,7 +7,9 @@
  * the factory, attach and the shown image per element at a panel create, one post per tick for
  * every change, the swaps in the GUI task (records decoded and compared with the rendered bitmaps), the empty image while
  * hidden or on another INFO screen, a lost and a refused post, the panel's destroy, the next panel
- * showing the newest content, refused widgets and CPU1 calls. plugin_main sets sim_exit_code to
+ * showing the newest content, refused widgets and CPU1 calls, and the top-up: an info panel on
+ * screen built without the wrapped create (power-on) and an element added later get their widgets
+ * at the next event, once each. plugin_main sets sim_exit_code to
  * the mask of failed checks below, or 16 + the number of the first failed widget step (0 = pass).
  */
 #include "sim_hud.h"
@@ -423,6 +425,81 @@ static int sim_check_updates(void)
 	       sim_gui.stock_destroy == 3 ? 0 : 24;
 }
 
+/* The top-up of the info panel on screen: not for another class, nor while another panel holds the
+   widgets; one post, the missing widgets in the event, each element once per panel. */
+static int sim_check_top_up(void)
+{
+	static struct fovea_hud_elem late = { .x = 200, .y = 13, .w = 32, .h = 9,
+					       .bg = FOVEA_HUD_BLACK };
+	struct fovea_hud_stats st;
+	unsigned int posts = sim_gui.posts, widgets = sim_gui.widgets, made;
+
+	fovea_hud_get_stats(&st);
+	made = st.made;
+	/* no panel holds the widgets (CPU1 destroy above); another class on screen: nothing */
+	sim_screen(0);
+	sim_panels[0][0] = 0x60123450;
+	fovea_hud_tick();
+	sim_message(SIM_EVENT);
+	if (sim_gui.posts != posts || sim_gui.widgets != widgets)
+		return 25;
+	/* the info panel, built without the wrapped create: one post, every widget in the event */
+	sim_panels[0][0] = FW_GUI_INFO_PANEL_VT;
+	fovea_hud_tick();
+	if (sim_gui.posts != posts + 1 || sim_gui.widgets != widgets)
+		return 26;
+	sim_first = sim_gui.widgets;
+	sim_message(SIM_EVENT);
+	fovea_hud_get_stats(&st);
+	if (sim_gui.widgets != widgets + SIM_ELEMS || st.top_ups != 1 ||
+	    st.made != made + SIM_ELEMS)
+		return 27;
+	for (unsigned int i = 0; i < SIM_ELEMS; i++) {
+		const struct sim_widget *w = &sim_gui.w[sim_first + i];
+
+		if (w->parent != (uint32_t)sim_panels[0] || w->attached != (uint32_t)sim_panels[0] ||
+		    SIM_U16((uint32_t)w->rec + 2) != 0xF0 + i)
+			return 28;
+	}
+	if (!sim_shows_all(true))
+		return 28;
+	/* done: no post, no widget */
+	posts = sim_gui.posts;
+	fovea_hud_tick();
+	sim_message(SIM_EVENT);
+	if (sim_gui.posts != posts || sim_gui.widgets != widgets + SIM_ELEMS)
+		return 29;
+	/* an element added later: its widget alone at the next event, showing its content */
+	widgets = sim_gui.widgets;
+	if (fovea_hud_add(&late) != 0 || fovea_hud_draw(&late, sim_pattern, (void *)17) != 0)
+		return 30;
+	fovea_hud_tick();
+	if (sim_gui.posts != posts + 1)
+		return 31;
+	sim_message(SIM_EVENT);
+	fovea_hud_get_stats(&st);
+	if (sim_gui.widgets != widgets + 1 || st.top_ups != 2 ||
+	    sim_gui.w[widgets].parent != (uint32_t)sim_panels[0] ||
+	    !sim_decodes(sim_gui.w[widgets].handle, (const uint8_t *)late.bmp[late.pub & 1u], late.w,
+			 late.h) || !sim_shows_all(true))
+		return 31;
+	/* the next panel made by the wrapped create, the old one still on screen: no top-up of either */
+	sim_panels[1][0] = FW_GUI_INFO_PANEL_VT;
+	if (sim_create(1) != 1 || sim_gui.widgets != widgets + 1 + SIM_ELEMS + 1)
+		return 32;
+	posts = sim_gui.posts;
+	fovea_hud_draw(&sim_elems[1], sim_pattern, (void *)19);
+	fovea_hud_tick();
+	sim_message(SIM_EVENT);
+	sim_screen(1);
+	sim_destroy(0);
+	fovea_hud_tick();
+	sim_message(SIM_EVENT);
+	fovea_hud_get_stats(&st);
+	return st.top_ups == 2 && sim_gui.widgets == widgets + 1 + SIM_ELEMS + 1 &&
+	       sim_gui.posts == posts + 1 && sim_shows_all(true) ? 0 : 33;
+}
+
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
 	(void)load_base;
@@ -449,5 +526,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	}
 	if (!step)
 		step = sim_check_updates();
+	if (!step)
+		step = sim_check_top_up();
 	sim_exit_code = step ? 16u + (uint32_t)step : 0;
 }

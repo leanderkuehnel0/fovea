@@ -12,9 +12,14 @@ sources = ["main_hooks.c"]
 hooks = ["cw_updateDisplay"]
 cpu1_unproven = ["cw_updateDisplay"]
 
-# The Fn override needs the key layer.
+# E-PL3: the Fn override needs the key layer.
 [capabilities.key]
 sources = ["main_fn.c"]
+
+# E-M10 II: the Button Function entry (the screenshot or the film look in the stock function
+# pickers).
+[capabilities.fnfunc]
+sources = ["main_fnfunc.c"]
 
 # Features built only for targets with the body capability they read (include/body.h).
 [capabilities.lens]
@@ -32,15 +37,17 @@ sources = ["feat_precap.c"]
 [capabilities.shot]
 sources = ["act_shot.c"]
 
-# The R/B swap and peaking hook img_exec (main_img_hook.c); the option and the E-PL3 task side are
-# main_rbswap.c (every target). It reaches CPU1 only through IMG_CALLIMG, which has no client in
-# v1.6; the hook passes CPU1 passes through unchanged and counts them.
+# The E-PL3's colour look, R/B swap and peaking hook img_exec (main_img_hook.c); the options and
+# the E-PL3 task side are main_rbswap.c and main_film.c (every target, built where MAIN_RBSWAP and
+# MAIN_FILM hold, as act_film.c; main_curve_px.c and main_grain_raw.c are pure arithmetic both
+# cameras use). It reaches CPU1 only through IMG_CALLIMG, which has no client in v1.6; the hook
+# passes CPU1 passes through unchanged and counts them.
 [capabilities.img_exec]
-sources = ["main_img_hook.c", "main_rbswap_hook.c", "main_film.c", "act_film.c",
-	   "feat_film.c", "main_grain.c", "main_grain_px.c", "main_grain_raw.c",
+sources = ["main_img_hook.c", "main_rbswap_hook.c",
+	   "feat_film.c", "main_grain.c", "main_grain_px.c",
 	   "main_halation.c", "main_halation_raw.c",
 	   "main_trace.c", "feat_panel.c", "main_grain_cpu1.c", "main_fdump.c", "main_curve.c",
-	   "main_curve_px.c", "main_rgb.c", "main_rgb_px.c"]
+	   "main_rgb.c", "main_rgb_px.c"]
 hooks = ["img_exec", "img_finish_build"]
 cpu1_unproven = ["img_exec", "img_finish_build"]
 
@@ -58,6 +65,18 @@ sources = ["main_peak.c", "main_peak_mark.c"]
 hooks = ["img_hw_start"]
 cpu1_unproven = ["img_hw_start"]
 
-# The E-M10 II's R/B swap: no hook, the colour-matrix bases repointed to swapped copies.
+# The E-M10 II's colour look (R/B swap and film looks): no hook, the colour-matrix bases repointed
+# to copies with the look applied (main_rbswap.h).
 [capabilities.wb_base]
-sources = ["main_rbswap_wb.c", "main_rbswap_base.c"]
+sources = ["main_rbswap_wb.c", "main_rbswap_base.c", "main_film_px.c"]
+
+# The E-M10 II's image-processing hooks (main_imgpro.c) on the pass builder and the Y-curve pick:
+# the film look's tone, tint and curve, the grain (main_grain_em10ii.c), the HUD tag that shows
+# whether they are in (feat_film_em10ii.c), and the options "Img trace" and "Img test" (both off
+# by default). Installed shortly after power-on in a live-view pause, or in playback, then kept for
+# the boot. Both run on CPU0 (stills) and CPU2 (live view); the hooks keep to shared data and count
+# calls per core.
+[capabilities.imgpro]
+sources = ["main_imgpro.c", "main_grain_em10ii.c", "feat_film_em10ii.c"]
+hooks = ["imgpro_p_build", "imgpro_curve"]
+cpu1_unproven = ["imgpro_p_build", "imgpro_curve"]

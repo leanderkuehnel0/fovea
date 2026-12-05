@@ -1,7 +1,8 @@
 /*
  * Camera body state for plugins that name no firmware symbol (projects/main): the GUI, the lens,
  * the battery, the firmware's AF statistics, the display and OSD buffers, the img_exec pass
- * layout, the peaking passes and overlay and the colour-matrix bases. The API is the same on every
+ * layout, the peaking passes and overlay (E-PL3), the colour-matrix bases and the image-processing
+ * module's pass parameters (E-M10 II). The API is the same on every
  * target; each target implements it in its own arch/<camera>/fovea_body.h (static inline, so a
  * call costs what the firmware read costs).
  * Every group but the GUI is a capability (target.toml): a target without it has no declarations,
@@ -359,6 +360,75 @@ static inline uint32_t fovea_ovl_latched(void);
 /* Takes the overlay down and puts the stock layer setup back: the firmware's status, 0 = ok. */
 static inline unsigned int fovea_ovl_hide(struct fovea_ovl *o);
 
+#endif
+
+/* --- imgpro: the image-processing module's per-pass parameter block; hooks, any core --- */
+#if FOVEA_HAS_IMGPRO
+/*
+ * Each still and live-view development pass reads its picture mode, picture-mode tone (sharpness,
+ * contrast, gradation, saturation, noise filter: s8 menu values) and effective WB gains from a
+ * parameter block P that the module rebuilds from scratch for the pass (hook imgpro_p_build: P is
+ * complete after the original), and takes its Y curve (256 x u16, 0..0x3FF) from the picker (hook
+ * imgpro_curve: its result). Stills run on CPU0, live view on CPU2: hook code reads and writes only
+ * FOVEA_SHARED data. Offsets FOVEA_IMGP_* from fovea_body.h. Static analysis, not yet run on
+ * the camera.
+ */
+/* The live-view WB gains WB_MOV last wrote (FOVEA_IMGP_LV_GAINS_N entries), for logs. */
+static inline void fovea_imgpro_lv_gains(uint16_t *g);
+
+/* The source image of the module context ctx's record index (the builder hook's ctx and index):
+   a still's raw (Bayer) image before its develop passes. */
+struct fovea_imgpro_raw {
+	uint32_t addr;			/* the buffer, as the firmware holds it (uncached alias) */
+	uint16_t fmt;			/* FOVEA_IMGP_FMT_BAYER12: 12-bit Bayer */
+	uint16_t mem_w;			/* pixels a row in memory */
+	uint16_t use_w, use_h;		/* the pixels the pass reads */
+	uint16_t area_w, area_h;	/* the picture's area */
+	uint8_t bayer;			/* Bayer phase and flags, the firmware's encoding */
+	uint16_t ob[4];			/* black levels (optical black), >> FOVEA_IMGP_OB_SHIFT for
+					   the raw's own scale */
+};
+/* False when ctx or index is no record or its address is no DRAM buffer. */
+static inline bool fovea_imgpro_raw(const void *ctx, unsigned int index,
+				     struct fovea_imgpro_raw *r);
+
+/*
+ * Runs fn (FOVEA_CB(cpucall_fn, ...)) with arg in the CPUCALL task of core (1 or 2), in task
+ * context; CPU0 task only. 0 when queued: no result and no completion signal, and a full queue loses
+ * the post silently, so the caller needs a protocol of its own (main_grain.c). < 0: refused.
+ * Code run there may call only CPU1-safe firmware (firmware.toml cores) and must use FOVEA_SHARED
+ * data for anything the other cores see.
+ */
+static inline int fovea_core_post(uint32_t fn, void *arg, unsigned int core);
+
+/*
+ * Pausing the live view briefly (TAKE_FUNC's through pause and restart), to install code hooks on
+ * functions the live view runs on CPU2. The camera's own control layer is not told, so keep the
+ * pause short and do it while no user action runs. That the imgpro passes stop while paused is
+ * inferred: check fovea_lv_frame before writing. CPU0 task only; the commands block until the
+ * live-view task replies (no time-out).
+ */
+/* The live view runs, unpaused, and no still is being taken. */
+static inline bool fovea_lv_running_idle(void);
+/* What fovea_lv_running_idle reads, for logs. */
+struct fovea_lv_idle {
+	uint32_t through;	/* the live-view task's state: running and not paused & 0xE0 == 0x20 */
+	uint32_t shooting;	/* black-out state, 0 */
+	uint16_t take;		/* the take task's state, 0 idle */
+	uint16_t inflight;	/* frames in flight, 0 */
+	uint8_t pause_flag;	/* 0 */
+};
+static inline void fovea_lv_idle_state(struct fovea_lv_idle *s);
+/* Paused (by fovea_lv_pause or anyone else). */
+static inline bool fovea_lv_paused(void);
+/* The commands' status (the firmware's u16), < 0 when refused (unexpected queue id, not CPU0). */
+static inline int fovea_lv_pause(void);
+static inline int fovea_lv_restart(void);
+/* The live-view buffer on screen: it stops changing while no frame is made. */
+static inline uint32_t fovea_lv_frame(void);
+/* Image-processing hardware slots of core in use (another core's state may be stale: logs only),
+   < 0 when unreadable. */
+static inline int fovea_imgpro_busy(unsigned int core);
 #endif
 
 #include "fovea_body.h"

@@ -1,8 +1,9 @@
 /*
- * Settings page, option core (sdk/docs/ui.md): the flat option list, the key and dial semantics,
- * the value text, the cfg calls and the page lifecycle every body shares (open and close, the
- * install's start and stock words, the saved state). The camera's part (ui_<camera>.c) opens the
- * page from a menu row, draws it with the stock menu list view and feeds it the keys.
+ * E-PL3 settings page, option core (sdk/docs/ui.md): the flat option list, the key and dial
+ * semantics, the value text, the cfg calls and the page lifecycle (open and close, the install's
+ * start and stock words, the saved state). ui_epl3.c opens the page from the Custom menu's Eye-Fi
+ * row, draws it with the stock menu list view and feeds it the keys. The E-M10 II has a native tab
+ * instead (ui_core_em10ii.c).
  */
 #include "ui_int.h"
 

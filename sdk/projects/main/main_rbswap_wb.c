@@ -1,13 +1,16 @@
 /*
- * main: the E-M10 II R/B swap, plugin task side (body.h wb_base). No hook: while the option is on,
- * each colour-matrix base's registry word points at a copy with rows 0 and 2 exchanged, so every
- * live-view and still matrix the firmware computes from it is swapped; off puts the stock words
- * back. All registry work is done here in the tick (main_rbswap_base.c), which re-asserts the
- * copies against a rebuilt or moved registry. Logs the WB setting, each base's registry word and
- * stock coefficients (on the card before its first store), and the live-view matrix after each
- * toggle and every 10 s while on.
+ * main: the colour look on the E-M10 II, plugin task side (body.h wb_base). No hook: while the look
+ * L (main_rbswap.c: R/B swap, film look, tint) is not the identity, each colour-matrix base's
+ * registry word points at a copy L x B, so every live-view and still matrix the firmware computes
+ * from it gets the look; the identity puts the stock words back. All registry work is done here in
+ * the tick (main_rbswap_base.c), which re-asserts the copies against a rebuilt or moved registry
+ * and rebuilds them when L changes. Logs the WB setting, L on each change, each base's registry
+ * word and stock coefficients (on the card before its first store), and the live-view matrix with
+ * its row sums after each change and every 10 s while on.
  */
 #include "main.h"
+#include "main_film.h"
+#include "main_film_px.h"
 #include "main_rbswap.h"
 
 #define MAIN_RBSWAP_WB_CMX_FIRST (1000u / MAIN_TICK_MS)
@@ -17,15 +20,18 @@
 
 struct main_rbswap_wb_state {
 	bool started;
-	bool on;		/* the option as last applied */
+	bool on;		/* copies applied */
+	bool want;		/* L is not the identity */
 	bool flush_due;		/* a stock was logged and is not on the card yet */
 	bool refused;		/* a refused or waiting base was logged since the enable */
 	bool logged[FOVEA_WB_BASE_N];	/* the base's stock was logged since the enable */
 	unsigned int flush_tries;
 	int mode;		/* WB setting last logged */
+	uint32_t seq;		/* main_rbswap_seq of the look in use */
+	int32_t look[MAIN_FILM_MAT_N];
 	uint32_t ticks;
 	uint32_t cmx_at;	/* tick of the next live-view matrix log, 0 = none */
-	uint32_t stores, foreign, moves, lost;
+	uint32_t stores, foreign, moves, lost, looks;
 };
 
 static struct main_rbswap_wb_state main_rbswap_wb_st = { .mode = MAIN_RBSWAP_WB_MODE_NONE };
@@ -47,15 +53,32 @@ static void main_rbswap_wb_log_mode(void)
 	fovea_log_info(&main_rbswap_log, "WB mode %d", mode);
 }
 
+/* The live-view matrix (Q7) and its row sums: a tint shows as sums other than 128 only if the
+   firmware keeps them. */
 static void main_rbswap_wb_log_cmx(void)
 {
 	struct main_rbswap_wb_state *st = &main_rbswap_wb_st;
 	int16_t m[FOVEA_WB_MAT_N];
 
 	fovea_wb_lv_matrix(m);
-	fovea_log_info(&main_rbswap_log, "live-view matrix (R/B swap %s)", st->on ? "on" : "off");
+	fovea_log_info(&main_rbswap_log, "live-view matrix (look %s)", st->on ? "on" : "off");
 	main_rbswap_wb_log_mat(m);
+	fovea_log_info(&main_rbswap_log, "  sums %d %d %d", m[0] + m[1] + m[2], m[3] + m[4] + m[5],
+			m[6] + m[7] + m[8]);
 	st->cmx_at = st->on ? st->ticks + MAIN_RBSWAP_WB_CMX_EVERY : 0;
+}
+
+static void main_rbswap_wb_log_look(void)
+{
+	const struct main_rbswap_wb_state *st = &main_rbswap_wb_st;
+	const int32_t *l = st->look;
+
+	fovea_log_info(&main_rbswap_log, "look: film %s %u%%, warmth %d", main_film_name(),
+			main_film_percent(), main_film_warmth());
+	fovea_log_info(&main_rbswap_log, "  R/B swap %s, L (Q12):", main_rbswap_on ? "on" : "off");
+	for (unsigned int r = 0; r < 3; r++)
+		fovea_log_info(&main_rbswap_log, "  L%u %d %d %d", r, l[3 * r], l[3 * r + 1],
+				l[3 * r + 2]);
 }
 
 /* Base i's registry word and stock coefficients, once per enable; false while it has none. */
@@ -163,7 +186,6 @@ static void main_rbswap_wb_enable(void)
 	st->refused = false;
 	st->flush_due = false;
 	st->flush_tries = 0;
-	st->cmx_at = st->ticks + MAIN_RBSWAP_WB_CMX_FIRST;
 }
 
 static void main_rbswap_wb_disable(void)
@@ -185,31 +207,44 @@ static void main_rbswap_wb_disable(void)
 	}
 	st->lost += left;
 	st->on = false;
+	fovea_log_info(&main_rbswap_log, "look off: %u bases restored, %u left", restored, left);
+}
+
+/* The look from the options, when one changed (or at the first tick). */
+static void main_rbswap_wb_follow(void)
+{
+	struct main_rbswap_wb_state *st = &main_rbswap_wb_st;
+	uint32_t seq = main_rbswap_seq();
+
+	if (st->looks && seq == st->seq)
+		return;
+	st->seq = seq;	/* read first: a change during the composition is seen next tick */
+	st->want = main_rbswap_look(st->look);
+	main_rbswap_base_set_look(st->look);
+	st->looks++;
 	st->cmx_at = st->ticks + MAIN_RBSWAP_WB_CMX_FIRST;
-	fovea_log_info(&main_rbswap_log, "R/B swap off: %u bases restored, %u left", restored,
-			left);
+	main_rbswap_wb_log_look();
 }
 
 void main_rbswap_start(void)
 {
 	main_rbswap_wb_st.started = true;
-	fovea_log_info(&main_rbswap_log, "R/B swap %s", main_rbswap_on ? "on" : "off");
 	main_rbswap_wb_log_mode();
 }
 
-/* Option off and never on: no registry write. */
+/* Look the identity and never anything else: no registry write. */
 void main_rbswap_tick(void)
 {
 	struct main_rbswap_wb_state *st = &main_rbswap_wb_st;
-	bool want = *(volatile int32_t *)&main_rbswap_on != 0;	/* set by other tasks */
 
 	if (!st->started)
 		return;
 	st->ticks++;
 	main_rbswap_wb_log_mode();
-	if (want && !st->on)
+	main_rbswap_wb_follow();
+	if (st->want && !st->on)
 		main_rbswap_wb_enable();
-	else if (!want && st->on)
+	else if (!st->want && st->on)
 		main_rbswap_wb_disable();
 	if (st->on)
 		main_rbswap_wb_assert();
@@ -221,7 +256,8 @@ void main_rbswap_status(void)
 {
 	const struct main_rbswap_wb_state *st = &main_rbswap_wb_st;
 
-	fovea_log_info(&main_rbswap_log, "rbswap %s: stores %u moves %u", st->on ? "on" : "off",
-			st->stores, st->moves);
-	fovea_log_info(&main_rbswap_log, "  foreign %u lost %u", st->foreign, st->lost);
+	fovea_log_info(&main_rbswap_log, "look %s (%s): stores %u moves %u", st->on ? "on" : "off",
+			main_film_name(), st->stores, st->moves);
+	fovea_log_info(&main_rbswap_log, "  foreign %u lost %u looks %u", st->foreign, st->lost,
+			st->looks);
 }

@@ -150,6 +150,17 @@ _Static_assert(MAIN_LAYOUT_PANEL_VALUE_W * MAIN_LAYOUT_LINES_H(5) <= FOVEA_HUD_B
 #define MAIN_LAYOUT_PRECAP_Y 52
 #define MAIN_LAYOUT_PRECAP_W 64
 
+/*
+ * Film look tag ("P400", "P400+2" with warmth when it fits): one LV line in the second column
+ * under the pre-capture tag, clear of the movie timecode row (y 53..75), above the focus block
+ * (y 233). 64 wide like the pre-capture tag, so it stays left of x 165, where the LCD's placement
+ * is not verified (sdk/docs/hud.md): an 84-wide tag was drawn by the library but not seen on the
+ * camera (2026-11-24).
+ */
+#define MAIN_LAYOUT_FILM_X MAIN_LAYOUT_X
+#define MAIN_LAYOUT_FILM_Y 80
+#define MAIN_LAYOUT_FILM_W 64
+
 #elif MAIN_HUD
 #error "main: no layout for this target"
 #endif
