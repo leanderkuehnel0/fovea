@@ -48,7 +48,7 @@ Everything is configured on a settings page inside the camera's own menu.
 | camera | firmware | status |
 |---|---|---|
 | Olympus PEN E-PL3 | body 1.6 | main target, everything above |
-| Olympus OM-D E-M10 Mark II | body 1.4 | partial: a settings tab, battery percentage, focus meter, focus distance and depth of field, pre-capture, film looks (colour, tint, tone and curve) and film grain, screenshot or next film look on a button (Button Function). Ported from fenykl, where it ran on the camera; the fovea build and loader have not run on it yet. No install guide yet |
+| Olympus OM-D E-M10 Mark II | body 1.4 | partial: a settings tab, battery percentage, focus meter, focus distance and depth of field, pre-capture, film looks (colour, tint, tone and curve) and film grain, screenshot or next film look on a button (Button Function). Ported from fenykl, where it ran on the camera; the fovea build and loader have not run on it yet ([install](#install-on-the-e-m10-mark-ii)) |
 
 ## Install on the E-PL3
 
@@ -120,7 +120,101 @@ To update, build again and replace `FOVEA.BIN`. Nothing needs to be flashed agai
 The fovea loader opens `FOVEA.BIN` instead of `FENYKL.BIN`, so flash the new firmware once. Old
 settings are not carried over; delete the `FENYKL.*` files from the card.
 
+## Install on the E-M10 Mark II
+
+> [!WARNING]
+> The E-M10 II port comes from fenykl, where its loader, settings tab, Button Function entry, film
+> looks and grain ran on the camera (2026-11-17 to 11-25). fovea's own loader and plugin have not
+> run on an E-M10 II yet. Expect rough edges, and report what you see (`FOVEA.LOG` helps).
+
+You need the same tools as for the E-PL3, and an E-M10 Mark II with body firmware 1.4 (Setup menu >
+Firmware).
+
+### 1. Get the stock firmware
+
+Find `OLY_E_120_1400_0000_0000.BIN` (dumps of it circulate online, or extract it from the Olympus
+updater) and put it into `firmware/`. Check it:
+
+```sh
+sha256sum firmware/OLY_E_120_1400_0000_0000.BIN
+# ff9d302318ecf6e06c0b31c181fc6a185e93623e819749db31cec7977fa92052
+```
+
+### 2. Build the toolchain
+
+The same toolchain as for the E-PL3; skip this if you built it already:
+
+```sh
+toolchain/build.sh /tmp/fovea-dl /tmp/fovea-build
+```
+
+### 3. Patch the firmware
+
+```sh
+uv sync
+uv run fovea patch apply em10ii/fovea-loader --output E1209999.BIN
+# wrote E1209999.BIN (69599232 bytes, sha256 b7fe78eab43183ee10e15391a176118084607f1047555df99b92adc8afe8f69f)
+```
+
+### 4. Flash it from the SD card
+
+1. Charge the battery fully. Take off the lens.
+2. Format a plain SD/SDHC card in the camera (no Eye-Fi or other Wi-Fi card).
+3. Create the folder `DCOLYMP` in the card root and copy `E1209999.BIN` into it. The name must be
+   exactly `DCOLYMP/E1209999.BIN`, upper case, and it must be the only `E120*.BIN` there.
+4. Camera off, card in. Hold **OK** and switch the camera on. Keep holding OK until the orange lamp
+   on the front lights up, then let go. The screen stays black.
+5. Wait a few minutes until the lamp blinks rapidly. **Do not switch off or open the battery or
+   card door while the lamp is lit.** An interrupted flash is the main way to brick the camera.
+6. Switch off, delete `DCOLYMP` from the card (otherwise every power-on with OK held reinstalls it),
+   and switch on.
+
+The camera now behaves like stock, and Setup menu > Firmware still shows body 1.4. If the camera
+boots into live view in step 4, the update did not start: try again, holding OK firmly before
+switching on.
+
+To go back, flash the stock `OLY_E_120_1400_0000_0000.BIN` the same way, renamed to
+`DCOLYMP/E1209999.BIN`. The OK-held update runs before the loader, so this works whatever
+`FOVEA.BIN` or `FOVEA.TST` holds.
+
+> [!CAUTION]
+> Never run a USB firmware update from a PC with `FOVEA.BIN` on the card.
+
+### 5. Install the main plugin
+
+```sh
+uv run fovea plugin build sdk/projects/main
+uv run fovea payload info sdk/projects/main/build/em10ii/FOVEA.BIN   # must end with "loader accepts"
+```
+
+Copy `sdk/projects/main/build/em10ii/FOVEA.BIN` into the **root** of the card, not into
+`DCOLYMP/`, and switch the camera on. To update, build again and replace `FOVEA.BIN`.
+
+**Trying a build once:** copy it to the card root as `FOVEA.TST` instead. At the next boot without
+a USB cable, the loader reads it, deletes it from the card and only then runs it, so it runs exactly
+once; if it is missing or broken, the loader runs `FOVEA.BIN`. The boot after that runs `FOVEA.BIN`
+again.
+
+When the loader runs a plugin:
+
+| boot | plugin |
+|---|---|
+| power switch On | yes |
+| battery connected while the switch is already On | yes, unless a USB cable is in |
+| OK held at power-on (firmware update from the card) | no |
+| USB cable plugged into the switched-off camera | no |
+| battery inserted with the switch Off | no |
+| watchdog reset after a crash | no (expected, not measured on the camera) |
+
+### Coming from fenykl
+
+The fovea loader opens `FOVEA.BIN` and `FOVEA.TST` instead of `FENYKL.BIN` and `FENYKL.TST`, so
+flash the new firmware once. Old settings are not carried over; delete the `FENYKL.*` files from
+the card.
+
 ## Using it
+
+### E-PL3
 
 Open the settings with MENU > Custom menu, tab **J**, last row **Fovea**, then OK. If the row is
 there, the plugin is running. A changed setting takes effect at once and is saved two seconds later.
@@ -131,6 +225,35 @@ writes a log to `FOVEA.LOG`.
 
 **If something goes wrong:** switch off (take the battery out if the camera hangs), delete
 `FOVEA.BIN` from the card on a computer, and the camera boots like stock again.
+
+### E-M10 Mark II
+
+Open the settings with MENU > Custom menu: after tab K there is a tab **L. Fovea**. Its first row
+reads **Fovea Loaded**: if it is there, the plugin is running. Every other row is one setting,
+edited like any stock Custom menu row (OK, pick a value, OK). A changed setting takes effect at once
+and is saved two seconds later.
+
+**Screenshot or film look on a button:** MENU > Custom menu > B > Button Function, pick Fn1, Fn2,
+Fn3, REC or L-Fn and choose **Screenshot** (its help line starts with "(Fovea)"). A press then
+saves `SHOTnnnn.PPM` to the card root. To step through the film looks with that button instead,
+set **Fn entry** (System rows of tab L) to FilmLook and switch the camera off and on: the entry
+becomes **Film look**. Without fovea loaded the button does nothing.
+
+**Film looks:** the colour applies at once. The look's tint, tone and curve need the camera's
+image-processing hooks, which fovea installs shortly after power-on during a brief live-view pause,
+or at the first visit to playback if that pause is refused. The look's tag on the INFO screen is
+white until then and yellow once the whole look applies. Film grain goes into the raw image of each
+still and adds a few seconds to every shot. Not on this camera yet: Color Chrome, toning, the fitted
+curves of Rose Matte and Coral Haze (their colour matrix applies), halation, peaking and the EXIF
+fields.
+
+On the card, the plugin keeps its settings in `FOVEA.CF0`/`FOVEA.CF1` (delete them to reset) and
+writes a log to `FOVEA.LOG`.
+
+**If something goes wrong:** switch off. If the camera hangs, take the battery out and set the
+switch to Off before you put it back: a battery inserted with the switch On runs the plugin again.
+Delete `FOVEA.BIN` and `FOVEA.TST` from the card on a computer, and the camera boots like stock
+again.
 
 ## Writing plugins
 
