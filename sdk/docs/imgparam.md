@@ -319,6 +319,12 @@ grey-blue and warm grey of the same brightness different casts where the preset 
 fitted to 6 warm indoor photos missed a held-out overcast street by 4.17 (sky 5.75); with 6
 outdoor dusk and night photos added, 3.25 (sky 4.87), the indoor ones unchanged.
 
+A preset with image-adaptive tools (Dehaze, Highlights/Shadows) gives each photo its own brightness
+response, which one curve cannot follow. Nineties (a "90s" preset with Dehaze -25): at the default
+chart weight 0.7 the six dark photos came out 3.6 lighter (Oklab L x100) than Lightroom's, worse
+than untouched; at 0.3 (`lr_fit.py ... nineties 0.3`) the photos fit 2.59 (untouched 5.02), the dark
+six 3.15, the chart 4.84 (11.76), and the held-out street 1.57 (6.43).
+
 ### Exposure modes (IMG_PARAM +0x4F)
 
 Records {id, class, flags, name} at 0x6E9E719C. The record layout is inferred: the still/movie

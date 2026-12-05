@@ -282,6 +282,15 @@ LOOKS = [
     # Fitted (MAPPED); its Clarity -65 and Dehaze -15 as sharpness -2. Saturation +87 lifts
     # near-greys more than the matrix and maps can (the fit's weakest part).
     ("CoralHaze", "Coral Haze", "CORL", "map:coral_haze", dict(contrast=0, sharpness=-2, saturation=0)),
+    # A Lightroom "90s" preset (Exposure +0.18, Contrast -16, Highlights -54, Shadows +23, Whites +16,
+    # Blacks -21, a soft S point curve and R, G, B curves (blue's top at 240), Temp +18 Tint +18,
+    # Vibrance +14 Saturation -16, HSL muting reds and oranges, colour grading olive shadows / blue
+    # mids / gold highlights and global, Grain 46, Vignette -23) as Lightroom renders it on E-PL3
+    # JPEGs: warm, muted, brown-pink. Fitted (MAPPED) with the chart at 0.3: its Dehaze -25 and
+    # Highlights/Shadows adapt per image, and the chart pulled the dark photos too bright. Its
+    # Clarity -18 and Texture -12 against Sharpening +38: sharpness 0. Its vignette (corners about
+    # -63/255) left out.
+    ("Nineties", "Nineties", "90S", "map:nineties", dict(contrast=0, sharpness=0, saturation=0)),
     ("TealOrange", "Teal Orange", "TEAL",
      look(skin=(4, 1.40), foliage=(-35, 0.60)), dict(contrast=1)),
     ("Bleach", "Bleach Bypass", "BLCH",
@@ -320,7 +329,7 @@ GRAIN = {
     "Vision250D": (3, "fine"),
     "Gold200": 1, "Ultramax": 2, "Kodachrome": 1,
     "Ektachrome": 1, "Ektar100": (1, "fine"), "Velvia": 0, "Superia": 2, "Pro400H": 1, "ClassicNeg": 1, "Cinestill": (3, "coarse"),
-    "RoseMatte": 0, "CoralHaze": (3, "coarse"), "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
+    "RoseMatte": 0, "CoralHaze": (3, "coarse"), "Nineties": (2, "coarse"), "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
 }
 
 # Halation per look (main_halation.c levels: 0 Off, 1 Weak, 2 Medium, 3 Strong), used while option

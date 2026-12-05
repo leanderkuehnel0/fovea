@@ -21,8 +21,10 @@ run on the camera; larger coefficients are untested.
 
 Run from the repository root (the firmware's main code, unpacked, for the camera's curves):
     uv run --no-project --with numpy --with scipy --with pillow python -I \
-        sdk/projects/main/tools/lr_fit.py FW_MAIN_CODE PAIRS_DIR NAME
-PAIRS_DIR holds in/<name>.tif (camera) and out/novig/<name>_t.jpg (Lightroom).
+        sdk/projects/main/tools/lr_fit.py FW_MAIN_CODE PAIRS_DIR NAME [CHART_WEIGHT]
+PAIRS_DIR holds in/<name>.tif (camera) and out/novig/<name>_t.jpg (Lightroom). CHART_WEIGHT (0.7 by
+default) weighs the chart against the photos: lower when the preset's local, image-adaptive tools
+(Dehaze, Highlights/Shadows) make the chart pull the photos' brightness off.
 """
 import json
 import os
@@ -173,11 +175,11 @@ def de(cam, L, maps, a, b):
     return np.linalg.norm(oklab(cam.still(cam.linear(a), L, maps)) - oklab(b), axis=-1) * 100
 
 
-def main(fw, root, name):
+def main(fw, root, name, chart_weight="0.7"):
     cam = Camera(fw)
     names, photos, chart = pairs(root, np.random.default_rng(1))
-    L, maps = unpack(fit(cam, [photos, chart], [1.0, 0.7]))
-    stats = {}
+    L, maps = unpack(fit(cam, [photos, chart], [1.0, float(chart_weight)]))
+    stats = {"chart_weight": float(chart_weight)}
     for tag, (a, b) in (("photos", photos), ("chart", chart)):
         e, e0 = de(cam, L, maps, a, b), np.linalg.norm(oklab(a) - oklab(b), axis=-1) * 100
         stats[tag] = {"mean": round(float(e.mean()), 2), "p90": round(float(np.percentile(e, 90)), 2),
@@ -202,6 +204,6 @@ def main(fw, root, name):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) not in (4, 5):
         sys.exit(__doc__)
     main(*sys.argv[1:])
