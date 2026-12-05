@@ -18,10 +18,11 @@
  *    Highlight and Shadow reshape the camera's brightness curve on stills (main_curve.c), scaled
  *    by the strength; so does its Color Chrome Effect, with the R, G and B curves (main_rgb.c,
  *    main_rgb_px.h: saturated colours darker, greys kept), and its toning, a tint of the shadows
- *    or highlights through the same curves. Its FX Blue is in the matrix.
+ *    or highlights through the same curves. Its FX Blue is in the matrix. A look fitted to a
+ *    Lightroom preset (tools/lr_fit.py) has maps instead: of the R, G and B curves' outputs and of
+ *    the brightness curve's, also scaled by the strength.
  * A look also names its recipe grain, used while option "Film grain" is "Look" (main_grain.c), and
  * its halation, used while option "Halation" is "Look" (main_halation.c).
- * Highlight roll-off and faded blacks are not reachable.
  */
 #include "main.h"
 #include "main_film.h"
@@ -68,6 +69,7 @@ FOVEA_CFG_BOOL(main_film_tag_on, "main.film.tag", "Film tag", &main_grp_hud, 1);
 
 _Static_assert(sizeof(main_film_ids) / sizeof(main_film_ids[0]) == MAIN_FILM_N, "ids");
 _Static_assert(sizeof(main_film_tones[0]) == MAIN_RBSWAP_TONE_N, "tone fields");
+_Static_assert(MAIN_FILM_MAP_N == MAIN_FILM_MAP_POINTS, "map points");
 
 static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old)
 {
@@ -242,6 +244,23 @@ bool main_film_toning(int32_t *sh, int32_t *hi)
 		any |= sh[c] || hi[c];
 	}
 	return any;
+}
+
+bool main_film_maps(uint16_t m[4][MAIN_FILM_MAP_POINTS])
+{
+	int idx = main_film_map_of[main_film_cur()];
+	int32_t pct = main_film_strength();
+
+	if (main_film_tone_src != 1 || idx < 0 || idx >= MAIN_FILM_MAPS || !pct)
+		return false;
+	for (unsigned int c = 0; c < 4; c++)
+		for (unsigned int i = 0; i < MAIN_FILM_MAP_POINTS; i++) {
+			int32_t x = i * 16 > 1023 ? 1023 : (int32_t)(i * 16);
+			int32_t v = x + main_film_pct_of(main_film_map_data[idx][c][i] - x, pct);
+
+			m[c][i] = (uint16_t)(v < 0 ? 0 : v > 1023 ? 1023 : v);
+		}
+	return true;
 }
 
 bool main_film_curve(int32_t *h10, int32_t *s10)

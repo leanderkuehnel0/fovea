@@ -50,10 +50,18 @@ curve relative to the camera's Natural, an estimate: Classic Chrome H 0 S +1, Cl
 H +1 S +1.5, Nostalgic Neg. H -0.5 S +0.5, Eterna H -1.5 S -1.5; a DR200 setting counts as H -1,
 DR400 as H -2. Clarity has no counterpart.
 
+MAPPED looks come from a Lightroom preset, fitted by lr_fit.py to before/after pairs
+(tools/looks/<file>.json): the matrix, and maps of the R, G and B curves' outputs and of the
+brightness curve's output (65 points each, x = 16 i of the 10-bit full scale), on stills while
+option "Film tone" is "Look", scaled by "Film strength" (main_rgb_px.h). Such a look has no
+highlight/shadow, Color Chrome or toning: the maps hold its whole tone.
+
 Run from the repository root:
     uv run --no-project --with numpy python -I sdk/projects/main/tools/film_looks.py \
         sdk/projects/main/main_film_looks.h
 """
+import json
+import os
 import sys
 import numpy as np
 
@@ -260,6 +268,13 @@ LOOKS = [
           "red": (6, YELLOW_RGB, 0.92, 1.00, 2),
           "yellow": (8, ORANGE, 0.98, 1.00, 1), "teal": (0, CYAN, 0.86, 1.00, 1)}),
      dict(contrast=0, sharpness=-2, saturation=0, nf="off", highlight=2.5, shadow=3.0)),
+    # A Lightroom preset (Exposure +0.75, Contrast +58, Highlights -58, Shadows +37, Blacks +78, a
+    # matte point curve, Temp -7 Tint +14, Vibrance +21 Saturation +33, HSL muting every hue and
+    # greens most, Aqua toward blue, colour grading magenta shadows / teal mids / pink highlights)
+    # as Lightroom renders it on E-PL3 JPEGs: pink-magenta, bright, lifted blacks, muted greens.
+    # Fitted (MAPPED); its Clarity -23 and Texture -4 as sharpness -1, its vignette (-18) left out.
+    # The fit's camera model assumes contrast 0 and saturation 0, so the look sets them
+    ("RoseMatte", "Rose Matte", "ROSE", "map:rose_matte", dict(contrast=0, sharpness=-1, saturation=0)),
     ("TealOrange", "Teal Orange", "TEAL",
      look(skin=(4, 1.40), foliage=(-35, 0.60)), dict(contrast=1)),
     ("Bleach", "Bleach Bypass", "BLCH",
@@ -298,13 +313,31 @@ GRAIN = {
     "Vision250D": (3, "fine"),
     "Gold200": 1, "Ultramax": 2, "Kodachrome": 1,
     "Ektachrome": 1, "Ektar100": (1, "fine"), "Velvia": 0, "Superia": 2, "Pro400H": 1, "ClassicNeg": 1, "Cinestill": (3, "coarse"),
-    "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
+    "RoseMatte": 0, "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
 }
 
 # Halation per look (main_halation.c levels: 0 Off, 1 Weak, 2 Medium, 3 Strong), used while option
 # "Halation" is "Look". CineStill 800T is Vision3 500T without its remjet backing: the stock known
 # for it. Looks not listed have none (modern stocks have an anti-halation layer).
 HALATION = {"Cinestill": 1}
+
+LOOKS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "looks")
+MAP_N = 65          # entries of a map (main_rgb_px.h MAIN_RGB_MAP_N)
+MAP_CHANNELS = "rgby"
+MAPPED = {}         # look id -> its fitted maps {r, g, b, y: MAP_N 10-bit values}
+
+
+def resolve(ident, L):
+    """A look's matrix; "map:<file>" reads a fitted look (lr_fit.py) and records its maps."""
+    if isinstance(L, str):
+        d = json.load(open(os.path.join(LOOKS_DIR, L[4:] + ".json")))
+        maps = d["maps"]
+        assert all(len(maps[c]) == MAP_N and all(0 <= v <= 1023 for v in maps[c]) and
+                   all(b >= a for a, b in zip(maps[c], maps[c][1:])) for c in MAP_CHANNELS), ident
+        MAPPED[ident] = maps
+        L = np.array(d["matrix"], float)
+        L += (1.0 - L.sum(1, keepdims=True)) * np.eye(3)    # rows sum to exactly 1.0
+    return L
 
 CAM = np.array([0xB5, -0x1C, -0x19, -0x1C, 0xC0, -0x24, 0x01, -0x44, 0xC3]).reshape(3, 3)
 
@@ -392,17 +425,20 @@ def main():
     out = sys.argv[1] if len(sys.argv) > 1 else None
     rows, worst = [], 0
     for ident, label, tag, L, tone in LOOKS:
+        L = resolve(ident, L)
         assert len(label) <= 14 and len(tag) <= 4 and " " not in ident and len(ident) <= 14
         assert np.allclose(L.sum(1), 1.0) and grain_of(ident)[0] in range(4)
         cce, blue = chrome_of(ident)
         assert cce in range(3) and (blue is None or blue in range(3))
         assert HALATION.get(ident, 0) in range(4)
+        assert ident not in MAPPED or (curve_row(tone) == [CURVE_NONE, CURVE_NONE] and cce == 0
+                                       and toning_row(ident) == [0] * 6), ident
         q = q12(L)
         m = np.abs(q @ CAM / ONE).max()
         worst = max(worst, m)
         rows.append((ident, label, tag, q, tone, m))
-        print(f"{label:15s} max 0x{int(m):X}  {describe(L)}")
-    colour = [(lb, L) for _, lb, _, L, _ in LOOKS[1:] if not np.allclose(L[0], L[1])]
+        print(f"{label:15s} max 0x{int(m):X}  {describe(L)}{'  (maps)' if ident in MAPPED else ''}")
+    colour = [(r[1], r[3] / ONE) for r in rows[1:] if not np.allclose(r[3][0], r[3][1])]
     pairs = sorted((distance(a[1], b[1]), a[0], b[0]) for i, a in enumerate(colour)
                    for b in colour[i + 1:])
     print("closest pairs:", "; ".join(f"{a}/{b} {d:.2f}" for d, a, b in pairs[:4]))
@@ -447,6 +483,19 @@ def main():
         "   shadows, then in the highlights (main_rgb_px.h) */",
         "static const int8_t main_film_toning_pm[MAIN_FILM_N][6] = {",
         *[f"\t{{ {', '.join(str(v) for v in toning_row(r[0]))} }},\t/* {r[1]} */" for r in rows],
+        "};",
+        "/* fitted maps on stills (option \"Film tone\" on \"Look\", main_rgb_px.h): the look's index",
+        "   into main_film_map_data, -1 none */",
+        f"#define MAIN_FILM_MAPS {max(len(MAPPED), 1)}",
+        f"#define MAIN_FILM_MAP_N {MAP_N}",
+        "static const int8_t main_film_map_of[MAIN_FILM_N] = {",
+        *[f"\t{list(MAPPED).index(r[0]) if r[0] in MAPPED else -1},\t/* {r[1]} */" for r in rows],
+        "};",
+        "/* per map: the R, G and B curves' outputs, then the brightness curve's, at x = 16 i */",
+        "static const uint16_t main_film_map_data[MAIN_FILM_MAPS][4][MAIN_FILM_MAP_N] = {",
+        *([f"\t{{\t/* {r[1]} */" + "".join(
+            f"\n\t\t{{ {', '.join(str(v) for v in MAPPED[r[0]][c])} }}," for c in MAP_CHANNELS) +
+           "\n\t}," for r in rows if r[0] in MAPPED] or ["\t{ { 0 } },"]),
         "};",
         "static const int16_t main_film_mat[MAIN_FILM_N][9] = {",
     ]

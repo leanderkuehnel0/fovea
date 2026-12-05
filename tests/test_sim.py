@@ -37,6 +37,8 @@ firmware functions placed at their real firmware addresses. Every C test program
   10-bit field layout, inverting one field or all three, values above 10 bits masked, the Color
   Chrome lift, packing through it, and end to end with the brightness curve's input map
   (main_curve_px.c): greys kept, saturated red and blue darker.
+- main_rgb_map: the main plugin's fitted-look maps (sdk/projects/main/main_rgb_px.c): identity,
+  linear between points, rising and clamped, packed after the lift and the toning, lifted blacks.
 - main_exif_px: the main plugin's EXIF values (sdk/projects/main/main_exif_px.c): 256 x APEX of
   f-numbers, little-endian rationals, padded text, the manual lens's and the film look's names.
 - main_grain_px: the main plugin's grain pixel work (sdk/projects/main/main_grain_px.c): no change
@@ -288,6 +290,14 @@ PROGRAMS = {
             SIM / "main" / "test_main_rgb_px.c",
             PROJECTS / "main" / "main_rgb_px.c",
             PROJECTS / "main" / "main_curve_px.c",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        "memory": [DRAM, POWERON],
+    },
+    "main_rgb_map": {
+        "sources": [
+            SIM / "main" / "test_main_rgb_map.c",
+            PROJECTS / "main" / "main_rgb_px.c",
             SIM / "hooks" / "sim_start.S",
         ],
         "memory": [DRAM, POWERON],

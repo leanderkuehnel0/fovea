@@ -39,6 +39,12 @@ bool main_film_chrome(int32_t *k_q12);
    and B in the shadows into sh[3] and the highlights into hi[3]; false while it has none or
    option "Film tone" is "Camera". */
 bool main_film_toning(int32_t *sh, int32_t *hi);
+/* Points of a fitted map (main_rgb_px.h MAIN_RGB_MAP_N): x = 16 i of the 10-bit full scale. */
+#define MAIN_FILM_MAP_POINTS 65
+/* The look's fitted maps on stills (main_curve.c) at the chosen strength into m: the R, G and B
+   curves' outputs, then the brightness curve's; false while it has none or option "Film tone" is
+   "Camera". */
+bool main_film_maps(uint16_t m[4][MAIN_FILM_MAP_POINTS]);
 /* The chosen look's recipe grain level, 0 Off .. 3 Strong (option "Film grain" on "Look"). */
 unsigned int main_film_grain_level(void);
 /* Its recipe grain size, 0 Fine or 1 Coarse; -1 when the look leaves it to "Grain size". */

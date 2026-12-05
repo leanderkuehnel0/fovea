@@ -10,6 +10,8 @@
  *  - brightness: the camera's curve read through the Color Chrome lift's inverse, so that greys
  *    keep their value, and reshaped by Highlight and Shadow (main_curve_px.c), in main_curve_out;
  *  - R, G and B: the camera's curves through the lift, then each channel's toning (main_rgb.c).
+ * A look fitted to a Lightroom preset has maps instead (main_film_maps): each of R, G and B through
+ * its own map after the camera's curve, and the brightness curve's output through a fourth.
  * The camera's own curves stay the base: contrast, gradation and art filters keep their part.
  *
  * The task builds the look's tables into the set the hook does not read and flips sel, as
@@ -42,6 +44,7 @@ struct main_curve_set {
 	uint16_t y_adj[MAIN_CURVE_ADJ_N];	/* Highlight and Shadow, on the output */
 	uint16_t y_in[MAIN_CURVE_N];		/* the lift's inverse, on the input */
 	uint16_t lift[MAIN_RGB_ADJ_N];		/* Color Chrome on R, G and B */
+	uint16_t maps[4][MAIN_RGB_MAP_N];	/* a fitted look's R, G, B and brightness maps */
 	struct main_rgb_adj rgb;		/* the lift (or none) and the toning */
 };
 
@@ -65,6 +68,8 @@ static struct main_curve_set main_curve_sets[2];
 static uint16_t main_curve_out[MAIN_CURVE_N] __attribute__((aligned(64)));
 
 static FOVEA_LOG_MODULE(main_curve_log, "curve", FOVEA_LOG_INFO);
+
+_Static_assert(MAIN_RGB_MAP_N == MAIN_FILM_MAP_POINTS, "map points");
 
 /* The brightness curve of a still build; true if the block now points at ours. */
 static bool main_curve_y(void *blk, const struct main_curve_set *set)
@@ -151,9 +156,12 @@ void main_curve_update(void)
 	struct main_curve_set *set = &main_curve_sets[next];
 	int32_t h10, s10, k, sh[MAIN_RGB_FIELDS], hi[MAIN_RGB_FIELDS];
 	bool curve = main_film_curve(&h10, &s10), cce = main_film_chrome(&k);
-	bool tone = main_film_toning(sh, hi);
+	bool tone = main_film_toning(sh, hi), maps = main_film_maps(set->maps);
 
 	main_curve_adj(set->y_adj, h10, s10);
+	if (maps)
+		for (uint32_t v = 0; v < MAIN_CURVE_ADJ_N; v++)
+			set->y_adj[v] = (uint16_t)main_rgb_map(set->maps[3], set->y_adj[v]);
 	main_rgb_chrome(set->lift, k);
 	main_curve_in(set->y_in, set->lift);
 	set->h10 = h10;
@@ -163,9 +171,10 @@ void main_curve_update(void)
 	for (unsigned int c = 0; c < MAIN_RGB_FIELDS; c++) {
 		set->rgb.shadow[c] = (int16_t)sh[c];
 		set->rgb.high[c] = (int16_t)hi[c];
+		set->rgb.map[c] = maps ? set->maps[c] : 0;
 	}
-	set->y_on = curve || cce;
-	set->rgb_on = cce || tone;
+	set->y_on = curve || cce || maps;
+	set->rgb_on = cce || tone || maps;
 	set->gen = ++st->next_gen;
 	__asm__ volatile("" ::: "memory");	/* the hook sees the set before sel */
 	st->sel = next;

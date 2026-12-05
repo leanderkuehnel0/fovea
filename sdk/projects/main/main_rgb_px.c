@@ -22,6 +22,23 @@ uint32_t main_rgb_toned(uint32_t v, int32_t s, int32_t h)
 	return y < 0 ? 0 : y > (int32_t)MAIN_RGB_MAX ? MAIN_RGB_MAX : (uint32_t)y;
 }
 
+uint32_t main_rgb_map(const uint16_t *m, uint32_t v)
+{
+	uint32_t i, f;
+	int32_t a, y;
+
+	if (v > MAIN_RGB_MAX)
+		v = MAIN_RGB_MAX;
+	i = v >> 4;		/* <= 63: the point after it exists */
+	f = v & 15u;
+	a = m[i];
+	if (i < MAIN_RGB_MAP_N - 2u)
+		y = a + (((int32_t)m[i + 1u] - a) * (int32_t)f + 8) / 16;
+	else			/* the last point is at 1023, 15 after the one before */
+		y = a + (((int32_t)m[i + 1u] - a) * (int32_t)f + 7) / 15;
+	return y < 0 ? 0 : y > (int32_t)MAIN_RGB_MAX ? MAIN_RGB_MAX : (uint32_t)y;
+}
+
 static uint32_t main_rgb_field(uint16_t v, const struct main_rgb_adj *adj, unsigned int k,
 			       uint32_t inv)
 {
@@ -32,6 +49,8 @@ static uint32_t main_rgb_field(uint16_t v, const struct main_rgb_adj *adj, unsig
 			f = adj->lift[f] & MAIN_RGB_MAX;
 		if (adj->shadow[k] || adj->high[k])
 			f = main_rgb_toned(f, adj->shadow[k], adj->high[k]);
+		if (adj->map[k])
+			f = main_rgb_map(adj->map[k], f);
 	}
 	return inv ? MAIN_RGB_MAX - f : f;
 }

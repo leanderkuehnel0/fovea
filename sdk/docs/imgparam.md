@@ -291,6 +291,25 @@ option "Film tone" is "Look", scaled by "Film strength". The body layer is `body
 The hook writes the R, G and B curves only when it could also write the compensated brightness
 curve, and logs one line per still: the camera curve, Highlight, Shadow and k.
 
+### Chroma gains after the curves (estimate from the RGB test)
+
+The RGB test's white paper (P1016450..54) moved further than an inverted channel alone explains:
+with R inverted it went 140/153/170 -> 94/158/173, where a plain inversion gives about 115/153/170.
+Running the photos back through YCbCr (BT.601) fits gains on the chroma after the curves: about
+x1.12 on Cb and x1.49 on Cr for small chroma (the paper: within 6 per channel), and about x1 for
+the near full-scale chroma of the dark and blue regions. So small casts put into the R, G and B
+curves come out roughly 1.5x as strong on the red-cyan axis. Unmeasured: whether this is the
+picture mode's saturation or the chroma knees, and how it changes with Saturation.
+`tools/lr_fit.py` models it as gains fading to x1 above about 0.12 of the full scale.
+
+### Fitted looks (built 2026-12-05, not yet run on the camera)
+
+A look fitted to a Lightroom preset (`tools/lr_fit.py`, from camera JPEGs and the same files
+exported by Lightroom Classic) has maps instead of a lift and toning: after the camera's R, G and
+B curves, each channel through its own 65-point map (x = 16 i, 10-bit), and the brightness curve's
+output through a fourth (`main_rgb_map`, `main_film_maps`). The maps lift black (R 70, G 0, B 58
+and brightness 124 for Rose Matte), which no stock still curve does.
+
 ### Exposure modes (IMG_PARAM +0x4F)
 
 Records {id, class, flags, name} at 0x6E9E719C. The record layout is inferred: the still/movie

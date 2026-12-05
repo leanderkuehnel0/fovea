@@ -20,6 +20,10 @@
  * x = 1/3 and 2/3, 0 at black and white), s and h in per mille of the full scale. A tint on
  * purpose: greys take it too (the look generator keeps each tint's luminance at 0), black and
  * white stay neutral.
+ *
+ * Maps (a look fitted to a Lightroom preset, main_film_maps): last, each channel goes through its
+ * own map, MAIN_RGB_MAP_N points at x = 16 i (10-bit; the last at 1023), linear between them. A map holds the whole
+ * tone and tint of such a look (lifted blacks, tinted greys); the brightness curve gets one too.
  */
 #ifndef _MAIN_RGB_PX_H
 #define _MAIN_RGB_PX_H
@@ -32,21 +36,28 @@
 #define MAIN_RGB_FIELDS 3u
 #define MAIN_RGB_K_MAX 4095		/* Q12, below 1.0 */
 #define MAIN_RGB_TONE_MAX 100		/* per mille: the curves stay rising */
+#define MAIN_RGB_MAP_N 65u		/* points of a map: x = 16 i, the last at 1023 */
 
 /* What the R, G and B curves get on top of the camera's. */
 struct main_rgb_adj {
 	const uint16_t *lift;		/* MAIN_RGB_ADJ_N entries, all three channels; NULL: none */
 	int16_t shadow[MAIN_RGB_FIELDS];	/* toning per channel, per mille at x = 1/3 */
 	int16_t high[MAIN_RGB_FIELDS];		/* ... at x = 2/3 */
+	const uint16_t *map[MAIN_RGB_FIELDS];	/* MAIN_RGB_MAP_N points each; NULL: none */
 };
 
-/* out[i] packed from t0..t2 as the firmware does: each value through adj's lift and its channel's
-   toning (adj NULL: unchanged), then field k with bit k of invert set is MAIN_RGB_MAX minus it. */
+/* out[i] packed from t0..t2 as the firmware does: each value through adj's lift, its channel's
+   toning and its channel's map (adj NULL: unchanged), then field k with bit k of invert set is
+   MAIN_RGB_MAX minus it. */
 void main_rgb_pack(uint32_t *out, const uint16_t *t0, const uint16_t *t1, const uint16_t *t2,
 		   const struct main_rgb_adj *adj, uint32_t invert);
 /* v (10 bits) toned: v + s B_lo(v) + h B_hi(v) in per mille of the full scale (s, h clamped to
    +-MAIN_RGB_TONE_MAX), within 0..MAIN_RGB_MAX; 0 and full scale stay. */
 uint32_t main_rgb_toned(uint32_t v, int32_t s, int32_t h);
+/* v (10 bits) through map m (MAIN_RGB_MAP_N points at x = 16 i, the last at 1023, linear between
+   them), within
+   0..MAIN_RGB_MAX. */
+uint32_t main_rgb_map(const uint16_t *m, uint32_t v);
 /* adj[v] for every 10-bit v: the Color Chrome lift for k in Q12 (0: identity; clamped to
    0..MAIN_RGB_K_MAX). 0 and full scale stay; never decreasing. */
 void main_rgb_chrome(uint16_t *adj, int32_t k_q12);
