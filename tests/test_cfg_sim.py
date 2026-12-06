@@ -72,6 +72,17 @@ CRAFTED = {
     "import": b"t.enum=a\r\nfuture.opt=9\r\nnew.thing=1\r\n\r\nt.int=abc\r\n",
     "overflow": b"".join(b"x.unknown%03d=%060d\n" % (i, i) for i in range(16)),
     "readfail": b"t.int=50\r\nread.fail=1\r\n",
+    "profiles": slot_file(
+        7,
+        [
+            "t.int=10",
+            "p1:t.int=200",
+            "p2:future.opt=1",
+            "p5:t.int=5",
+            "p1:t.glob=4",
+            "p1:t.enum=ccc",
+        ],
+    ),
 }
 
 
@@ -128,7 +139,7 @@ def test_first_save_writes_all_options_into_cf0(dumps):
     files = dumps["fresh"]
     assert body(files[SLOTS[0]]) == (
         1,
-        ["t.bool=off", "t.int=15", "t.enum=bb", "t.big=1000"],
+        ["t.bool=off", "t.int=15", "t.enum=bb", "t.big=1000", "t.glob=3"],
     )
     assert files[SLOTS[1]] is None
 
@@ -138,7 +149,7 @@ def test_saves_alternate_between_the_slots(dumps):
     assert body(files[SLOTS[0]])[0] == 1
     assert body(files[SLOTS[1]]) == (
         2,
-        ["t.bool=on", "t.int=15", "t.enum=bb", "t.big=1000"],
+        ["t.bool=on", "t.int=15", "t.enum=bb", "t.big=1000", "t.glob=3"],
     )
 
 
@@ -147,7 +158,7 @@ def test_a_failed_remove_or_write_leaves_the_current_slot_alone(dumps):
     assert body(files[SLOTS[1]])[0] == 2
     assert body(files[SLOTS[0]]) == (
         3,
-        ["t.bool=on", "t.int=20", "t.enum=bb", "t.big=1000"],
+        ["t.bool=on", "t.int=20", "t.enum=bb", "t.big=1000", "t.glob=3"],
     )
 
 
@@ -157,6 +168,7 @@ def test_unknown_and_invalid_lines_are_carried_verbatim(dumps):
     assert lines == [
         "t.bool=off",
         "t.enum=a",
+        "t.glob=3",
         "t.big=abc",
         "future.opt=7",
         "t.int=200",
@@ -166,7 +178,14 @@ def test_unknown_and_invalid_lines_are_carried_verbatim(dumps):
 def test_setting_an_option_replaces_its_carried_line(dumps):
     seq, lines = body(dumps["parser-set"][SLOTS[0]])
     assert seq == 102
-    assert lines == ["t.bool=off", "t.int=10", "t.enum=a", "t.big=abc", "future.opt=7"]
+    assert lines == [
+        "t.bool=off",
+        "t.int=10",
+        "t.enum=a",
+        "t.glob=3",
+        "t.big=abc",
+        "future.opt=7",
+    ]
 
 
 def test_import_is_applied_carried_saved_and_deleted(dumps):
@@ -176,6 +195,7 @@ def test_import_is_applied_carried_saved_and_deleted(dumps):
     assert lines == [
         "t.bool=off",
         "t.enum=a",
+        "t.glob=3",
         "t.big=abc",
         "future.opt=9",
         "new.thing=1",
@@ -191,6 +211,7 @@ def test_late_load_after_a_closed_gate_keeps_values_set_meanwhile(dumps):
         "t.bool=off",
         "t.enum=a",
         "t.big=7",
+        "t.glob=3",
         "future.opt=9",
         "new.thing=1",
         "t.int=abc",
@@ -204,3 +225,71 @@ def test_a_failed_import_read_keeps_the_file_and_applies_nothing(dumps):
     _, lines = body(files[SLOTS[1]])
     assert "t.int=50" not in lines
     assert "read.fail=1" not in lines
+
+
+PROFILE_1 = ["p1:t.bool=off", "p1:t.int=20", "p1:t.enum=ccc", "p1:t.big=1000"]
+
+
+def test_profiles_are_written_after_the_options(dumps):
+    seq, lines = body(dumps["profiles"][SLOTS[1]])
+    assert seq == 2
+    assert lines == [
+        "t.bool=off",
+        "t.int=20",
+        "t.enum=ccc",
+        "t.big=1000",
+        "t.glob=5",
+        *PROFILE_1,
+        "p3:t.bool=off",
+        "p3:t.int=30",
+        "p3:t.enum=ccc",
+        "p3:t.big=1000",
+    ]
+
+
+def test_a_cleared_profile_is_not_written(dumps):
+    seq, lines = body(dumps["profiles-clear"][SLOTS[0]])
+    assert seq == 3
+    assert lines == [
+        "t.bool=off",
+        "t.int=30",
+        "t.enum=ccc",
+        "t.big=1000",
+        "t.glob=5",
+        *PROFILE_1,
+    ]
+
+
+def test_profile_lines_of_other_builds_are_carried(dumps):
+    seq, lines = body(dumps["profiles-carried"][SLOTS[1]])
+    assert seq == 8
+    assert lines == [
+        "t.bool=off",
+        "t.int=10",
+        "t.enum=ccc",
+        "t.big=1000",
+        "t.glob=3",
+        "p1:t.enum=ccc",
+        "p1:t.int=200",
+        "p2:future.opt=1",
+        "p5:t.int=5",
+        "p1:t.glob=4",
+    ]
+
+
+def test_storing_a_profile_drops_its_carried_lines(dumps):
+    seq, lines = body(dumps["profiles-store"][SLOTS[0]])
+    assert seq == 9
+    assert lines == [
+        "t.bool=off",
+        "t.int=10",
+        "t.enum=ccc",
+        "t.big=1000",
+        "t.glob=3",
+        "p1:t.bool=off",
+        "p1:t.int=10",
+        "p1:t.enum=ccc",
+        "p1:t.big=1000",
+        "p2:future.opt=1",
+        "p5:t.int=5",
+    ]

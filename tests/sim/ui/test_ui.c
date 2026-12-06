@@ -5,7 +5,8 @@
  * the value text with edit arrows and clamping, the "not saved" header (the real cfg library
  * saving to the mock card of tests/sim/log/fw.S and cfg/fw.S), and the borrowed lang ids on a fake
  * language table: lent at entry, given back on every way out (MENU, system event, exit action,
- * the tick's stray check), and fovea_ui_install's EAGAIN and all-or-nothing stock check.
+ * the tick's stray check), fovea_ui_install's EAGAIN and all-or-nothing stock check, and pages
+ * (a page group as one link row, OK/RIGHT into its list, MENU back, the titles following).
  * gui_data_set is mocked (fw.S here) and records the published slot.
  * plugin_main sets sim_exit_code to 0 or 1 + the number of the first failed check.
  */
@@ -523,6 +524,79 @@ static void check_unsaved(void)
 	CHECK(87, lang_stock());
 }
 
+/* Five options in group One, two in the page group Paged (the second labelled "Q"): the main list
+   is the five and the link row. */
+static const struct fovea_cfg_group sim_one = { .label = "One", .order = 1 };
+static const struct fovea_cfg_group sim_paged = { .label = "Paged", .order = 2, .page = true };
+
+static struct fovea_cfg_opt *sim_paged_table(void)
+{
+	struct fovea_cfg_opt *t = (struct fovea_cfg_opt *)sim_table(7);
+
+	for (unsigned int i = 0; i < 5; i++)
+		t[i].group = &sim_one;
+	t[5].group = t[6].group = &sim_paged;
+	t[6].label = "Q";
+	return t;
+}
+
+static void check_pages(void)
+{
+	static const struct fovea_cfg_group three[3] = {
+		{ "P0", 1, true }, { "P1", 1, true }, { "P2", 1, true },
+	};
+	struct fovea_cfg_opt *t = sim_paged_table();
+	uint16_t v[FUI_VALUE_LEN];
+	uint32_t lends, returns;
+
+	CHECK(100, fui_collect(t, t + 7) == 0 && fui.nopts == 6 && !fui.opts[5]->value &&
+		   fui.opts[5]->group == &sim_paged && fui.opts[4] == &t[4]);
+	fui_value_text(fui.opts[5], v);
+	CHECK(101, u16eq(v, ">"));
+	fui.cursor = 5;
+	CHECK(102, key(FUI_KEY_LEFT) == FUI_NONE && !fui.sub);
+	CHECK(103, key(FUI_KEY_OK) == FUI_RELIST && fui.sub == &sim_paged && fui.nopts == 2 &&
+		   fui.cursor == 0 && fui.opts[1] == &t[6]);
+	key(FUI_KEY_DOWN);
+	CHECK(104, key(FUI_KEY_MENU) == FUI_RELIST && !fui.sub && fui.nopts == 6 &&
+		   fui.cursor == 5);
+	CHECK(105, key(FUI_KEY_RIGHT) == FUI_RELIST && fui.sub == &sim_paged);
+	fui_page_close();
+	CHECK(106, !fui.sub && fui.nopts == 6 && fui.cursor == 5);
+
+	/* a page of 21 rows; three page groups */
+	sim_table(FOVEA_UI_OPTS_MAX + 1);
+	for (unsigned int i = 0; i <= FOVEA_UI_OPTS_MAX; i++)
+		sim.opts[i].group = &sim_paged;
+	CHECK(107, fui_collect(sim.opts, sim.opts + FOVEA_UI_OPTS_MAX + 1) == FOVEA_UI_EOPTS);
+	CHECK(108, fui_collect(sim.opts, sim.opts + FOVEA_UI_OPTS_MAX) == 0 && fui.nopts == 1);
+	for (unsigned int i = 0; i < 3; i++)
+		sim.opts[i].group = &three[i];
+	CHECK(109, fui_collect(sim.opts, sim.opts + 3) == FOVEA_UI_EOPTS);
+	CHECK(110, fui_collect(sim.opts, sim.opts + 2) == 0 && fui.nopts == 2);
+
+	/* titles: lent for the list on screen only, all back at the exit */
+	t = sim_paged_table();
+	fui_collect(t, t + 7);
+	sim_lang_init();
+	SIM_GUI_SUPER = 0x0D;
+	lends = fui.st.lends;
+	returns = fui.st.returns;
+	fui_on_entry(0, 0x0D01, 0, 0);
+	CHECK(111, lang_lent() && u16eq(fui.labels[5], "Paged") && sim.slot.count == 6);
+	fui.cursor = 5;
+	fui_on_key(0, FUI_KEY_OK, 0, 0);
+	CHECK(112, fui.sub == &sim_paged && lang_lent() && u16eq(fui.labels[1], "Q") &&
+		   sim.slot.count == 2 && sim.slot.row[0].state == FUI_ROW_SELECTED);
+	fui_on_key(0, FUI_KEY_MENU, 0, 0);
+	CHECK(113, !fui.sub && lang_lent() && sim.slot.count == 6 &&
+		   sim.slot.row[5].state == FUI_ROW_SELECTED && u16eq(sim.slot.row[5].v, ">"));
+	fui_on_key(0, FUI_KEY_OK, 0, 0);
+	fui_on_exit(0, 0x0304, 0, 0);
+	CHECK(114, lang_stock() && !fui.sub && fui.nopts == 6);
+	CHECK(115, fui.st.lends - lends == fui.st.returns - returns && fui.st.pages == 4);
+}
+
 void plugin_main(uint32_t load_base, uint32_t image_size)
 {
 	(void)load_base;
@@ -538,5 +612,6 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	check_install();
 	check_lang();
 	check_unsaved();
+	check_pages();
 	sim_exit_code = sim.first_fail ? 1 + sim.first_fail : 0;
 }

@@ -1,5 +1,6 @@
 /*
- * Settings page, option core (sdk/docs/ui.md): the flat option list, the key and dial semantics,
+ * Settings page, option core (sdk/docs/ui.md): the option lists (the main list, and a page per
+ * group flagged `page`, opened from its row in the main list), the key and dial semantics,
  * the value text, the cfg calls and the page lifecycle every body shares (open and close, the
  * install's start and stock words, the saved state). The camera's part (ui_<camera>.c) opens the
  * page from a menu row, draws it with the stock menu list view and feeds it the keys.
@@ -12,18 +13,14 @@ FOVEA_LOG_MODULE(fovea_ui_log, "ui", FOVEA_LOG_INFO);
 
 /* --- page model (GUI task) --- */
 
-int fui_collect(const struct fovea_cfg_opt *begin, const struct fovea_cfg_opt *end)
+/* The groups of the options, sorted by order (equal orders keep link order): their number, or -1
+   for more than FUI_GROUPS_MAX. */
+static int fui_groups(const struct fovea_cfg_group *groups[FUI_GROUPS_MAX])
 {
-	const struct fovea_cfg_group *groups[FOVEA_UI_OPTS_MAX];
 	const struct fovea_cfg_opt *o;
-	unsigned int n = 0, ng = 0, i;
+	unsigned int ng = 0, i;
 
-	for (o = begin; o < end; o++)
-		if (o->group)
-			n++;
-	if (!n || n > FOVEA_UI_OPTS_MAX)
-		return FOVEA_UI_EOPTS;
-	for (o = begin; o < end; o++) {
+	for (o = fui.begin; o < fui.end; o++) {
 		const struct fovea_cfg_group *g = o->group;
 
 		if (!g)
@@ -32,20 +29,88 @@ int fui_collect(const struct fovea_cfg_opt *begin, const struct fovea_cfg_opt *e
 			;
 		if (i < ng)
 			continue;
-		/* sorted by order; equal orders keep link order */
+		if (ng == FUI_GROUPS_MAX)
+			return -1;
 		for (i = ng; i > 0 && groups[i - 1]->order > g->order; i--)
 			groups[i] = groups[i - 1];
 		groups[i] = g;
 		ng++;
 	}
-	fui.nopts = 0;
-	for (i = 0; i < ng; i++)
-		for (o = begin; o < end; o++)
-			if (o->group == groups[i])
-				fui.opts[fui.nopts++] = o;
+	return (int)ng;
+}
+
+/* Fills fui.opts with a list: the main list (page NULL: each page group as its link row, the
+   other groups' options) or the options of the page group. 0 or FOVEA_UI_EOPTS (empty, more than
+   FOVEA_UI_OPTS_MAX rows or FUI_LINKS_MAX links). */
+static int fui_fill(const struct fovea_cfg_group *page)
+{
+	const struct fovea_cfg_group *groups[FUI_GROUPS_MAX];
+	const struct fovea_cfg_opt *o;
+	int ng = fui_groups(groups);
+	unsigned int n = 0, nl = 0;
+
+	for (int i = 0; i < ng; i++) {
+		const struct fovea_cfg_group *g = groups[i];
+
+		if (!page && g->page) {
+			if (nl == FUI_LINKS_MAX || n == FOVEA_UI_OPTS_MAX)
+				return FOVEA_UI_EOPTS;
+			fui.links[nl] = (struct fovea_cfg_opt){ .name = g->label, .label = g->label,
+								.group = g };
+			fui.opts[n++] = &fui.links[nl++];
+			continue;
+		}
+		if (page ? g != page : g->page)
+			continue;
+		for (o = fui.begin; o < fui.end; o++) {
+			if (o->group != g)
+				continue;
+			if (n == FOVEA_UI_OPTS_MAX)
+				return FOVEA_UI_EOPTS;
+			fui.opts[n++] = o;
+		}
+	}
+	fui.nopts = n;
+	return ng < 0 || !n ? FOVEA_UI_EOPTS : 0;
+}
+
+int fui_collect(const struct fovea_cfg_opt *begin, const struct fovea_cfg_opt *end)
+{
+	const struct fovea_cfg_group *groups[FUI_GROUPS_MAX];
+	int ng, r;
+
+	fui.begin = begin;
+	fui.end = end;
+	fui.sub = NULL;
 	fui.cursor = 0;
 	fui.edit = false;
-	return 0;
+	ng = fui_groups(groups);
+	for (int i = 0; i < ng; i++)
+		if (groups[i]->page && fui_fill(groups[i]))
+			return FOVEA_UI_EOPTS;
+	r = fui_fill(NULL);
+	return ng < 0 ? FOVEA_UI_EOPTS : r;
+}
+
+/* The page of a link row: its options, cursor on the first; the main cursor is kept. */
+static enum fui_result fui_page_enter(const struct fovea_cfg_group *g)
+{
+	fui.main_cursor = fui.cursor;
+	fui.sub = g;
+	fui_fill(g);
+	fui.cursor = 0;
+	fui.st.pages++;
+	fovea_log_info(&fovea_ui_log, "page %s: %u rows", g->label, fui.nopts);
+	return FUI_RELIST;
+}
+
+/* Back to the main list, cursor on the page's link row. */
+static enum fui_result fui_page_leave(void)
+{
+	fui.sub = NULL;
+	fui_fill(NULL);
+	fui.cursor = fui.main_cursor < fui.nopts ? fui.main_cursor : 0;
+	return FUI_RELIST;
 }
 
 static void fui_set(const struct fovea_cfg_opt *o, int32_t v)
@@ -127,10 +192,12 @@ enum fui_result fui_key(unsigned int code)
 		fui.cursor = (fui.cursor + 1) % fui.nopts;
 		return FUI_REDRAW;
 	case FUI_KEY_MENU:
-		return FUI_LEAVE;
+		return fui.sub ? fui_page_leave() : FUI_LEAVE;
 	case FUI_KEY_LEFT:
 	case FUI_KEY_RIGHT:
 	case FUI_KEY_OK:
+		if (!o->value)	/* a link row */
+			return code == FUI_KEY_LEFT ? FUI_NONE : fui_page_enter(o->group);
 		return fui_row_key(o, code);
 	}
 	return FUI_NONE;
@@ -186,6 +253,10 @@ void fui_value_text(const struct fovea_cfg_opt *o, uint16_t out[FUI_VALUE_LEN])
 	uint16_t *p = out;
 	char num[12];
 
+	if (!o->value) {	/* a link row */
+		fui_put(p, end, ">")[0] = 0;
+		return;
+	}
 	switch (o->type) {
 	case FOVEA_CFG_BOOL:
 		p = fui_put(p, end, *o->value ? "On" : "Off");
@@ -229,10 +300,12 @@ void fui_page_open(void)
 void fui_page_close(void)
 {
 	fui.st.exits++;
-	if (!fui.edit)
-		return;
-	fui.edit = false;
-	fovea_log_info(&fovea_ui_log, "edit of %s dropped", fui.opts[fui.cursor]->name);
+	if (fui.edit) {
+		fui.edit = false;
+		fovea_log_info(&fovea_ui_log, "edit of %s dropped", fui.opts[fui.cursor]->name);
+	}
+	if (fui.sub)
+		fui_page_leave();
 }
 
 int fui_prepare(void)
@@ -243,8 +316,8 @@ int fui_prepare(void)
 		return FOVEA_UI_EBUSY;
 	r = fui_collect(fovea_cfg_start, fovea_cfg_end);
 	if (r)
-		fovea_log_err(&fovea_ui_log, "no option with a group, or more than %u",
-			       FOVEA_UI_OPTS_MAX);
+		fovea_log_err(&fovea_ui_log, "no option with a group, a list of more than %u "
+			       "rows, or more than %u pages", FOVEA_UI_OPTS_MAX, FUI_LINKS_MAX);
 	return r;
 }
 

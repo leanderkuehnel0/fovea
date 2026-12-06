@@ -15,7 +15,9 @@
 #define FOVEA_UI_OPTS_MAX 20u		/* rows of the stock list's data slot */
 
 #define FOVEA_UI_EAGAIN (-1)		/* GUI not in live view or playback, or no language yet */
-#define FOVEA_UI_EOPTS (-2)		/* no option has a group, or more than FOVEA_UI_OPTS_MAX do */
+#define FOVEA_UI_EOPTS (-2)		/* no option has a group, a list (the main list or a group's
+					   page) has more than FOVEA_UI_OPTS_MAX rows, or more than 2
+					   groups have a page */
 #define FOVEA_UI_ESTOCK (-4)		/* a stock GUI word differs (logged): nothing patched */
 #define FOVEA_UI_EBUSY (-5)		/* already installed */
 
@@ -29,6 +31,7 @@ struct fovea_ui_stats {
 				   events passed to the menu app's default handler) */
 	uint32_t ignored;	/* events mapped but not used (E-M10 II: key releases) */
 	uint32_t sets, set_fail;	/* fovea_cfg_set from the page */
+	uint32_t pages;			/* pages opened from their row */
 	uint32_t publishes, publish_fail;	/* gui_data_set of the list slot; fail = returned 0
 					   (E-M10 II: not 1) */
 	/* E-PL3 only */

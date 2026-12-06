@@ -16,10 +16,12 @@ enum fovea_cfg_type {
 	FOVEA_CFG_ENUM,
 };
 
-/* A UI page. label: ASCII, at most 15 characters. */
+/* A group of rows on the settings page. label: ASCII, at most 15 characters. */
 struct fovea_cfg_group {
 	const char *label;
 	uint8_t order;
+	bool page;			/* shown as one row that opens a page of its own (ui.md) */
+	bool global;			/* its options are in no profile (profiles below) */
 };
 
 struct fovea_cfg_opt;
@@ -47,6 +49,9 @@ struct fovea_cfg_opt {
 #define FOVEA_CFG_RAW 1024u		/* lines carried verbatim (unknown names, invalid values) */
 #define FOVEA_CFG_SAVE_MS 2000u	/* the saver writes this long after the last change */
 
+#define FOVEA_CFG_PROFILES 4u		/* profile n is written as lines "p<n+1>:name=value" */
+#define FOVEA_CFG_PROFILE_OPTS 20u	/* profiled options; later ones stay global (logged) */
+
 #define FOVEA_CFG_SLOT0 "C:\\FOVEA.CF0"
 #define FOVEA_CFG_SLOT1 "C:\\FOVEA.CF1"
 #define FOVEA_CFG_IMPORT "C:\\FOVEA.CFG"
@@ -57,10 +62,11 @@ struct fovea_cfg_opt {
 /*
  * Declarations, file scope. `sym` becomes `int32_t sym` (the value) and `fovea_cfg_<sym>` (the
  * descriptor, in .fovea_cfg). Trailing arguments are extra designated initializers, e.g.
- * `.on_change = fn`.
+ * `.on_change = fn`, or `.page = true` for a group.
  */
-#define FOVEA_CFG_GROUP(sym, lbl, ord) \
-	const struct fovea_cfg_group sym = { .label = (lbl), .order = (ord) }
+#define FOVEA_CFG_GROUP(sym, lbl, ord, ...)						\
+	const struct fovea_cfg_group sym = { .label = (lbl), .order = (ord) __VA_OPT__(, )	\
+					     __VA_ARGS__ }
 
 #define __FOVEA_CFG_OPT(sym, nm, lbl, grp, typ, d, lo, hi, st, ...)			\
 	int32_t sym = (d);								\
@@ -89,6 +95,7 @@ struct fovea_cfg_opt {
 #define FOVEA_CFG_ECONTEXT	(-7)	/* called on CPU1 */
 #define FOVEA_CFG_EBUSY	(-8)	/* another save runs, or init was already done */
 #define FOVEA_CFG_ETASK	(-9)	/* the saver task could not be created */
+#define FOVEA_CFG_ENOENT	(-10)	/* the profile holds no value */
 
 /*
  * Checks the declarations, loads the newer valid slot and applies it, then applies and schedules
@@ -109,6 +116,23 @@ int fovea_cfg_set(const struct fovea_cfg_opt *o, int32_t v);
 int fovea_cfg_save(void);
 bool fovea_cfg_dirty(void);
 
+/*
+ * Profiles (config.md 3): FOVEA_CFG_PROFILES saved copies of the profiled options, the options
+ * in a group that is not global (the first FOVEA_CFG_PROFILE_OPTS of them). Stored in the same
+ * file. CPU0 task context only, as fovea_cfg_set (FOVEA_CFG_ECONTEXT on CPU1).
+ */
+bool fovea_cfg_profiled(const struct fovea_cfg_opt *o);
+/* Copies the profiled options' values into profile n (0-based) and marks the config dirty:
+   0, FOVEA_CFG_EINVAL (n) or FOVEA_CFG_ECONTEXT. */
+int fovea_cfg_profile_store(unsigned int n);
+/* Sets each option profile n holds with fovea_cfg_set (on_change runs here): the number of
+   values it holds, FOVEA_CFG_ENOENT if none, FOVEA_CFG_EINVAL (n) or FOVEA_CFG_ECONTEXT. */
+int fovea_cfg_profile_recall(unsigned int n);
+/* Empties profile n and marks the config dirty: 0, FOVEA_CFG_EINVAL or FOVEA_CFG_ECONTEXT. */
+int fovea_cfg_profile_clear(unsigned int n);
+/* Profile n holds at least one value. */
+bool fovea_cfg_profile_has(unsigned int n);
+
 /* Iteration in link order. */
 extern const struct fovea_cfg_opt fovea_cfg_start[], fovea_cfg_end[];
 #define fovea_cfg_for_each(o) for ((o) = fovea_cfg_start; (o) < fovea_cfg_end; (o)++)
@@ -127,7 +151,8 @@ struct fovea_cfg_stats {
 	uint32_t seq;			/* its sequence number */
 	uint8_t slot_state[2];		/* enum fovea_cfg_slot_state, at the last load */
 	uint32_t slot_seq[2];
-	uint32_t applied;		/* lines applied at the last load (slot and import) */
+	uint32_t applied;		/* lines applied at the last load (slot and import), profile
+					   lines included */
 	uint32_t invalid;		/* known names with a bad value: default used, line carried */
 	uint32_t unknown;		/* unknown names: carried */
 	uint32_t duplicates;		/* names seen again in the same file: the last wins */
@@ -141,6 +166,7 @@ struct fovea_cfg_stats {
 	int32_t last_remove;		/* rpc_fremove result of the last save */
 	uint32_t last_bytes;		/* bytes of the last completed save */
 	uint32_t gate_holds;		/* saves or loads held by a closed card gate */
+	uint8_t profiles;		/* bit n: profile n holds values */
 };
 
 void fovea_cfg_get_stats(struct fovea_cfg_stats *out);

@@ -141,7 +141,7 @@ static unsigned int fui_screen_key(unsigned int c, unsigned int param, void *app
 		fw_call_menu_app_pop(FW_MENU_APP_POP_FN, app, FUI_POP_CANCEL);
 		return 0;
 	}
-	if (r == FUI_REDRAW)
+	if (r == FUI_REDRAW || r == FUI_RELIST)
 		d = fui_publish();
 	if (dial)
 		fovea_log_dbg(&fovea_ui_log, "dial %04x param %08x -> cursor %u value %d", c, param,

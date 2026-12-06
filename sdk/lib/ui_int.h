@@ -22,6 +22,8 @@
 #define FUI_DIAL_STEPS 10
 
 #define FUI_PAGE_ROWS 7
+#define FUI_GROUPS_MAX FOVEA_UI_OPTS_MAX
+#define FUI_LINKS_MAX 2			/* groups shown as a page of their own */
 #define FUI_VALUE_LEN 15		/* u16 incl. the NUL */
 #define FUI_LABEL_LEN 16		/* cfg labels: at most 15 characters */
 
@@ -94,12 +96,18 @@ enum fui_result {
 	FUI_NONE,			/* nothing changed */
 	FUI_REDRAW,
 	FUI_LEAVE,			/* MENU: back to the Custom list */
+	FUI_RELIST,			/* another list: new titles, then redraw */
 };
 
 struct fui_state {
-	/* page model (GUI task) */
+	/* page model (GUI task): the rows of the list on screen; a link row is an option without
+	   a value whose group is the page it opens */
 	const struct fovea_cfg_opt *opts[FOVEA_UI_OPTS_MAX];
 	unsigned int nopts, cursor;
+	const struct fovea_cfg_opt *begin, *end;	/* the option table */
+	const struct fovea_cfg_group *sub;	/* the page on screen, NULL: the main list */
+	unsigned int main_cursor;		/* the main list's cursor while a page is open */
+	struct fovea_cfg_opt links[FUI_LINKS_MAX];
 	bool edit;
 	int32_t edit_val;
 	uint32_t fails_at_open;		/* cfg save_fail when the page opened */
@@ -145,7 +153,7 @@ struct fui_expect {
 bool fui_count_core(void);
 /* Bookkeeping of opening the page: counter, cfg save failures so far, no edit, saved. */
 void fui_page_open(void);
-/* Bookkeeping of closing it: counter, a pending edit dropped (logged). */
+/* Bookkeeping of closing it: counter, a pending edit dropped (logged), back to the main list. */
 void fui_page_close(void);
 /* fovea_ui_install's start: FOVEA_UI_EBUSY once installed, else the list from the registered
    options (FOVEA_UI_EOPTS logged). */
@@ -155,7 +163,8 @@ bool fui_check_words(const struct fui_expect *tab, unsigned int n);
 /* fovea_ui_tick's part on every body: fui.unsaved, its change to "not saved" logged. */
 void fui_tick_unsaved(void);
 
-/* Fills the list from the options in [begin, end): 0 or FOVEA_UI_EOPTS. */
+/* Fills the main list from the options in [begin, end) and checks every page's list: 0 or
+   FOVEA_UI_EOPTS. */
 int fui_collect(const struct fovea_cfg_opt *begin, const struct fovea_cfg_opt *end);
 enum fui_result fui_key(unsigned int code);
 enum fui_result fui_dial(int n);

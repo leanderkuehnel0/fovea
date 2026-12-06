@@ -39,6 +39,8 @@ FOVEA_CFG_ENUM(sym, name, label, group, def, names, ...);        /* names: const
 | `fovea_cfg_set(o, v)` | CPU0 task only | 0, `EINVAL` (range), `ECONTEXT` (CPU1) |
 | `fovea_cfg_save()` | CPU0 task | write now if dirty: 0, `ENOCARD`, `EIO`, `ENOSPC`, `EBUSY` |
 | `fovea_cfg_dirty()`, `fovea_cfg_for_each(o)`, `fovea_cfg_get_stats()` | any CPU0 context | |
+| `fovea_cfg_profile_store(n)` / `_recall(n)` / `_clear(n)` | CPU0 task only | 0 (recall: values set), `ENOENT` (recall of an empty profile), `EINVAL` (n), `ECONTEXT` |
+| `fovea_cfg_profile_has(n)`, `fovea_cfg_profiled(o)` | any CPU0 context | |
 
 Reading: code reads the `int32_t` directly, any context, either core. CPU1 sees a change late
 (own cache); a module that needs it there promptly copies it into `FOVEA_SHARED` state in
@@ -53,6 +55,18 @@ All mutable state is one `struct fcfg_state`: dirty counters, slot and seq of th
 (`FOVEA_CFG_BUF`, 4 KiB). At most `FOVEA_CFG_OPTS_MAX` (128) options; names <= 23 printable
 ASCII characters without `=`, labels <= 15; duplicates, ranges, defaults and enum names are checked
 at init (`EDECL`, logged; nothing is loaded or saved then).
+
+Groups take designated initializers too: `.page = true` shows the group as one row that opens a
+page of its own (`ui.md`), `.global = true` keeps its options out of the profiles.
+
+**Profiles** (`FOVEA_CFG_PROFILES` = 4): saved copies of the *profiled* options, every option in
+a group that is not global (options without a group are global; only the first
+`FOVEA_CFG_PROFILE_OPTS` = 20 are profiled, more is logged E at init; `projects/main` has 16). `store(n)` copies their
+live values into profile n, `recall(n)` sets each value the profile holds through
+`fovea_cfg_set` (range check, `on_change`, dirty only if something changes), `clear(n)` empties it.
+A profile that was never stored holds nothing and its recall changes nothing (`ENOENT`). They
+exist for a plugin that ties settings to something outside it, as `projects/main` ties them to the
+camera's Mysets (`myset.md`). 340 B of `.bss`.
 
 Usage: `sdk/projects/main`.
 
@@ -70,6 +84,8 @@ crc=8A7B3C1D
 
 - Line 1: format version and sequence number. Then `name=value` lines: bool `on`/`off`, enum by
   name, int in decimal. Last line: CRC-32 (zlib) of every byte before it. `\n` line ends.
+- After the options, each profile that holds values: `p<n>:name=value` (n = 1..4, the same value
+  syntax), e.g. `p1:main.film.look=nineties`.
 - **Load:** both files are read (one `"r"` open each into the 4 KiB buffer; a file of 4 KiB or more
   is invalid, one whose `rpc_fread` fails is unreadable, logged E). Valid = CRC line at the very
   end matches and the header parses. The valid file with the higher seq wins (wrap-safe compare).
@@ -98,6 +114,11 @@ crc=8A7B3C1D
   saver loads at the first open gate, and options set meanwhile keep their RAM value. Once a USB
   cable was seen the gate stays closed until power-off (README, card gate): changes made after
   that, or still unsaved then, are lost at power-off.
+- **Profile lines** go through the same parser: a line for an option that is not profiled (unknown,
+  or now in a global group) is carried, as is one with a bad value (that value is not held). A
+  profile stored or cleared since boot ignores its lines in a late load. A store or clear drops
+  the profile's carried lines: the profile is replaced as a whole. A build without profiles
+  carries every profile line as an unknown name (1 KiB at most, else it refuses to save).
 - **Import:** `C:\FOVEA.CFG` (plain `name=value` lines, no header or CRC, `\r\n` allowed) is read
   after the slots and applied with the same parser (unknown names are carried as in a slot), marks
   the config dirty and is deleted after the next completed save. One of 4 KiB or more, or one whose

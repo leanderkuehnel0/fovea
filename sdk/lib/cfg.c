@@ -1,7 +1,7 @@
 /*
  * Plugin configuration (sdk/docs/config.md): declaration checks, load and apply (two CRC slots
- * plus the one-shot import, one line parser for all three), carried lines, the save and its
- * saver task. CPU0 task context only; fovea_cfg_set refuses CPU1.
+ * plus the one-shot import, one line parser for all three), carried lines, profiles, the save and
+ * its saver task. CPU0 task context only; fovea_cfg_set and the profile calls refuse CPU1.
  */
 #include "cfg.h"
 #include "log.h"
@@ -19,6 +19,7 @@
 #define FCFG_MS(ms) ((ms) * 1000u)
 #define FCFG_READ_NOFILE (-1)		/* fcfg_read: the file cannot be opened */
 #define FCFG_READ_EIO (-2)		/* fcfg_read: rpc_fread failed */
+#define FCFG_PROF_PREFIX 3u		/* "p1:" before the option name of a profile line */
 
 struct fcfg_state {
 	bool ready;			/* init done, declarations good */
@@ -36,6 +37,10 @@ struct fcfg_state {
 	unsigned int out_len;		/* format: bytes in buf, > FOVEA_CFG_BUF - 1 once full */
 	struct fovea_cfg_stats st;
 	uint8_t touched[FOVEA_CFG_OPTS_MAX];	/* set since boot: the RAM value beats the file */
+	/* profile n holds value prof_val[n][i] of profiled option i if bit i of prof_has[n] */
+	int32_t prof_val[FOVEA_CFG_PROFILES][FOVEA_CFG_PROFILE_OPTS];
+	uint32_t prof_has[FOVEA_CFG_PROFILES];
+	bool prof_touched[FOVEA_CFG_PROFILES];	/* stored or cleared since boot: beats the file */
 	char raw[FOVEA_CFG_RAW];	/* carried lines, '\n'-terminated */
 	char buf[FOVEA_CFG_BUF];	/* file text */
 };
@@ -256,11 +261,9 @@ static bool fcfg_parse_value(const struct fovea_cfg_opt *o, const char *s, unsig
 	}
 }
 
-/* The value as the file shows it: "on"/"off", the enum name, decimal. */
-static const char *fcfg_str(const struct fovea_cfg_opt *o, char buf[FCFG_DEC_MAX])
+/* Value v of o as the file shows it: "on"/"off", the enum name, decimal. */
+static const char *fcfg_str(const struct fovea_cfg_opt *o, int32_t v, char buf[FCFG_DEC_MAX])
 {
-	int32_t v = *o->value;
-
 	if (o->type == FOVEA_CFG_BOOL && (v == 0 || v == 1))
 		return v ? "on" : "off";
 	if (o->type == FOVEA_CFG_ENUM && fcfg_in_range(o, v))
@@ -276,6 +279,42 @@ static void fcfg_store(const struct fovea_cfg_opt *o, int32_t v)
 	*o->value = v;
 	if (old != v && o->on_change)
 		o->on_change(o, old);
+}
+
+/* --- profile membership --- */
+
+/* o is in a group that is not global; the first FOVEA_CFG_PROFILE_OPTS such are profiled. */
+static bool fcfg_prof_member(const struct fovea_cfg_opt *o)
+{
+	return o->group && !o->group->global;
+}
+
+/* Index of o among the profiled options, -1 if it is not profiled. */
+static int fcfg_prof_index(const struct fovea_cfg_opt *o)
+{
+	const struct fovea_cfg_opt *p;
+	int i = 0;
+
+	if (!fcfg_prof_member(o))
+		return -1;
+	for (p = fovea_cfg_start; p < o; p++)
+		if (fcfg_prof_member(p))
+			i++;
+	return i < (int)FOVEA_CFG_PROFILE_OPTS ? i : -1;
+}
+
+bool fovea_cfg_profiled(const struct fovea_cfg_opt *o)
+{
+	return fcfg_is_opt(o) && fcfg_prof_index(o) >= 0;
+}
+
+/* line[0..len) starts with "p<k>:", k 1..FOVEA_CFG_PROFILES: profile k - 1, else -1. */
+static int fcfg_prof_of(const char *line, unsigned int len)
+{
+	if (len < FCFG_PROF_PREFIX || line[0] != 'p' || line[2] != ':' || line[1] < '1' ||
+	    line[1] > (char)('0' + FOVEA_CFG_PROFILES))
+		return -1;
+	return line[1] - '1';
 }
 
 /* --- declarations --- */
@@ -314,6 +353,7 @@ static bool fcfg_opt_ok(const struct fovea_cfg_opt *o)
 static int fcfg_check_decls(void)
 {
 	const struct fovea_cfg_opt *o, *p;
+	unsigned int members = 0;
 	int ret = 0;
 
 	if (fcfg_count() > FOVEA_CFG_OPTS_MAX) {
@@ -321,6 +361,9 @@ static int fcfg_check_decls(void)
 		return FOVEA_CFG_EDECL;
 	}
 	fovea_cfg_for_each(o) {
+		if (fcfg_prof_member(o) && ++members == FOVEA_CFG_PROFILE_OPTS + 1)
+			fovea_log_err(&fcfg_mod, "more than %u profiled options: %s and later "
+				       "ones are in no profile", FOVEA_CFG_PROFILE_OPTS, o->name);
 		if (!fcfg_opt_ok(o)) {
 			fovea_log_err(&fcfg_mod, "option %u (%s): bad declaration (name <= %u, "
 				       "label <= %u, def in range, enum names)",
@@ -402,6 +445,38 @@ static bool fcfg_seen(unsigned int start, unsigned int end, const char *name, un
 	return false;
 }
 
+/* A profile line "p<n+1>:name=value" of len bytes, '=' at eq. */
+static void fcfg_apply_prof(int n, const char *line, unsigned int len, unsigned int eq)
+{
+	const struct fovea_cfg_opt *o = fcfg_find(line + FCFG_PROF_PREFIX, eq - FCFG_PROF_PREFIX);
+	int i = o ? fcfg_prof_index(o) : -1;
+	int32_t v;
+
+	if (fcfg.prof_touched[n]) {
+		fcfg_log_line(FOVEA_LOG_INFO, "profile set since boot, file line ignored: ", line,
+			      len);
+		return;
+	}
+	if (i < 0) {
+		fcfg.st.unknown++;
+		fcfg_log_line(FOVEA_LOG_INFO, "no profiled option, carried: ", line, len);
+		fcfg_raw_put(line, len, eq);
+		return;
+	}
+	if (!fcfg_parse_value(o, line + eq + 1, len - eq - 1, &v)) {
+		fcfg.st.invalid++;
+		fcfg_log_line(FOVEA_LOG_WARN, "invalid profile value, not held, line carried: ",
+			      line, len);
+		fcfg_raw_put(line, len, eq);
+		fcfg.prof_has[n] &= ~(1u << i);
+		return;
+	}
+	fcfg_raw_drop(line, eq);
+	fcfg.st.applied++;
+	fcfg.prof_val[n][i] = v;
+	fcfg.prof_has[n] |= 1u << i;
+}
+
 /* Applies one line buf[p..q) of the text that starts at `start`. */
 static void fcfg_apply_line(unsigned int start, unsigned int p, unsigned int q)
 {
@@ -409,6 +484,7 @@ static void fcfg_apply_line(unsigned int start, unsigned int p, unsigned int q)
 	const struct fovea_cfg_opt *o;
 	unsigned int len = q - p, eq;
 	int32_t v;
+	int n;
 
 	if (len && line[len - 1] == '\r')
 		len--;
@@ -424,6 +500,11 @@ static void fcfg_apply_line(unsigned int start, unsigned int p, unsigned int q)
 	if (fcfg_seen(start, p, line, eq)) {
 		fcfg.st.duplicates++;
 		fcfg_log_line(FOVEA_LOG_WARN, "name repeated, the last wins: ", line, len);
+	}
+	n = fcfg_prof_of(line, eq);
+	if (n >= 0) {
+		fcfg_apply_prof(n, line, len, eq);
+		return;
 	}
 	o = fcfg_find(line, eq);
 	if (!o) {
@@ -683,8 +764,25 @@ static unsigned int fcfg_format(uint32_t seq)
 			continue;
 		fcfg_out_str(o->name);
 		fcfg_out("=", 1);
-		fcfg_out_str(fcfg_str(o, s));
+		fcfg_out_str(fcfg_str(o, *o->value, s));
 		fcfg_out("\n", 1);
+	}
+	for (unsigned int n = 0; n < FOVEA_CFG_PROFILES; n++) {
+		const char tag[FCFG_PROF_PREFIX] = { 'p', (char)('1' + n), ':' };
+		unsigned int i = 0;
+
+		fovea_cfg_for_each(o) {
+			if (!fcfg_prof_member(o) || i >= FOVEA_CFG_PROFILE_OPTS)
+				continue;
+			if (fcfg.prof_has[n] & 1u << i) {
+				fcfg_out(tag, FCFG_PROF_PREFIX);
+				fcfg_out_str(o->name);
+				fcfg_out("=", 1);
+				fcfg_out_str(fcfg_str(o, fcfg.prof_val[n][i], s));
+				fcfg_out("\n", 1);
+			}
+			i++;
+		}
 	}
 	fcfg_out_raw();
 	if (fcfg.out_len + FCFG_CRC_LINE > FOVEA_CFG_BUF - 1)
@@ -863,6 +961,97 @@ int fovea_cfg_set(const struct fovea_cfg_opt *o, int32_t v)
 	return 0;
 }
 
+/* --- profiles --- */
+
+static int fcfg_prof_check(unsigned int n, const char *what)
+{
+	if (FOVEA_CORE_ID() != 0) {
+		fovea_log_err(&fcfg_mod, "profile %s %u on CPU1 refused", what, n);
+		return FOVEA_CFG_ECONTEXT;
+	}
+	return n < FOVEA_CFG_PROFILES ? 0 : FOVEA_CFG_EINVAL;
+}
+
+/* Drops every carried line of profile n: a store or clear replaces the whole profile. */
+static void fcfg_prof_drop_raw(unsigned int n)
+{
+	unsigned int p = 0, q;
+
+	while (p < fcfg.raw_len) {
+		for (q = p; fcfg.raw[q] != '\n'; q++)
+			;
+		if (fcfg_prof_of(fcfg.raw + p, q - p) != (int)n) {
+			p = q + 1;
+			continue;
+		}
+		memmove(fcfg.raw + p, fcfg.raw + q + 1, fcfg.raw_len - (q + 1));
+		fcfg.raw_len -= q + 1 - p;
+	}
+}
+
+static void fcfg_prof_replace(unsigned int n, uint32_t has)
+{
+	fcfg.prof_has[n] = has;
+	fcfg.prof_touched[n] = true;
+	fcfg_prof_drop_raw(n);
+	fcfg_mark_dirty();
+}
+
+int fovea_cfg_profile_store(unsigned int n)
+{
+	const struct fovea_cfg_opt *o;
+	unsigned int i = 0;
+	int r = fcfg_prof_check(n, "store");
+
+	if (r)
+		return r;
+	fovea_cfg_for_each(o) {
+		if (!fcfg_prof_member(o) || i >= FOVEA_CFG_PROFILE_OPTS)
+			continue;
+		fcfg.prof_val[n][i++] = *o->value;
+	}
+	fcfg_prof_replace(n, (1u << i) - 1u);
+	fovea_log_info(&fcfg_mod, "profile %u stored: %u values", n + 1, i);
+	return 0;
+}
+
+int fovea_cfg_profile_recall(unsigned int n)
+{
+	const struct fovea_cfg_opt *o;
+	unsigned int i = 0;
+	int r = fcfg_prof_check(n, "recall"), held = 0;
+
+	if (r)
+		return r;
+	if (!fcfg.prof_has[n])
+		return FOVEA_CFG_ENOENT;
+	fovea_cfg_for_each(o) {
+		if (!fcfg_prof_member(o) || i >= FOVEA_CFG_PROFILE_OPTS)
+			continue;
+		if (fcfg.prof_has[n] & 1u << i && !fovea_cfg_set(o, fcfg.prof_val[n][i]))
+			held++;
+		i++;
+	}
+	fovea_log_info(&fcfg_mod, "profile %u recalled: %d values", n + 1, held);
+	return held;
+}
+
+int fovea_cfg_profile_clear(unsigned int n)
+{
+	int r = fcfg_prof_check(n, "clear");
+
+	if (r)
+		return r;
+	fcfg_prof_replace(n, 0);
+	fovea_log_info(&fcfg_mod, "profile %u cleared", n + 1);
+	return 0;
+}
+
+bool fovea_cfg_profile_has(unsigned int n)
+{
+	return n < FOVEA_CFG_PROFILES && fcfg.prof_has[n];
+}
+
 /* --- init and the saver task --- */
 
 int fovea_cfg_init(void)
@@ -929,4 +1118,7 @@ void fovea_cfg_get_stats(struct fovea_cfg_stats *out)
 {
 	*out = fcfg.st;
 	out->raw_bytes = fcfg.raw_len;
+	out->profiles = 0;
+	for (unsigned int n = 0; n < FOVEA_CFG_PROFILES; n++)
+		out->profiles |= (fcfg.prof_has[n] != 0) << n;
 }

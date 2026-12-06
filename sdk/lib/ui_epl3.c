@@ -124,12 +124,10 @@ static void fui_lang_apply(uint32_t arr)
 	fui.lang_arr = arr;
 }
 
-/* Borrowed id k's string while lent, 0 if k is not lent. */
+/* Borrowed id k's string when lent (a row of any list). */
 static uint32_t fui_lent_string(unsigned int k)
 {
-	if (k == FUI_TITLE_UNSAVED)
-		return (uint32_t)fui_s_unsaved;
-	return k < fui.nopts ? (uint32_t)fui.labels[k] : 0;
+	return k == FUI_TITLE_UNSAVED ? (uint32_t)fui_s_unsaved : (uint32_t)fui.labels[k];
 }
 
 void fui_lang_lend(uint32_t arr)
@@ -143,12 +141,12 @@ void fui_lang_lend(uint32_t arr)
 		fui.labels[k][i] = 0;
 	}
 	for (unsigned int k = 0; k < FUI_BORROWED; k++) {
-		uint32_t a = arr + 4 * fui_borrowed_ids[k], s = fui_lent_string(k);
+		uint32_t a = arr + 4 * fui_borrowed_ids[k];
 
-		if (!s)
+		if (k >= fui.nopts && k != FUI_TITLE_UNSAVED)
 			continue;
 		fui.lent_orig[k] = fovea_rd32(a);
-		fovea_wr32(a, s);
+		fovea_wr32(a, fui_lent_string(k));
 	}
 	fui.lent_arr = arr;
 	fui.st.lends++;
@@ -160,10 +158,11 @@ void fui_lang_return(void)
 
 	if (!arr)
 		return;
+	/* every id holding one of our strings, whatever list lent it */
 	for (unsigned int k = 0; k < FUI_BORROWED; k++) {
-		uint32_t a = arr + 4 * fui_borrowed_ids[k], s = fui_lent_string(k);
+		uint32_t a = arr + 4 * fui_borrowed_ids[k];
 
-		if (s && fovea_rd32(a) == s)
+		if (fovea_rd32(a) == fui_lent_string(k))
 			fovea_wr32(a, fui.lent_orig[k]);
 	}
 	fui.lent_arr = 0;
@@ -324,7 +323,14 @@ unsigned int fui_on_key(void *sm, unsigned int code, unsigned int p, void *p2)
 		fovea_log_dbg(&fovea_ui_log, "key %04x: back", c);
 		return fui_back_to_list();
 	}
-	if (r == FUI_REDRAW)
+	if (r == FUI_RELIST) {
+		uint32_t arr = fui.lent_arr;
+
+		fui_lang_return();
+		if (arr)
+			fui_lang_lend(arr);
+	}
+	if (r == FUI_REDRAW || r == FUI_RELIST)
 		d = fui_publish();
 	if (!dial)
 		fovea_log_dbg(&fovea_ui_log, "key %04x -> %d: cursor %u, data_set %d", c, r,

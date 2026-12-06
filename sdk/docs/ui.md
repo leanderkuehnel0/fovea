@@ -30,6 +30,14 @@ table is the cfg library's.
   Back MENU                    Set OK     stock footer
 ```
 
+**Pages:** a group declared with `.page = true` (`config.md` 2) is not listed with its options:
+the main list shows one row for it, the group's label with the value `>`. OK or RIGHT on that row
+switches the list to the group's options (cursor on the first); MENU there goes back to the main
+list with the cursor on the row, MENU on the main list leaves as before. Each list has at most 20
+rows and the main list at most `FUI_LINKS_MAX` (2) page rows (`EOPTS` at install). Leaving the
+settings page from a group's page reopens it on the main list. The borrowed titles follow the list
+on screen: a switch gives every lent id back and lends the new list's.
+
 How:
 
 - The page stays on the panel of the Custom list. Entry, every key that changes something, and
@@ -77,11 +85,12 @@ reference user.
 | key | BOOL row | ENUM row | INT row | INT in edit mode |
 | --- | --- | --- | --- | --- |
 | UP / DOWN | cursor (wraps last <-> first) | | | ignored |
+| OK / RIGHT on a page row | open the group's page | | | |
 | OK | toggle | next name (wraps) | enter edit mode | leave, `cfg_set` |
 | RIGHT | toggle | next name (wraps) | enter edit mode | + `step`, clamped to min..max |
 | LEFT | toggle | previous name (wraps) | - | - `step`, clamped |
 | dials 0x9031 / 0x9032, n steps | cursor by n (wraps) | cursor | cursor | + n x 10 x `step`, clamped |
-| MENU | back to the Custom list | back | back | cancel the edit |
+| MENU | back to the Custom list (on a group's page: back to the main list) | back | back | cancel the edit |
 
 - No pop-ups, no help text, no confirmations, no Defaults row: every value is edited in place.
 - The cursor is kept when the page is closed and opened again.
