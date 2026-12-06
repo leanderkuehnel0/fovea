@@ -55,3 +55,8 @@ cpu1_unproven = ["exif_serialize"]
 sources = ["main_peak.c", "main_peak_mark.c"]
 hooks = ["img_hw_start"]
 cpu1_unproven = ["img_hw_start"]
+
+# MySet (main_myset.c, the myset library): fovea's settings follow the camera's Mysets, and the
+# mode positions P/A/S/M can recall a Myset.
+[capabilities.myset]
+sources = ["main_myset.c"]

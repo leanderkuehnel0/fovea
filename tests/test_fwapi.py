@@ -385,18 +385,22 @@ def test_call_thunk_reads_gcc_arguments_after_the_target():
     ]
 
 
-def test_em10ii_slots_match_the_stock_image():
-    """A slot in the loaded image holds its stock value (the E-PL3 slots are all RAM words)."""
-    fw = unpack_firmware(stock_image("em10ii"))
+TOMLS = {"epl3": EPL3_TOML, "em10ii": EM10II_TOML}
+
+
+@pytest.mark.parametrize("camera", ["epl3", "em10ii"])
+def test_slots_in_the_image_match_the_stock_image(camera):
+    """A slot in the loaded image holds its stock value (slots in .bss are checked at run time)."""
+    fw = unpack_firmware(stock_image(camera))
     code = fw.blocks[fw.find_block("main-code-01")].body
-    base = TARGETS["em10ii"].load_addresses["main-code-01"]
+    base = TARGETS[camera].load_addresses["main-code-01"]
 
     def word(address: int) -> int:
         return int.from_bytes(code[address - base : address - base + 4], "little")
 
     slots = [
         s
-        for s in fwapi.load(EM10II_TOML).slots.values()
+        for s in fwapi.load(TOMLS[camera]).slots.values()
         if base <= s.address < base + len(code)
     ]
     assert slots

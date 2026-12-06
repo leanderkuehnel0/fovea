@@ -21,6 +21,7 @@ HUD's battery percentage (runs on the camera; no Fn override).
 | RAM holes the loader and plugins use | clean in two short camera runs; no long run |
 | callbacks (`FOVEA_CALLBACK`) | **works on the camera** through `lib/afc.c` (`projects/main`) |
 | slots (`FOVEA_SLOT_REPLACE`) | E-PL3: simulator only (`tests/test_sim.py`); E-M10 II: through the settings page below |
+| E-PL3 Myset library (`lib/myset.c`, `myset` capability), cfg profiles, settings sub-pages, and `projects/main`'s MySet page | simulator (`tests/test_sim.py` `myset` and `ui`, `tests/test_cfg_sim.py`); **on the camera** (E-PL3, 2026-12-06): menu saves and remap loads with their profiles (`docs/myset.md` 5) |
 | CPU1 worker (`fovea_cpu1_*`, `cpu1_sources`) | **works on the camera**: clean start/stop, first shown by a bird detector plugin that is no longer in this repository; `projects/main` runs its grain on it |
 | other thunks (`fw_OlyTaskCreate` from C, `fw_malloc`/`fw_free`, `fw_dcache_purge_all_irqsafe`, `fw_dbg_puts*`) | used on the camera by the libraries and plugins; `fw_dbg_puts*` output is invisible without the internal UART |
 | logging library (`lib/log*.c`) | **works on the camera**: init, `"a"` append, overflow counters, CPU1 ring, hook and console tee, flushes into standby. Not run: wake from standby, the 4 MiB cap. `fw_malloc` refuses more than 0x3FFC bytes |
@@ -235,6 +236,7 @@ cpu1_unproven = ["img_exec"]
 | `shot` | `fovea_disp_*`, `fovea_osd_*`, `fovea_frames_*`, `fovea_recfile_*`, `fovea_dram`, `fovea_cached`, `FOVEA_DISP_*`, `FOVEA_OSD_*`, `FOVEA_FRAMES_*` | `mov_img1_shadow`, `mov_disp_flip_tbl`, display registers, `disp_img3_*`, `frame_palette`, `gpi_*`, `osd_shadow`, `osd_palettes`, `recfile_*` |
 | `img_exec` | `FOVEA_IMG_*` (IMG_CTRL, IMG_PARAM offsets), `fovea_img_mode_class` | img_mode_class's table |
 | `peak` | `fovea_peak_*` (line pass after a live-view pass, its shadow patch), `fovea_ovl_*` (an alpha overlay layer), `fovea_disp_rear`, `fovea_lv_magnified`, `fovea_gui_still_lv`, `fovea_disp_lv_latched` | IMG_CTRL output offsets, `img_ctx_e2`, `img_lut_dirty`, `disp_img2_*`, `disp_hold_state`, `disp_upd_*`, `disp_layer_en`, `api_disp_Disp_LayerCustom`, `camtop_state`, `disp_dev`, `tslp_tsk`, `OlyTaskWakeup` |
+| `myset` | a library, `include/myset.h` (`docs/myset.md`): `fovea_myset_*` events and loads, `fovea_mode_dial` | the SettingController slots (`sdk_slots`), `setting_ctl_get`, `setting_get`, `api_modedial_get` |
 
 `projects/main` is written this way (`tests/test_plugin_build.py` fails on any `fw_`/`FW_` name in it).
 The test sees main's own files only: SDK headers main
@@ -501,6 +503,8 @@ the E-PL3:
 |---|---|---|
 | `appevent_hook1` / slot 0x605FD840 | `calls`, empty | `unsigned hook(unsigned event)`: returns the event, 0 swallows |
 | `usrset_change_cb` / slot 0x6034CCB4 | `calls`, stock 0x6EC0A5DB | `void cb(unsigned id)` after every setting change |
+| `custom_bank` / slots `setting_ctl_save_custom` 0x6EE3F5D0, `setting_ctl_clear_custom` 0x6EE3F5D4 | `calls`, stock 0x6EB8D82A / 0x6EB8D017 | `unsigned m(void *ctl, unsigned bank)`: the SettingController's Myset save and reset (vtable words in the code image; SDK slots of `lib/myset.c`) |
+| `custom_load` / slot `setting_ctl_load_custom` 0x6EE3F5D8 | `calls`, stock 0x6EB8D499 | `unsigned m(void *ctl, unsigned bank, unsigned cmd)`: its Myset load (SDK slot) |
 | `gui_action` | `calls` | `unsigned action(void *sm, unsigned code, unsigned p, void *p2)`: GUI state-machine action/entry/exit |
 | `cam_cnt_frame_cb` | `calls` | `void cb(unsigned unk, unsigned events, void *req)`: contrast client frame callback (request +0x2C; `lib/afc.c`) |
 | `cam_req_done_cb` | `calls` | `void cb(unsigned status, void *req)`: camera request done callback (request +0x28) |
@@ -755,6 +759,7 @@ payload. Loaders older than this format reject `FNL2` files as well.
 | `lib/hud.c` | HUD library: live-view text elements on OSD layer 1, drawn from the plugin's `cw_updateDisplay` hook; doc `docs/hud.md` |
 | `lib/hud_int.h`, `lib/hud_em10ii.c` | its per-camera parts: layer-1 handle layout, DRAM alias rules and live-view image ids per camera; the E-M10 II's visibility (INFO-screen property), output device and palette pick |
 | `lib/shot.c`, `lib/shot_pix.c`, `lib/shot_int.h` | screenshot library: the panel (live view and OSD layers) to `C:\SHOTnnnn.PPM` in strips, `shot_pix.c` the firmware-free pixel work; doc `docs/shot.md` |
+| `lib/myset.c` | Myset events and the mode dial, E-PL3 only: the SettingController's save, reset and load wrapped (SDK slots), an event queue, loads as the menu does; doc `docs/myset.md` |
 | `lib/precap_em10ii.c` | pre-capture, E-M10 II only (silent sequential H): injected full press, frames held in the Base sequence's slot wrappers, commit and cancel, slot install and restore, fail-safes; doc `docs/precap.md` |
 | `lib/ui.c`, `lib/ui_int.h` | settings page library, option core: one list of the cfg options, key and dial semantics, value text, and the page lifecycle both bodies share (open and close bookkeeping, install start, stock word check, "not saved" state); doc `docs/ui.md` |
 | `lib/ui_epl3.c` | its E-PL3 page: Custom J "Fovea" row, super state 0x0D, drawn by the stock menu list view from GUI data slot 0xF |

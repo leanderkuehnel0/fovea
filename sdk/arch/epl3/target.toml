@@ -9,14 +9,22 @@ max_size = 0x7A000                     # bytes the loader reads; the loader stac
 # Hooks the SDK binds itself, generated for every plugin; plugin.toml may not list them.
 # appevent_post: the event layer (sdk/lib/event.c, docs/event.md).
 sdk_hooks = ["appevent_post"]
+# Slots the SDK binds itself, generated for every plugin; plugin.toml may not list them. The Myset
+# library (lib/myset.c, docs/myset.md) wraps the settings controller's save, reset and load.
+sdk_slots = ["setting_ctl_save_custom", "setting_ctl_clear_custom", "setting_ctl_load_custom"]
+# The SDK's slots whose CPU1 scope is unproven, acknowledged: callers are GUI menu and button code,
+# CPU0 by static analysis; the Myset library counts calls on CPU1 and only passes them on.
+sdk_cpu1_unproven = ["setting_ctl_save_custom", "setting_ctl_clear_custom",
+		     "setting_ctl_load_custom"]
 # SDK features of this camera, each passed to every compile as -DFOVEA_HAS_<NAME>=1 (next to
 # FOVEA_TARGET_EPL3=1). cpu1: the CPU1 worker runtime (cpu1.c); plugin.toml cpu1_sources needs it.
 # event, key, hud, ui, afc: the library files of those features (lib/event.c, key.c, hud.c, ui.c,
 # afc.c + afc_sm.c; py/fovea/plugin.py LIB_CAPABILITIES) are built only for targets that list them.
 # afc, lens, batt, shot, img_exec, peak, exif: the groups of include/body.h this camera implements
 # (fovea_body.h); plugin.toml [capabilities.<name>] builds plugin files only where they exist.
+# myset: Myset events and the mode dial (lib/myset.c, include/myset.h).
 capabilities = ["cpu1", "event", "key", "hud", "ui", "afc", "lens", "batt", "shot", "img_exec", "peak",
-		"exif"]
+		"exif", "myset"]
 
 # The stock firmware the loader patch (loader/patch.toml) applies to; the image goes into firmware/.
 [stock]

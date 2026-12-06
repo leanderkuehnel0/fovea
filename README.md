@@ -41,6 +41,13 @@ The `main` plugin, mostly on the E-PL3:
 - Pre-capture on the E-M10 Mark II: while you half press, a silent burst keeps the last 6 frames,
   and the full press saves them with the shot
 
+**MySet** (E-PL3, new: first camera run done)
+- fovea's settings follow the camera's Mysets: saving a Myset saves the film look and the other
+  fovea settings with it, and recalling it brings them back.
+- The P, A, S and M modes can each recall a Myset instead, like the mode dial positions of later
+  Olympus bodies: step to the mode and pause for half a second. Each Myset shoots in the mode you
+  set for it (or the one it was saved in).
+
 Everything is configured on a settings page inside the camera's own menu.
 
 ## Supported cameras

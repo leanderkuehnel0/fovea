@@ -386,6 +386,38 @@ PROGRAMS = {
         ],
         "mocked": UI_MOCKED,
     },
+    "myset": {
+        "sources": [
+            SIM / "myset" / "test_myset.c",
+            PROJECTS / "main" / "main_myset.c",
+            SIM / "log" / "fw.S",
+            SIM / "cfg" / "fw.S",
+            SIM / "myset" / "fw.S",
+            SIM / "hooks" / "sim_start.S",
+        ],
+        # DRAM (the payload, the mocks, the stock methods at their addresses and the vtable words
+        # 0x6EE3F5D0.., the SDK slots of lib/myset.c), the timer, fat_mounted (0: the card gate
+        # is closed) and the GUI state.
+        "memory": [
+            DRAM_ALIAS,
+            TIMER,
+            POWERON,
+            region("0x6059c000,0x1000"),
+            region("0x60702000,0x1000"),
+        ],
+        "mocked": [
+            *UI_MOCKED[:-1],
+            "setting_get",
+            "api_modedial_get",
+            "ui_key_inject_level",
+            "setting_ctl_get",
+        ],
+        "ldflags": [
+            "-Wl,--section-start=.fw.stock_save=0x6eb8d82a",
+            "-Wl,--section-start=.fw.stock_clear=0x6eb8d017",
+            "-Wl,--section-start=.fw.stock_load=0x6eb8d499",
+        ],
+    },
     "cpu1": {
         "sources": [
             SIM / "cpu1" / "test_cpu1.c",

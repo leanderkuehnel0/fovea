@@ -1,8 +1,8 @@
 /*
  * main: the polished daily-use plugin. Starts logging, configuration and the HUD library,
  * binds the hook (main_hooks.c), installs the settings page (sdk/lib/ui.c) and runs every
- * feature's tick, the Fn override (main_fn.c) and the R/B swap's log (main_rbswap.c)
- * from one task loop; peaking (main_peak.c) has a task of its own. Log: C:\FOVEA.LOG;
+ * feature's tick, the Fn override (main_fn.c), the R/B swap's log (main_rbswap.c) and the
+ * MySet events and remap (main_myset.c, E-PL3) from one task loop; peaking (main_peak.c) has a task of its own. Log: C:\FOVEA.LOG;
  * options: C:\FOVEA.CF0/CF1. A target without the hud or event capability gets neither the
  * HUD nor the Fn override (MAIN_HUD).
  */
@@ -12,6 +12,7 @@
 #include "main_fdump.h"
 #include "main_grain.h"
 #include "main_halation.h"
+#include "main_myset.h"
 #include "main_trace.h"
 #include "main_panel.h"
 #include "main_peak.h"
@@ -72,11 +73,13 @@ static void main_log_apply(const struct fovea_cfg_opt *o, int32_t old);
 
 /*
  * Settings page order (groups by order, each group's rows in link order): Film 1 (main_film.c),
- * Buttons 2 (main_fn.c), Image 3 (main_rbswap.c), HUD 4, Shooting 5 (feat_precap.c), System 9:
- * the everyday rows first, diagnostics last.
+ * Buttons 2 (main_fn.c), Image 3 (main_rbswap.c), HUD 4, Shooting 5 (feat_precap.c), Lens 6
+ * (main_exif.c), MySet 7 (main_myset.c, a page of its own), System 9: the everyday rows first,
+ * diagnostics last.
  */
 FOVEA_CFG_GROUP(main_grp_hud, "HUD", 4);
-FOVEA_CFG_GROUP(main_grp_sys, "System", 9);
+/* diagnostics: the same in every MySet profile */
+FOVEA_CFG_GROUP(main_grp_sys, "System", 9, .global = true);
 FOVEA_CFG_ENUM(main_log_level, "main.log.level", "Log level", &main_grp_sys, 2, main_log_names,
 		.texts = main_log_texts, .on_change = main_log_apply);
 
@@ -96,6 +99,7 @@ static void main_log_apply(const struct fovea_cfg_opt *o, int32_t old)
 	main_grain_set_level(level);
 	main_halation_set_level(level);
 	main_peak_set_level(level);
+	main_myset_set_level(level);
 	if (o)
 		fovea_log_info(&main_log, "log level %s (was %s)", main_log_names[main_log_level],
 				main_log_names[old]);
@@ -302,6 +306,7 @@ static void main_status(const struct fovea_hud_stats *hs)
 	main_curve_status();
 	main_rgb_status();
 	main_exif_status();
+	main_myset_status();
 }
 
 void plugin_main(uint32_t load_base, uint32_t image_size)
@@ -313,6 +318,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 	fovea_log_info(&main_log, "main, load %08x size %x, log init %d", load_base,
 			image_size, r);
 	main_start_cfg();
+	main_myset_start();
 #if FOVEA_HAS_IMG_EXEC
 	main_start_img();
 #endif
@@ -348,6 +354,7 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 		main_curve_tick();
 		main_rgb_tick();
 		main_exif_tick();
+		main_myset_tick();
 		if (slow)
 			fovea_ui_tick();
 		for (unsigned int i = 0; main_st.drawing && main_feats[i]; i++)
