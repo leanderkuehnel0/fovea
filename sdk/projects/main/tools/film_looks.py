@@ -291,6 +291,13 @@ LOOKS = [
     # Clarity -18 and Texture -12 against Sharpening +38: sharpness 0. Its vignette (corners about
     # -63/255) left out.
     ("Nineties", "Nineties", "90S", "map:nineties", dict(contrast=0, sharpness=0, saturation=0)),
+    # A Lightroom "OK Computer" preset (Contrast -12, Highlights -18, Shadows +30, Whites +22,
+    # Blacks -12, a point curve lifting black to 12, Vibrance -18 Saturation -12, HSL muting every
+    # hue (yellow -55, purple and magenta -50) and lifting their luminance, colour grading cyan
+    # shadows 205/18, mids 185/10 and highlights 195/12, Dehaze -8) as Lightroom renders it on
+    # E-PL3 JPEGs: cold, cyan-grey, muted, warm lights neutral. Fitted (MAPPED) with the chart at
+    # 0.3, as Nineties; its Clarity -12 and Texture -5 leave sharpness at 0. No grain or vignette.
+    ("ColdStatic", "Cold Static", "COLD", "map:cold_static", dict(contrast=0, sharpness=0, saturation=0)),
     ("TealOrange", "Teal Orange", "TEAL",
      look(skin=(4, 1.40), foliage=(-35, 0.60)), dict(contrast=1)),
     ("Bleach", "Bleach Bypass", "BLCH",
@@ -329,7 +336,7 @@ GRAIN = {
     "Vision250D": (3, "fine"),
     "Gold200": 1, "Ultramax": 2, "Kodachrome": 1,
     "Ektachrome": 1, "Ektar100": (1, "fine"), "Velvia": 0, "Superia": 2, "Pro400H": 1, "ClassicNeg": 1, "Cinestill": (3, "coarse"),
-    "RoseMatte": 0, "CoralHaze": (3, "coarse"), "Nineties": (2, "coarse"), "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
+    "RoseMatte": 0, "CoralHaze": (3, "coarse"), "Nineties": (2, "coarse"), "ColdStatic": 0, "TealOrange": 1, "Bleach": 2, "Aerochrome": 2, "TriX": 3, "HP5": 2, "AcrosR": 1, "Ortho": 2,
 }
 
 # Halation per look (main_halation.c levels: 0 Off, 1 Weak, 2 Medium, 3 Strong), used while option

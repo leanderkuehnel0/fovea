@@ -323,7 +323,9 @@ A preset with image-adaptive tools (Dehaze, Highlights/Shadows) gives each photo
 response, which one curve cannot follow. Nineties (a "90s" preset with Dehaze -25): at the default
 chart weight 0.7 the six dark photos came out 3.6 lighter (Oklab L x100) than Lightroom's, worse
 than untouched; at 0.3 (`lr_fit.py ... nineties 0.3`) the photos fit 2.59 (untouched 5.02), the dark
-six 3.15, the chart 4.84 (11.76), and the held-out street 1.57 (6.43).
+six 3.15, the chart 4.84 (11.76), and the held-out street 1.57 (6.43). Cold Static ("OK Computer", Dehaze
+-8) at 0.3 too: photos 1.45 (6.14), chart 3.00 (13.29), the held-out street 1.77 (6.41); at 0.7 the
+street was 2.49.
 
 ### Exposure modes (IMG_PARAM +0x4F)
 
