@@ -1,0 +1,104 @@
+# Builds the main plugin and the fovea manager app for macOS, Windows and Linux. On a tag v*, the
+# apps and FOVEA.BIN go into the GitHub release of that tag (a draft: check it, then publish).
+name: manager
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  plugin:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Restore the mn10300 toolchain
+        id: toolchain
+        uses: actions/cache@v4
+        with:
+          path: toolchain/install
+          key: toolchain-${{ runner.os }}-${{ hashFiles('toolchain/build.sh') }}
+      - name: Build the toolchain (about 15 minutes, then cached)
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: toolchain/build.sh "$RUNNER_TEMP/dl" "$RUNNER_TEMP/build"
+      - name: Build the main plugin
+        run: |
+          uv run fovea plugin build sdk/projects/main -t epl3
+          uv run fovea payload info sdk/projects/main/build/epl3/FOVEA.BIN | tee info.txt
+          grep -q "loader     accepts" info.txt
+          uv run fovea looks list sdk/projects/main/build/epl3/FOVEA.BIN
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: sdk/projects/main/build/epl3/FOVEA.BIN
+          if-no-files-found: error
+
+  app:
+    needs: plugin
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: macos-arm64 }
+          - { os: windows-latest, name: windows-x64 }
+          # the oldest supported runner: the app then runs on older Linux systems too
+          - { os: ubuntu-22.04, name: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+          path: sdk/projects/main/build/epl3
+      - name: Qt's runtime libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+      - name: Build the app
+        run: uv run --extra manager --with pyinstaller pyinstaller packaging/manager.spec --noconfirm
+      - name: Self-test and archive (macOS)
+        if: runner.os == 'macOS'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          "dist/fovea manager.app/Contents/MacOS/fovea-manager" --self-test
+          ditto -c -k --keepParent "dist/fovea manager.app" "fovea-manager-${{ matrix.name }}.zip"
+      - name: Self-test and archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $p = Start-Process -FilePath dist/fovea-manager/fovea-manager.exe -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { exit 1 }
+          Compress-Archive -Path dist/fovea-manager -DestinationPath "fovea-manager-${{ matrix.name }}.zip"
+      - name: Self-test and archive (Linux)
+        if: runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          dist/fovea-manager/fovea-manager --self-test
+          tar -C dist -czf "fovea-manager-${{ matrix.name }}.tar.gz" fovea-manager
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.name }}
+          path: fovea-manager-${{ matrix.name }}.*
+          if-no-files-found: error
+
+  release:
+    needs: app
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: artifacts/*

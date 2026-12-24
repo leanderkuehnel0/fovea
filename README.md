@@ -28,6 +28,8 @@ The `main` plugin, mostly on the E-PL3:
 - Tone curves and a Color Chrome style effect on stills.
 - Film grain (fine or coarse) and halation on stills, added to the raw image before the camera
   develops it.
+- Your own looks from Lightroom presets and LUTs (`.cube`), and your choice of looks in your
+  build, with the fovea manager app or `fovea looks` (below).
 - The look's name goes into the photo's EXIF description, and a tag on screen shows the active look.
 - A quick panel on the Fn button to change look, strength, warmth and grain without the menu.
 
@@ -56,6 +58,29 @@ Everything is configured on a settings page inside the camera's own menu.
 |---|---|---|
 | Olympus PEN E-PL3 | body 1.6 | main target, everything above |
 | Olympus OM-D E-M10 Mark II | body 1.4 | partial: settings page, battery percentage, focus meter, pre-capture. No install guide yet |
+
+## The fovea manager app
+
+The easiest way in: the fovea manager (macOS, Windows, Linux) from the
+[releases](https://github.com/leanderkuehnel0/fovea/releases) patches the firmware update, lets
+you choose the film looks of your fovea, makes new ones from LUTs or Lightroom presets, and
+writes everything to the SD card. You still need the stock firmware file (step 1 below).
+
+1. **Firmware:** choose `OLY_E_086_1600_0000_0000.BIN` and the SD card, write the update, and
+   flash it as the app describes (step 4 below has the details). Once per camera.
+2. **Looks:** tick the looks you want, in the order you want them. *Add from LUT* fits a look to a
+   `.cube` file (Rec.709 creative LUTs, or Cineon print film LUTs such as Resolve's Film Looks),
+   *Add from Lightroom* to a preset, from a few E-PL3 photos and the same photos exported from
+   Lightroom Classic with the preset. The app shows the camera's picture, the source's and the
+   look's side by side, and how close the look comes.
+3. **Install:** writes `FOVEA.BIN` with your looks to the card, and removes the firmware update.
+
+fovea has room for 30 looks, 10 of them fitted ones (from Lightroom or a LUT). A fitted look's
+tone curves apply to photos; live view shows its colours only.
+
+The apps are not signed. On macOS, open the app with right-click > Open the first time; on
+Windows, choose *More info > Run anyway*. To run it from a checkout:
+`uv run --extra manager fovea-manager` (after building the plugin, step 5).
 
 ## Install on the E-PL3
 
@@ -121,6 +146,15 @@ Copy `sdk/projects/main/build/epl3/FOVEA.BIN` into the **root** of the card, not
 and switch the camera on.
 
 To update, build again and replace `FOVEA.BIN`. Nothing needs to be flashed again.
+
+To choose the looks of a built `FOVEA.BIN` without rebuilding, or to add your own, use
+`fovea looks`. `lut_fit.py` and `lr_fit.py` in `sdk/projects/main/tools` fit a look to a LUT or
+a Lightroom preset (their docstrings say how):
+
+```sh
+uv run fovea looks list sdk/projects/main/build/epl3/FOVEA.BIN
+uv run fovea looks set sdk/projects/main/build/epl3/FOVEA.BIN Portra400 Cinestill my_lut.json TriX -o FOVEA.BIN
+```
 
 ### Coming from fenykl
 

@@ -1,11 +1,16 @@
 """Cameras the plugin SDK builds for: one directory per camera in sdk/arch/ (sdk/README.md)."""
 
 import os
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-FOVEA_ROOT = Path(__file__).resolve().parents[2]
+# The checkout; in the manager app's bundle (packaging/manager.spec), the bundle, which keeps the
+# files it carries at their checkout paths.
+FOVEA_ROOT = (
+    Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
+)
 SDK = FOVEA_ROOT / "sdk"
 ARCH = SDK / "arch"
 TOOLCHAIN_INSTALL = FOVEA_ROOT / "toolchain" / "install"
