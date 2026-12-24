@@ -78,8 +78,9 @@ writes everything to the SD card. You still need the stock firmware file (step 1
 fovea has room for 30 looks, 10 of them fitted ones (from Lightroom or a LUT). A fitted look's
 tone curves apply to photos; live view shows its colours only.
 
-The apps are not signed. On macOS, open the app with right-click > Open the first time; on
-Windows, choose *More info > Run anyway*. To run it from a checkout:
+The apps are not signed. On macOS, try to open the app once, then allow it under *System Settings >
+Privacy & Security > Open Anyway* (macOS 14 and older: right-click > Open); on Windows, choose
+*More info > Run anyway*. To run it from a checkout:
 `uv run --extra manager fovea-manager` (after building the plugin, step 5).
 
 ## Install on the E-PL3
