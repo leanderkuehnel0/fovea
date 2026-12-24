@@ -125,6 +125,10 @@ unsigned int main_rbswap_exec(void *ctrl)
 	s->cls[cls]++;
 	if (!eng2)
 		s->eng1++;
+	if (!fovea_img_has_param(mode)) {	/* an ORF's save: +0x60 is garbage, look on or off */
+		s->no_param++;
+		return FOVEA_ORIG(img_exec)(ctrl);
+	}
 	if (!eng2 && cls <= 1)
 		main_rbswap_snap(s, c, mode);
 	if (!s->enable || cls > 1)

@@ -27,6 +27,8 @@
           pass and restored after, a KEEP field and an out-of-range field untouched, a value the
           firmware stores during the pass kept (t_kept); identity passes and the look off not
           toned; recorded in t_in / t_out
+     262144 ucMode 1B, engine 1 (class 0, IMG_CTRL +0x60 never set by an ORF's save): nothing read
+          or written through +0x60, look off (no snapshot) or on (not swapped); no_param counted
    The test sets the look the task (main_rbswap.c) would: L = P for the R/B swap alone.
    The exit status keeps 8 bits: it is the mask's low 7 bits, plus 128 when a check of 128 or
    above failed; the whole mask goes to stdout ("fail mask ..."). */
@@ -301,6 +303,22 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 			fail |= 32768;
 		s->enable = 1;
 		set_tone(0, 0, 0, 0);
+	}
+
+	/* 262144: ucMode 1B has no IMG_PARAM; a readable one here shows any use of +0x60 */
+	{
+		uint32_t snaps = s->p_seq, swaps = s->swaps[0], none = s->no_param;
+
+		set_look(s, 0, look_p);
+		s->sel = 0;
+		s->enable = 0;
+		if (pass(0x1B, 0, camera) != 0x2d00 || !saw(camera, camera))
+			fail |= 262144;
+		s->enable = 1;
+		if (pass(0x1B, 0, camera) != 0x2d00 || !saw(camera, camera))
+			fail |= 262144;
+		if (s->p_seq != snaps || s->swaps[0] != swaps || s->no_param != none + 2)
+			fail |= 262144;
 	}
 
 	set_look(s, 1, look_portra);

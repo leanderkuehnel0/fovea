@@ -482,6 +482,18 @@ static inline unsigned int fovea_img_mode_class(unsigned int mode)
 }
 
 /*
+ * Whether IMG_CTRL +0x60 of a pass of ucMode `mode` may be read. Not for ucMode 1B: it is class 0,
+ * but its handler is empty (0x6E75B01C) and needs no IMG_PARAM. Every ORF's save runs one from
+ * 0x6E754467, whose IMG_CTRL is a stack local with +0x60 never set: the pointer is stack garbage,
+ * and following it crashed the camera on each RAW [static and camera log; the fix confirmed on
+ * the camera, 2026-12-24].
+ */
+static inline bool fovea_img_has_param(unsigned int mode)
+{
+	return mode != 0x1B;
+}
+
+/*
  * IMG_CTRL outputs (as the live-view pass uses them, verified there: output 1 = display YUYV at
  * +0x10, whole size at +0x8E; flag bit 0x10000 = two-plane output). For still passes the same
  * fields are read as a working assumption, logged by the grain diagnostic.
