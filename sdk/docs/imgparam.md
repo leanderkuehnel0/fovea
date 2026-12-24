@@ -49,6 +49,37 @@ So the tone settings are read during the pass: patching them in the hook works (
 No reader of IMG_PARAM +0x04 was found on this path; the only load of it after an IMG_PARAM load
 is the debug printer 0x6E8AD00C ("MOV img_exec gamma").
 
+## White balance by colour temperature
+
+A pass's white balance is its R and B gains at +0x2A and +0x30 (G fixed at 0x80); +0x32 and +0x34
+(usRgain5300K, usBgain5300K) hold the body's 5300 K gains whatever the WB setting [camera,
+2026-11-09..18: 0x106 / 0xBD in every logged pass of ucMode 00, 01, 03, 07 and 0A]. A look's fixed
+white balance (built 2026-12-21, not yet run on the camera) puts those 5300 K gains times the
+body's factors at the look's colour temperature in place of the pass's gains (`fovea_img_wb`,
+`main_rbswap_hook.c`), mixed in by the strength, and its tint on top.
+
+The factors come from the body's own table, which is not in the firmware: every ORF carries it in
+its maker notes (Olympus ImageProcessing WB_RBLevels3000K..7500K, `exiftool -WB_RBLevels*`), and
+its levels are twice the pass's gains [camera: Tungsten 3000 K 308 / 634 = 0x9A / 0x13D, Daylight
+5300 K 524 / 378 = 0x106 / 0xBD]. No block of the v1.6 image holds anything proportional to it
+(u16 or u32, R and B apart or interleaved, any scale), nor does the E-M10 Mark I's v1.4 image hold
+its own: per-unit adjustment data. The test body (32 ORFs alike):
+
+| K | 3000 | 3300 | 3600 | 3900 | 4000 F | 4300 | 4500 F | 4800 | 5300 | 6000 | 6600 F | 7500 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| R | 308 | 372 | 400 | 424 | 512 | 458 | 530 | 492 | 524 | 568 | 640 | 624 |
+| B | 634 | 518 | 482 | 452 | 502 | 432 | 458 | 402 | 378 | 348 | 376 | 302 |
+
+F: the Fluorescent presets, R and B both above the line through their neighbours (magenta added),
+left out of `fovea_img_wb`. It interpolates the others mired-linearly and clamps to 3000..7500 K:
+Cinestill's 3200 K is R x0.672, B x1.467 of the 5300 K gains (0xB0 / 0x115 on this body);
+3800 K, its first value, R x0.795, B x1.221 (0xD0 / 0xE7). 3800 K came out warmer than the
+camera's auto WB in a 3300-3600 K room on macula's E-M10 (camera 2026-12-21), so Cinestill uses
+the film's own 3200 K. The custom WB
+offers 2000..14000 K (56 values, a list at 0x6EA16E9A); how the firmware computes its gains
+between and beyond the table's points was not traced (`wb_param.c`, code around 0x6E776567). The
+E-M10 Mark II has no img_exec hook; its table would come from one of its ORFs the same way.
+
 ## The finish stage (img_iFINISH.c)
 
 `piFinishPrm` layout (the printer 0x6E8AEE3B..0x6E8AF1A2):
@@ -286,7 +317,8 @@ option "Film tone" is "Look", scaled by "Film strength". The body layer is `body
   1/3 and 2/3 of the full scale; black and white stay neutral). The generator takes each tint's
   BT.601 luminance out, so greys change hue, not brightness, and nothing compensates it in the
   brightness curve. Kodachrome has warm highlights (R +8, G -1, B -15 per mille), Velvia magenta
-  shadows (+15, -11, +15) and Ektachrome cool shadows (-8, +2, +12).
+  shadows (+15, -11, +15), Ektachrome cool shadows (-8, +2, +12) and CineStill 800T cyan
+  shadows (-15, +5, +15) with warm highlights (+5, -1, -10).
 
 The hook writes the R, G and B curves only when it could also write the compensated brightness
 curve, and logs one line per still: the camera curve, Highlight, Shadow and k.
@@ -326,6 +358,19 @@ than untouched; at 0.3 (`lr_fit.py ... nineties 0.3`) the photos fit 2.59 (untou
 six 3.15, the chart 4.84 (11.76), and the held-out street 1.57 (6.43). Cold Static ("OK Computer", Dehaze
 -8) at 0.3 too: photos 1.45 (6.14), chart 3.00 (13.29), the held-out street 1.77 (6.41); at 0.7 the
 street was 2.49.
+
+### Looks from LUTs (built 2026-12-12, not yet run on the camera)
+
+`tools/lut_fit.py` fits the same matrix and maps to a `.cube` LUT. A LUT is a fixed colour
+transform, so it needs no Lightroom export: the targets are the LUT applied to camera JPEG colours,
+from a 17^3 grid over the RGB cube and, optionally, camera photos. The grid is weighted toward
+near-greys (exp(-(C/0.05)^2) + 0.005, C the Oklab chroma): with a uniform grid the saturated
+colours, which one matrix follows least, pulled the greys off. On four film LUTs (Premiere's
+Kodak 5205/Fuji 3510 and Eterna 250D/Kodak 2395, Resolve's Kodak 2383 and Fuji 3513DI print LUTs
+through Cineon), the held-out photos of lab run lrcal4 fit 0.96..1.30 (Oklab x100) from the grid
+alone (uniform grid 1.93..4.48, untouched 3.33..6.31), and 0.87..1.07 with 8 photos added at 0.7
+against the grid's 0.3. Print LUTs take Cineon log (`--input cineon`): the JPEG decoded as sRGB
+stands in for scene linear.
 
 ### Exposure modes (IMG_PARAM +0x4F)
 
@@ -414,3 +459,6 @@ In all six 2026-11-17 dumps (stills and live view; Contrast -2, +2, High Key), i
 - Whether a non-zero IMG_PARAM +0x04 is honoured on the still/live-view path at all (statically:
   only with ulFlag bit 0x10000, for the RGB gamma).
 - Gradation Low Key and Auto, and the noise filter's Low/Standard/High values.
+- Whether a look's fixed white balance gives what the camera's own does: a still with CineStill
+  800T ("Film WB" Look, strength 100 %) should log gains R 0x0B0 B 0x115 (5300 K 0x106 / 0x0BD),
+  and look like one with the look's WB on Camera and the camera's custom WB at 3200 K.

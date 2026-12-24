@@ -26,7 +26,12 @@ FOVEA_CFG_GROUP(sym, label, order);                              /* a UI page */
 FOVEA_CFG_BOOL(sym, name, label, group, def, ...);
 FOVEA_CFG_INT(sym, name, label, group, def, min, max, step, ...);
 FOVEA_CFG_ENUM(sym, name, label, group, def, names, ...);        /* names: const char *const[] */
+FOVEA_CFG_ENUM_N(sym, name, label, group, def, names, n, ...);   /* the first n of names */
 ```
+
+`FOVEA_CFG_ENUM_N` is for a table whose size is not its count. The main plugin's film looks use
+it: their bank (`main_film_bank.h`) has room for more looks than a build has, and a built image
+can be patched with others, together with the descriptor's `max`.
 
 `sym` becomes `int32_t sym` (the live value) and `const struct fovea_cfg_opt fovea_cfg_<sym>`
 (the descriptor). Trailing arguments are designated initializers, e.g. `.on_change = fn`;

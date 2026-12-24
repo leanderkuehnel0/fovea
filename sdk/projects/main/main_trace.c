@@ -18,6 +18,8 @@
 #include "main_grain_px.h"
 #include "main_trace.h"
 
+#if FOVEA_HAS_IMG_EXEC && MAIN_TRACE
+
 #if !FOVEA_HAS_SHOT
 #error "main_trace needs the shot group (fovea_dram, fovea_cached)"
 #endif
@@ -272,3 +274,5 @@ void main_trace_tick(void)
 		main_trace_print(&e);
 	}
 }
+
+#endif

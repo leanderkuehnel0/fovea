@@ -27,7 +27,8 @@ firmware functions placed at their real firmware addresses. Every C test program
   cell boundaries and the half-height pattern offset, the peak cell, the hold, MF.
 - main_rbswap: the main plugin's R/B swap hook (sdk/projects/main/main_rbswap_hook.c) on img_exec's
   real entry bytes: option off, P x M on live view and stills, the class and identity filters, the
-  restore and a matrix kept when it changed during the pass, no IMG_PARAM, the counters.
+  restore and a matrix kept when it changed during the pass, no IMG_PARAM, the counters, the
+  white-balance shift, the tone, and a look's fixed white balance on the pass's 5300 K gains.
 - main_peak_mark: the main plugin's peaking mark (sdk/projects/main/main_peak_mark.c) against a
   per-pixel neighbour count: random images over widths and thresholds, patterns, the cap.
 - main_curve_px: the main plugin's look tone curve (sdk/projects/main/main_curve_px.c): identity at

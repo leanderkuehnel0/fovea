@@ -1,4 +1,7 @@
-"""Film looks for the fovea main plugin: generates sdk/projects/main/main_film_looks.h.
+"""Film looks for the fovea main plugin: generates sdk/projects/main/main_film_looks.h, the look
+bank's contents (main_film_bank.h). A built FOVEA.BIN can get other looks without the toolchain
+(py/fovea/looks.py: `fovea looks set`, the manager app); records() gives the looks as the bank
+stores them.
 
 Each look is a 3x3 matrix L on the camera's linear RGB (after its own colour matrix). Rows sum to
 1.0: the camera keeps white neutral whatever we send (camera test 2026-11-09: the row sums of a
@@ -25,6 +28,12 @@ HALATION is each look's halation, the red glow film without an anti-halation lay
 lights and bright edges, used while option "Halation" is "Look" (main_halation.c, on the raw image
 of stills).
 
+WB is a look's fixed white balance, a colour temperature in K: while option "Film WB" is "Look",
+each pass gets the body's white-balance gains at that temperature in place of the camera's own
+(auto or preset), mixed in by "Film strength" (main_film_wb, main_rbswap_hook.c; the body's table
+is fovea_img_wb). The look's TINT and "Film warmth" then shift those. Looks not listed keep the
+camera's.
+
 CHROME is a recipe's Color Chrome Effect and Color Chrome FX Blue (0 Off, 1 Weak, 2 Strong):
 - Color Chrome Effect darkens saturated colours, which a matrix cannot do (it is not linear). The
   plugin lifts the camera's R, G and B curves alike and lowers its brightness curve to match, so
@@ -50,8 +59,8 @@ curve relative to the camera's Natural, an estimate: Classic Chrome H 0 S +1, Cl
 H +1 S +1.5, Nostalgic Neg. H -0.5 S +0.5, Eterna H -1.5 S -1.5; a DR200 setting counts as H -1,
 DR400 as H -2. Clarity has no counterpart.
 
-MAPPED looks come from a Lightroom preset, fitted by lr_fit.py to before/after pairs
-(tools/looks/<file>.json): the matrix, and maps of the R, G and B curves' outputs and of the
+MAPPED looks come from a Lightroom preset, fitted by lr_fit.py to before/after pairs, or from a
+LUT (.cube), fitted by lut_fit.py (tools/looks/<file>.json): the matrix, and maps of the R, G and B curves' outputs and of the
 brightness curve's output (65 points each, x = 16 i of the 10-bit full scale), on stills while
 option "Film tone" is "Look", scaled by "Film strength" (main_rgb_px.h). Such a look has no
 highlight/shadow, Color Chrome or toning: the maps hold its whole tone.
@@ -62,6 +71,7 @@ Run from the repository root:
 """
 import json
 import os
+import re
 import sys
 import numpy as np
 
@@ -141,11 +151,16 @@ CHROME = {"ReggiePortra": (2, 1), "ReggieSuperia": (2, 2), "Vision250D": (2, 0),
 FX_BLUE_SKY_Y = (1.00, 0.94, 0.84)
 
 # Toning per look: part -> (direction, percent of the full scale at the bump's peak)
-TONE_DIRECTIONS = {"warm": (1.0, 0.25, -1.0), "cool": (-1.0, 0.0, 1.0), "magenta": (1.0, -1.0, 1.0)}
+# hues after the luminance is taken out: warm 37 degrees, cool 210, cyan 200, magenta 300
+TONE_DIRECTIONS = {"warm": (1.0, 0.25, -1.0), "cool": (-1.0, 0.0, 1.0), "cyan": (-1.0, 0.33, 1.0),
+                   "magenta": (1.0, -1.0, 1.0)}
 TONING = {
     "Kodachrome": {"highlight": ("warm", 1.5)},	# golden highlights
     "Velvia": {"shadow": ("magenta", 1.5)},	# its magenta-leaning shadows
     "Ektachrome": {"shadow": ("cool", 1.2)},	# clean, cool shadows
+    # cyan shadows, warm highlights: the CineStill presets' grading (shadows 195-210 degrees,
+    # highlights 20-50), "shadows lean cyan, not blue" (FujiRecipes)
+    "Cinestill": {"shadow": ("cyan", 1.5), "highlight": ("warm", 1.0)},
 }
 Y601 = np.array([0.299, 0.587, 0.114])
 
@@ -245,16 +260,31 @@ LOOKS = [
     # -3, NR -4, Clarity -5, Grain Strong Large; the author's pick after dark over his 2026 v2):
     # Vision3 500T without its remjet. Eterna's palette at Color +4: near normal saturation, greens
     # turned teal and muted, skies toward cyan, slightly pink skin, deep reds, sodium-lamp yellows
-    # toward orange, rich teal shadows. The fixed Fluorescent 3 (cool white) WB with R-6 B-4 is a
-    # cool cyan-blue cast by day, warm lamps staying orange at night: R-4 B+3 on the camera's own
-    # WB (an estimate). Tone: Eterna (H -1.5 S -1.5) and DR400 (H -2) with H 0 S +2; Color Chrome
-    # Effect and FX Blue as CHROME, halation Weak (HALATION)
+    # toward orange, rich teal shadows. Tone: Eterna (H -1.5 S -1.5) and DR400 (H -2) with H 0
+    # S +2, Color Chrome Effect and FX Blue as CHROME. Checked on 2026-12-21 against 15 recipes
+    # (Fuji X Weekly, FujiRecipes, Ricoh, Sony, OM), two Lightroom presets and the film's
+    # descriptions (CineStill, Kodak, reviews), four changes:
+    # - White balance fixed at 3200 K (WB), the film's own tungsten balance, not the camera's auto
+    #   WB with R-4 B+3, which kept white white in any light. 9 of the recipes fix it between
+    #   3200 and 4500 K (the X Weekly author calls Fluorescent 3 "about 4000K"; the Ricoh recipe's
+    #   3800 K); "the white-balance is doing 80% of the lifting" (FujiRecipes). At 3200 K every
+    #   source warmer than tungsten (sodium lamps, warm bulbs) glows amber and every cooler one
+    #   (LEDs, neon, fluorescent, the sky) goes cyan: the teal/orange split of the film at night,
+    #   daylight strongly blue (Kodak and CineStill: an 85 filter for daylight). 3800 K (the first
+    #   choice) pushed both toward orange: in a 3300-3600 K room it came out warmer than the
+    #   camera's auto WB (macula, E-M10, camera 2026-12-21). TINT R-2 on top: the recipes shift R
+    #   by -1..-8 (6 of the 9), B by -4..+2 (left at 0)
+    # - halation Medium (HALATION): CineStill calls the film "particularly sensitive";
+    #   spektrafilm models its remjet-free halation at about 20x normal Vision3, red-orange
+    # - toning: cyan shadows and warm highlights (TONING), as both presets grade them
+    # - shadow -0.5, not the recipe's +0.5: the presets fade the blacks (output 12-20 of 255); the
+    #   curve keeps black at 0, so a softer toe is the nearest it gets. Highlight -3.5 stays soft
     ("Cinestill", "CineStill 800T", "800T",
      fit({"skin": (4, MAGENTA, 1.02, 1.02, 4), "foliage": (24, CYAN, 0.80, 0.97, 3),
           "sky": (10, CYAN, 0.92, fx_blue_sky_y("Cinestill"), 4),
           "red": (2, MAGENTA, 1.06, 0.97, 2),
           "yellow": (6, ORANGE, 1.00, 1.00, 3), "teal": (0, CYAN, 1.05, 0.97, 1)}),
-     dict(contrast=0, sharpness=-2, saturation=0, nf="off", highlight=-3.5, shadow=0.5)),
+     dict(contrast=0, sharpness=-2, saturation=0, nf="off", highlight=-3.5, shadow=-0.5)),
     # Fuji X Weekly's Kodak Vision3 250D v2 (2023: Nostalgic Neg., Color -1, Color Chrome Effect
     # Strong, CC FX Blue Off, WB Fluorescent 1 R-5 B0, DR200, Highlight +4, Shadow +3, Sharpness
     # -2, NR -4, Clarity -2, Grain Strong Small): the motion-picture daylight stock, amber-leaning
@@ -319,14 +349,20 @@ LOOKS = [
     ("Ortho", "Ortho", "ORTH", mono(0.00, 0.62, 0.38), dict(contrast=1)),
 ]
 
-# White-balance shift per look in recipe steps (R, B), done on the camera's WB gains (1 % a
-# raw step, about 3-4 % in the JPEG): the recipes' "WB R+2 B-4" and the stocks' casts. Looks not listed have none.
+# White-balance shift per look in recipe steps (R, B), done on the camera's WB gains or the look's
+# fixed white balance (WB) (1 % a raw step, about 3-4 % in the JPEG): the recipes' "WB R+2 B-4"
+# and the stocks' casts. Looks not listed have none.
 TINT = {
     "Portra400": (2, -4), "Gold200": (3, -5), "Ultramax": (1, -2), "Kodachrome": (2, -4),
     "Ektachrome": (-1, 1), "Superia": (-1, 1), "Pro400H": (-1, 2), "ClassicNeg": (1, -1),
-    "Cinestill": (-4, 3), "ReggiePortra": (2, -4), "ReggieSuperia": (1, -3),
+    "Cinestill": (-2, 0), "ReggiePortra": (2, -4), "ReggieSuperia": (1, -3),
     "Vision250D": (-3, -1),
 }
+
+# Fixed white balance per look in K (WB, MAIN_FILM_WB_MIN..MAX): the recipes that set a colour
+# temperature instead of auto. Looks not listed keep the camera's.
+WB = {"Cinestill": 3200}
+WB_RANGE = range(2000, 14001)
 
 # Recipe grain per look (main_grain.c levels: 0 Off, 1 Weak, 2 Medium, 3 Strong), used while
 # option "Film grain" is "Look"; (level, size) also sets the size ("fine": the recipes' Small,
@@ -342,12 +378,12 @@ GRAIN = {
 # Halation per look (main_halation.c levels: 0 Off, 1 Weak, 2 Medium, 3 Strong), used while option
 # "Halation" is "Look". CineStill 800T is Vision3 500T without its remjet backing: the stock known
 # for it. Looks not listed have none (modern stocks have an anti-halation layer).
-HALATION = {"Cinestill": 1}
+HALATION = {"Cinestill": 2}
 
 LOOKS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "looks")
 MAP_N = 65          # entries of a map (main_rgb_px.h MAIN_RGB_MAP_N)
 MAP_CHANNELS = "rgby"
-MAPPED = {}         # look id -> its fitted maps {r, g, b, y: MAP_N 10-bit values}
+MAPPED = {}         # look id -> its fit (tools/looks JSON: maps {r, g, b, y: MAP_N 10-bit values})
 
 
 def resolve(ident, L):
@@ -357,7 +393,7 @@ def resolve(ident, L):
         maps = d["maps"]
         assert all(len(maps[c]) == MAP_N and all(0 <= v <= 1023 for v in maps[c]) and
                    all(b >= a for a, b in zip(maps[c], maps[c][1:])) for c in MAP_CHANNELS), ident
-        MAPPED[ident] = maps
+        MAPPED[ident] = d
         L = np.array(d["matrix"], float)
         L += (1.0 - L.sum(1, keepdims=True)) * np.eye(3)    # rows sum to exactly 1.0
     return L
@@ -444,9 +480,91 @@ def distance(L1, L2):
     return float(np.mean(d))
 
 
-def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else None
-    rows, worst = [], 0
+BANK_H = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "main_film_bank.h")
+KNOT_STEP = (MAP_N - 1) // 16   # map points per knot: the fits' 17 knots at x = 64 k
+
+
+def bank_limits():
+    """MAIN_FILM_CAP, MAIN_FILM_MAP_CAP and MAIN_FILM_KNOTS from main_film_bank.h."""
+    text = open(BANK_H).read()
+    return [int(re.search(rf"#define {n}\s+(\d+)", text).group(1))
+            for n in ("MAIN_FILM_CAP", "MAIN_FILM_MAP_CAP", "MAIN_FILM_KNOTS")]
+
+
+def unclip(m):
+    """The 17 knots a 65-point map was interpolated from (lr_fit.py: linearly, then clipped to
+    0..1023), so that main_film_maps (interpolate, then clamp) gives the points back: every
+    KNOT_STEP-th point, but a knot clipped to 0 or 1023 next to an unclipped one continues the line
+    through their segment's unclipped points, or, where all of them are clipped, the next
+    segment's line, at least as far as keeps them clipped. Only for fits written before lr_fit.py
+    kept its knots."""
+    k = [float(v) for v in m[::KNOT_STEP]]
+    n = len(k)
+    clipped = [not 0 < m[KNOT_STEP * j] < 1023 for j in range(n)]
+    for j in (j for j in range(n) if clipped[j]):
+        low = m[KNOT_STEP * j] <= 0
+        for o in (o for o in (j - 1, j + 1) if 0 <= o < n and not clipped[o]):
+            d = 1 if o > j else -1
+            seg = [(t / KNOT_STEP, m[KNOT_STEP * j + d * t]) for t in range(1, KNOT_STEP)]
+            est = [(v - k[o] * t) / (1 - t) for t, v in seg if 0 < v < 1023]
+            if est:
+                k[j] = sum(est) / len(est)
+            else:
+                oo = 2 * o - j
+                if 0 <= oo < n and not clipped[oo]:
+                    k[j] = 2 * k[o] - k[oo]
+                edge = 1 - 1 / KNOT_STEP    # the point next to knot o, as a fraction from j
+                bound = (0 - k[o] * edge) / (1 - edge) if low else (1023 - k[o] * edge) / (1 - edge)
+                k[j] = min(k[j], bound) if low else max(k[j], bound)
+            break
+    return [int(np.floor(v)) if v < 0 else int(np.ceil(v)) if v > 1023 else int(round(v))
+            for v in k]
+
+
+def knots(d):
+    """A fitted look's maps as the bank keeps them: the fit's 17 knots per channel, unclipped."""
+    if "knots" in d:
+        return [list(d["knots"][c]) for c in MAP_CHANNELS]
+    return [unclip(d["maps"][c]) for c in MAP_CHANNELS]
+
+
+def map_points(k):
+    """main_film_maps: the 65 points between a channel's knots, clamped."""
+    out = []
+    for i in range(MAP_N):
+        a = k[i // KNOT_STEP]
+        f = i % KNOT_STEP
+        y = ((KNOT_STEP - f) * a + f * k[i // KNOT_STEP + 1] + 2) >> 2 if f else a
+        out.append(min(max(y, 0), 1023))
+    return out
+
+
+def record(ident, label, tag, q, tone, maps=None, grain=None, halation=0, chrome=(0, 0),
+           toning=None, tint=(0, 0), wb=0):
+    """A look as the bank stores it (main_film_bank.h, py/fovea/looks.py's Look)."""
+    level, size = grain if grain is not None else (0, 0xFF)
+    assert len(label) <= 14 and len(tag) <= 4 and re.fullmatch(r"[A-Za-z0-9_-]{1,14}", ident)
+    return {"id": ident, "label": label, "tag": tag, "mat": [int(v) for v in q.ravel()],
+            "tint": list(tint), "grain": level, "grain_size": size, "halation": halation,
+            "cce": chrome[0], "tones": tone_row(tone), "curves": curve_row(tone),
+            "toning": toning or [0] * 6, "maps": maps, "wb": wb}
+
+
+def fitted_record(ident, label, tag, path, tone=None, grain=0):
+    """A look fitted by lr_fit.py or lut_fit.py (its tools/looks JSON) as a bank record; the fit's
+    camera model assumes contrast and saturation 0, so tone sets them."""
+    d = json.load(open(path))
+    L = np.array(d["matrix"], float)
+    L += (1.0 - L.sum(1, keepdims=True)) * np.eye(3)
+    q = q12(L)
+    assert np.abs(q @ CAM / ONE).max() <= 0xFE + 1, ident
+    return record(ident, label, tag, q, tone or dict(contrast=0, sharpness=0, saturation=0),
+                  maps=knots(d), grain=(grain, 0xFF))
+
+
+def build(verbose=False):
+    """LOOKS resolved: (ident, label, tag, Q12 matrix, tone, worst |coef|) per look."""
+    rows = []
     for ident, label, tag, L, tone in LOOKS:
         L = resolve(ident, L)
         assert len(label) <= 14 and len(tag) <= 4 and " " not in ident and len(ident) <= 14
@@ -454,82 +572,103 @@ def main():
         cce, blue = chrome_of(ident)
         assert cce in range(3) and (blue is None or blue in range(3))
         assert HALATION.get(ident, 0) in range(4)
+        assert WB.get(ident, 0) == 0 or WB[ident] in WB_RANGE, ident
         assert ident not in MAPPED or (curve_row(tone) == [CURVE_NONE, CURVE_NONE] and cce == 0
                                        and toning_row(ident) == [0] * 6), ident
         q = q12(L)
         m = np.abs(q @ CAM / ONE).max()
-        worst = max(worst, m)
         rows.append((ident, label, tag, q, tone, m))
-        print(f"{label:15s} max 0x{int(m):X}  {describe(L)}{'  (maps)' if ident in MAPPED else ''}")
+        if verbose:
+            print(f"{label:15s} max 0x{int(m):X}  {describe(L)}"
+                  f"{'  (maps)' if ident in MAPPED else ''}")
+    return rows
+
+
+def records():
+    """Every look of LOOKS as the bank stores it, in LOOKS order (Off first)."""
+    return [record(ident, label, tag, q, tone, maps=knots(MAPPED[ident]) if ident in MAPPED else None,
+                   grain=grain_of(ident),
+                   halation=HALATION.get(ident, 0), chrome=chrome_of(ident),
+                   toning=toning_row(ident), tint=TINT.get(ident, (0, 0)), wb=WB.get(ident, 0))
+            for ident, label, tag, q, tone, _ in build()]
+
+
+def c_str(s):
+    assert all(32 <= ord(ch) < 127 and ch not in '"\\' for ch in s), s
+    return f'"{s}"'
+
+
+def header(recs, notes):
+    """main_film_looks.h: the bank's initializer (main_film_bank.c) with recs in it."""
+    cap, map_cap, nk = bank_limits()
+    mapped = [r for r in recs if r["maps"]]
+    assert recs[0]["id"] == "Off" and len(recs) <= cap and len(mapped) <= map_cap, \
+        f"{len(recs)} looks (cap {cap}), {len(mapped)} fitted (cap {map_cap})"
+    assert all(len(m) == nk for r in mapped for m in r["maps"])
+    looks = []
+    for r in recs:
+        mi = mapped.index(r) if r["maps"] else -1
+        fields = [c_str(r["id"]), c_str(r["label"]), c_str(r["tag"]),
+                  "{ %d, %d }" % tuple(r["tint"]), str(r["grain"]), str(r["grain_size"]),
+                  str(r["halation"]), str(r["cce"]),
+                  "{ %s }" % ", ".join(map(str, r["tones"])),
+                  "{ %s }" % ", ".join(map(str, r["curves"])),
+                  "{ %s }" % ", ".join(map(str, r["toning"])), str(mi), str(r["wb"]),
+                  "{ %s }" % ", ".join(map(str, r["mat"]))]
+        looks.append(f"\t\t{{ {', '.join(fields)} }},\t/* {notes.get(r['id'], '')} */"
+                     if notes.get(r["id"]) else f"\t\t{{ {', '.join(fields)} }},")
+    lines = [
+        "/* Generated by sdk/projects/main/tools/film_looks.py: do not edit. */",
+        "/* The build's looks in the bank (main_film_bank.h); py/fovea/looks.py can put others into",
+        "   a built FOVEA.BIN. Matrices Q12 (4096 = 1.0), rows sum to 4096 (white stays white). */",
+        f"#define MAIN_FILM_BUILD_N {len(recs)}",
+        "#ifdef MAIN_FILM_BANK_DEFINE",
+        "const struct main_film_bank main_film_bank = {",
+        "\t.magic = MAIN_FILM_BANK_MAGIC,",
+        f"\t.n = {len(recs)}, .cap = MAIN_FILM_CAP, .map_cap = MAIN_FILM_MAP_CAP,"
+        " .knots = MAIN_FILM_KNOTS,",
+        "\t.look_size = sizeof(struct main_film_look),",
+        "\t.cfg_max = &fovea_cfg_main_film_id.max,",
+        "\t.ids = {", *[f"\t\tmain_film_bank.looks[{i}].id," for i in range(cap)], "\t},",
+        "\t.labels = {", *[f"\t\tmain_film_bank.looks[{i}].label," for i in range(cap)], "\t},",
+        "\t/* id, label, tag, tint R B, grain, grain size, halation, Color Chrome, tone (sharpness,",
+        "\t   contrast, saturation, noise filter), curve (highlight, shadow), toning, map, white",
+        "\t   balance (K, 0 the camera's), matrix */",
+        "\t.looks = {", *looks, "\t},",
+        "\t/* fitted maps: R, G, B, then brightness, 10-bit at x = 64 k */",
+        "\t.maps = {",
+        *[f"\t\t{{\t/* {r['label']} */" + "".join(
+            f"\n\t\t\t{{ {', '.join(map(str, m))} }}," for m in r["maps"]) + "\n\t\t},"
+          for r in mapped],
+        "\t},",
+        "};",
+        "#endif",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def main():
+    out = sys.argv[1] if len(sys.argv) > 1 else None
+    rows = build(verbose=True)
+    worst = max(r[5] for r in rows)
     colour = [(r[1], r[3] / ONE) for r in rows[1:] if not np.allclose(r[3][0], r[3][1])]
     pairs = sorted((distance(a[1], b[1]), a[0], b[0]) for i, a in enumerate(colour)
                    for b in colour[i + 1:])
     print("closest pairs:", "; ".join(f"{a}/{b} {d:.2f}" for d, a, b in pairs[:4]))
-    lines = [
-        "/* Generated by sdk/projects/main/tools/film_looks.py: do not edit. */",
-        "/* Q12 (4096 = 1.0), row major, rows sum to 4096 (white stays white). */",
-        f"#define MAIN_FILM_N {len(rows)}",
-        "static const char *const main_film_ids[MAIN_FILM_N] = {",
-        *[f'\t"{r[0]}",' for r in rows], "};",
-        "static const char *const main_film_labels[MAIN_FILM_N] = {",
-        *[f'\t"{r[1]}",' for r in rows], "};",
-        "static const char *const main_film_tags[MAIN_FILM_N] = {",
-        *[f'\t"{r[2]}",' for r in rows], "};",
-        "/* white-balance shift in recipe steps (1 % raw each): R, B */",
-        "static const int8_t main_film_tint[MAIN_FILM_N][2] = {",
-        *[f"\t{{ {TINT.get(r[0], (0, 0))[0]}, {TINT.get(r[0], (0, 0))[1]} }},\t/* {r[1]} */"
-          for r in rows], "};",
-        "/* recipe grain level (option \"Film grain\" on \"Look\"): 0 Off .. 3 Strong */",
-        "static const uint8_t main_film_grain[MAIN_FILM_N] = {",
-        *[f"\t{grain_of(r[0])[0]},\t/* {r[1]} */" for r in rows], "};",
-        "/* its size: 0 Fine, 1 Coarse, 0xFF the \"Grain size\" option's */",
-        "static const uint8_t main_film_grain_size_of[MAIN_FILM_N] = {",
-        *[f"\t{grain_of(r[0])[1]},\t/* {r[1]} */" for r in rows], "};",
-        "/* halation (option \"Halation\" on \"Look\"): 0 Off .. 3 Strong */",
-        "static const uint8_t main_film_halation[MAIN_FILM_N] = {",
-        *[f"\t{HALATION.get(r[0], 0)},\t/* {r[1]} */" for r in rows], "};",
-        "/* picture-mode tone (option \"Film tone\" on \"Look\"): sharpness, contrast, saturation,",
-        "   noise filter, s8; 0x7F leaves the camera's */",
-        "static const int8_t main_film_tones[MAIN_FILM_N][4] = {",
-        *[f"\t{{ {', '.join(str(v) for v in tone_row(r[4]))} }},\t/* {r[1]} */" for r in rows],
-        "};",
-        "/* stills' brightness curve (option \"Film tone\" on \"Look\"): highlight, shadow in",
-        "   tenths of a Fuji step; 0x7F: none */",
-        "static const int8_t main_film_curves[MAIN_FILM_N][2] = {",
-        *[f"\t{{ {', '.join(str(v) for v in curve_row(r[4]))} }},\t/* {r[1]} */" for r in rows],
-        "};",
-        "/* Color Chrome Effect on stills (option \"Film tone\" on \"Look\"): 0 Off, 1 Weak, 2 Strong;",
-        "   FX Blue is in the matrix */",
-        "static const uint8_t main_film_cce[MAIN_FILM_N] = {",
-        *[f"\t{chrome_of(r[0])[0]},\t/* {r[1]}{chrome_text(r[0])} */" for r in rows], "};",
-        "/* toning on stills (option \"Film tone\" on \"Look\"): per mille offsets of R, G, B in the",
-        "   shadows, then in the highlights (main_rgb_px.h) */",
-        "static const int8_t main_film_toning_pm[MAIN_FILM_N][6] = {",
-        *[f"\t{{ {', '.join(str(v) for v in toning_row(r[0]))} }},\t/* {r[1]} */" for r in rows],
-        "};",
-        "/* fitted maps on stills (option \"Film tone\" on \"Look\", main_rgb_px.h): the look's index",
-        "   into main_film_map_data, -1 none */",
-        f"#define MAIN_FILM_MAPS {max(len(MAPPED), 1)}",
-        f"#define MAIN_FILM_MAP_N {MAP_N}",
-        "static const int8_t main_film_map_of[MAIN_FILM_N] = {",
-        *[f"\t{list(MAPPED).index(r[0]) if r[0] in MAPPED else -1},\t/* {r[1]} */" for r in rows],
-        "};",
-        "/* per map: the R, G and B curves' outputs, then the brightness curve's, at x = 16 i */",
-        "static const uint16_t main_film_map_data[MAIN_FILM_MAPS][4][MAIN_FILM_MAP_N] = {",
-        *([f"\t{{\t/* {r[1]} */" + "".join(
-            f"\n\t\t{{ {', '.join(str(v) for v in MAPPED[r[0]][c])} }}," for c in MAP_CHANNELS) +
-           "\n\t}," for r in rows if r[0] in MAPPED] or ["\t{ { 0 } },"]),
-        "};",
-        "static const int16_t main_film_mat[MAIN_FILM_N][9] = {",
-    ]
-    for ident, label, tag, q, tone, m in rows:
-        lines.append(f"\t{{ {', '.join(str(v) for v in q.ravel())} }},"
-                     f"\t/* {label}: x cam max 0x{int(m):X}{'; ' + tone_text(tone) if tone else ''} */")
-    lines.append("};")
+    for ident, d in MAPPED.items():   # the knots give back the fit's 65 points
+        dev = max(abs(a - b) for k, c in zip(knots(d), MAP_CHANNELS)
+                  for a, b in zip(map_points(k), d["maps"][c]))
+        assert dev <= 2, (ident, dev)
+    notes = {r[0]: f"x cam max 0x{int(r[5]):X}{'; ' + tone_text(r[4]) if r[4] else ''}"
+             f"{chrome_text(r[0])}" for r in rows}
+    text = header(records(), notes)
     if out:
-        open(out, "w").write("\n".join(lines) + "\n")
+        open(out, "w").write(text)
+    cap, map_cap, _ = bank_limits()
+    print(f"{len(rows)} looks of {cap}, {len(MAPPED)} fitted of {map_cap}")
     print(f"worst |coef| after a camera matrix: 0x{int(worst):X} (camera's own: 0xC3, "
           f"tested on the camera: 0xF6)")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -20,6 +20,7 @@ from .firmware import (
     save_unpacked,
     unpack_firmware,
 )
+from .looks import OFF, LookError, load_look, read_bank, write_bank
 from .patching import PATCHES, PatchError, apply_patches
 from .payload import PayloadError, describe, describe_shared, pack_elf
 from .plugin import BuildError, build, plugin_targets
@@ -122,6 +123,32 @@ def cmd_plugin_build(args: argparse.Namespace) -> None:
         image = build(args.directory, outroot / target.name, target, args.isa_check)
         print(f"{image}:")
         print(describe(image.read_bytes(), (image.parent / "plugin.elf").read_bytes()))
+
+
+def cmd_looks_list(args: argparse.Namespace) -> None:
+    bank = read_bank(read_bin(args.file))
+    fitted = sum(look.fitted for look in bank.looks)
+    print(f"{len(bank.looks)} looks (room for {bank.cap}), "
+          f"{fitted} fitted (room for {bank.map_cap})")
+    for i, look in enumerate(bank.looks):
+        kind = "fitted" if look.fitted else ""
+        print(f"{i:2d} {look.id:<14} {look.label:<14} {look.tag:<4} {kind}")
+
+
+def cmd_looks_set(args: argparse.Namespace) -> None:
+    image = read_bin(args.file)
+    built = {look.id: look for look in read_bank(image).looks}
+    chosen = []
+    for item in args.looks:
+        path = Path(item)
+        if path.suffix == ".json" and path.is_file():
+            chosen.append(load_look(path))
+        elif item in built:
+            chosen.append(built[item])
+        else:
+            raise LookError(f"{item}: neither a look of {args.file} nor a .json look file")
+    chosen = [OFF] + [look for look in chosen if look.id != OFF.id]
+    _write(args.output, write_bank(image, chosen))
 
 
 def cmd_toolchain_path(args: argparse.Namespace) -> None:
@@ -252,6 +279,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     plugin_build.set_defaults(func=cmd_plugin_build)
 
+    looks = commands.add_parser(
+        "looks", help="list or replace the film looks of a built main plugin (FOVEA.BIN)"
+    )
+    looks_commands = looks.add_subparsers(required=True, metavar="COMMAND")
+    looks_list = looks_commands.add_parser("list", help="list the looks a FOVEA.BIN carries")
+    looks_list.add_argument("file", type=Path, metavar="FOVEA.BIN")
+    looks_list.set_defaults(func=cmd_looks_list)
+    looks_set = looks_commands.add_parser(
+        "set",
+        help="write a FOVEA.BIN with these looks, in this order (Off always first)",
+    )
+    looks_set.add_argument("file", type=Path, metavar="FOVEA.BIN")
+    looks_set.add_argument(
+        "looks",
+        nargs="+",
+        metavar="LOOK",
+        help="a look id of FOVEA.BIN, or a .json look: a fit of tools/lr_fit.py or lut_fit.py, "
+        "or a look file",
+    )
+    looks_set.add_argument("-o", "--output", type=Path, required=True, metavar="OUT.BIN")
+    looks_set.set_defaults(func=cmd_looks_set)
+
     toolchain = commands.add_parser("toolchain", help="locate the cross toolchain")
     toolchain_commands = toolchain.add_subparsers(required=True, metavar="COMMAND")
     toolchain_path = toolchain_commands.add_parser(
@@ -274,5 +323,6 @@ def main(argv: list[str] | None = None) -> None:
         StockMissingError,
         TargetError,
         AssetError,
+        LookError,
     ) as error:
         sys.exit(f"error: {error}")

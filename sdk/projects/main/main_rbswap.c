@@ -50,11 +50,12 @@ static void main_rbswap_barrier(void)
 void main_rbswap_update(void)
 {
 	volatile struct main_rbswap_hook_state *s = FOVEA_SHARED_PTR(main_rbswap_hk);
-	int32_t f[FOVEA_IMG_MAT_N], g[2];
+	int32_t f[FOVEA_IMG_MAT_N], g[2], wb[2], mix;
 	int8_t t[MAIN_RBSWAP_TONE_N];
 	unsigned int next = (s->sel & 1) ^ 1;
 	bool film = main_film_look(f);
 	bool tint = main_film_gains(g);
+	bool fixed = main_film_wb(wb, &mix);
 	bool tone = main_film_tone(t);
 
 	for (unsigned int r = 0; r < 3; r++) {
@@ -65,12 +66,15 @@ void main_rbswap_update(void)
 	}
 	s->gain[next][0] = g[0];
 	s->gain[next][1] = g[1];
+	s->wb[next][0] = wb[0];
+	s->wb[next][1] = wb[1];
+	s->wb_mix[next] = fixed ? mix : 0;
 	for (unsigned int i = 0; i < MAIN_RBSWAP_TONE_N; i++)
 		s->tone[next][i] = t[i];
 	main_rbswap_barrier();
 	s->sel = next;
 	main_rbswap_barrier();
-	s->enable = main_rbswap_on || film || tint || tone;
+	s->enable = main_rbswap_on || film || tint || fixed || tone;
 }
 
 /* After the img_exec hook is installed. */
@@ -141,6 +145,7 @@ void main_rbswap_tick(void)
 	}
 	fovea_log_info(&main_rbswap_log, "  gains R %03x -> %03x  B %03x -> %03x", s->g_in[0],
 			s->g_out[0], s->g_in[1], s->g_out[1]);
+	fovea_log_info(&main_rbswap_log, "  5300 K gains R %03x  B %03x", s->g_day[0], s->g_day[1]);
 	fovea_log_info(&main_rbswap_log, "  sharp %d -> %d  contrast %d -> %d",
 			s->t_in[MAIN_RBSWAP_SHARP], s->t_out[MAIN_RBSWAP_SHARP],
 			s->t_in[MAIN_RBSWAP_CONTRAST], s->t_out[MAIN_RBSWAP_CONTRAST]);
@@ -167,5 +172,6 @@ void main_rbswap_status(void)
 			s->swaps[0], s->swaps[1]);
 	fovea_log_info(&main_rbswap_log, "  identity %u no_param %u kept %u cpu1 %u", s->identity,
 			s->no_param, s->kept, s->cpu1);
-	fovea_log_info(&main_rbswap_log, "  toned %u tone kept %u", s->toned, s->t_kept);
+	fovea_log_info(&main_rbswap_log, "  toned %u tone kept %u wb skipped %u", s->toned,
+			s->t_kept, s->wb_skip);
 }

@@ -454,6 +454,52 @@ static inline void fovea_recfile_free(uint32_t buf)
 #define FOVEA_IMG_PARAM_GAIN_B 0x30u
 #define FOVEA_IMG_PARAM_GAIN_R2 0x44u
 /*
+ * u16 usRgain5300K, usBgain5300K (names from the firmware's dump 0x6E8E7A1F): this body's R and B
+ * gains at 5300 K, whatever the WB setting [camera: 0x106 / 0xBD in every logged pass of ucMode 00,
+ * 01, 03, 07 and 0A, 2026-11-09..18; 0x103..0x107 / 0xBB..0xBD in some live-view passes, as the
+ * pass's own gains moved with them].
+ */
+#define FOVEA_IMG_PARAM_GAIN_R_D 0x32u
+#define FOVEA_IMG_PARAM_GAIN_B_D 0x34u
+
+/*
+ * The body's white balance by colour temperature, mired-linear between the points of its table
+ * and clamped to its ends: R and B gains at kelvin over its 5300 K gains, Q12.
+ *
+ * The table is the camera's own, which every ORF carries in its maker notes (Olympus
+ * ImageProcessing WB_RBLevels3000K..7500K, 256 = 1.0). It is not in the firmware image: no block
+ * of v1.6 holds anything proportional to it (per-unit adjustment data). The levels are twice the
+ * pass's gains [camera: 3000 K 308 / 634 = Tungsten's R 0x9A B 0x13D, 5300 K 524 / 378 =
+ * Daylight's 0x106 / 0xBD, IMG_PARAM snapshots 2026-11-09]. Values: the test body, all 32
+ * ORFs of 2026-11-26 alike. The 4000, 4500 and 6600 K entries (Fluorescent
+ * presets: R and B both above the line through their neighbours, magenta added) are left out.
+ * Another E-PL3's levels differ a little: the factors apply to its own 5300 K gains.
+ */
+static inline void fovea_img_wb(unsigned int kelvin, int32_t *r, int32_t *b)
+{
+	static const uint16_t k[] = { 3000, 3300, 3600, 3900, 4300, 4800, 5300, 6000, 7500 };
+	static const uint16_t lv[][2] = {	/* R, B levels at k */
+		{ 308, 634 }, { 372, 518 }, { 400, 482 }, { 424, 452 }, { 458, 432 },
+		{ 492, 402 }, { 524, 378 }, { 568, 348 }, { 624, 302 },
+	};
+	const unsigned int n = sizeof(k) / sizeof(k[0]), day = 6;	/* lv[day]: 5300 K */
+	unsigned int i = 0;
+	int32_t m, m0, m1, w, lr, lb;
+
+	kelvin = kelvin < k[0] ? k[0] : kelvin > k[n - 1] ? k[n - 1] : kelvin;
+	while (i < n - 2 && k[i + 1] <= kelvin)
+		i++;
+	m = (int32_t)((10000000u + kelvin / 2u) / kelvin);	/* tenths of a mired */
+	m0 = (int32_t)((10000000u + k[i] / 2u) / k[i]);
+	m1 = (int32_t)((10000000u + k[i + 1] / 2u) / k[i + 1]);
+	w = ((m0 - m) * 4096 + (m0 - m1) / 2) / (m0 - m1);	/* from k[i] to k[i + 1], Q12 */
+	lr = lv[i][0] * 4096 + (lv[i + 1][0] - lv[i][0]) * w;	/* Q12 levels */
+	lb = lv[i][1] * 4096 + (lv[i + 1][1] - lv[i][1]) * w;
+	*r = (lr + lv[day][0] / 2) / lv[day][0];
+	*b = (lb + lv[day][1] / 2) / lv[day][1];
+}
+
+/*
  * s8 picture-mode tone of a pass, the menu's value as is [camera 2026-11-17, IMG_PARAM snapshots
  * against the JPEGs' EXIF: Natural 0/0/0 -> 00 00 / 00, Contrast -2 Sharpness +2 -> FE 02,
  * Portrait +2/+2/+2 -> 02 02 / 02 (2026-11-09 logs); noise filter Off -> FE in all of them].

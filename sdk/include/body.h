@@ -176,6 +176,13 @@ static inline void fovea_recfile_free(uint32_t buf);
 
 /* The pass class of mode: 0 and 1 apply the colour matrix, 2 and 3 do not. */
 static inline unsigned int fovea_img_mode_class(unsigned int mode);
+/*
+ * The body's white balance at colour temperature kelvin: its R and B gains there over its
+ * Daylight (5300 K) gains, Q12, into *r and *b; clamped to the temperatures the body's table has.
+ * A pass's own Daylight gains are FOVEA_IMG_PARAM_GAIN_R_D and _B_D, its gains in use
+ * FOVEA_IMG_PARAM_GAIN_R and _B (u16, 0x80 = 1.0, also from fovea_body.h).
+ */
+static inline void fovea_img_wb(unsigned int kelvin, int32_t *r, int32_t *b);
 
 /* Output 1 of pass ctrl as IMG_CTRL describes it (read after the pass ran): its buffer (any
    alias, 0 = none), whole size, and the step between Y samples (1: a Y plane, 2: YUYV). */

@@ -45,11 +45,17 @@ CAM = np.array([0xB5, -0x1C, -0x19, -0x1C, 0xC0, -0x24, 0x01, -0x44, 0xC3]).resh
 COEF_MAX = 0xFE                 # |L x CAM| bound, Q7 (film_looks.py's worst before fitted looks)
 Y601 = np.array([0.299, 0.587, 0.114])
 KN = np.linspace(0, 1, NK)
+LOOKS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "looks")
 
 
 class Camera:
-    def __init__(self, fw_path):
-        blob = open(fw_path, "rb").read()
+    def __init__(self, fw):
+        """fw: the firmware's main code, unpacked: a file or its bytes."""
+        if isinstance(fw, (bytes, bytearray)):
+            blob = bytes(fw)
+        else:
+            with open(fw, "rb") as f:
+                blob = f.read()
 
         def table(a):
             o = a - FW_BASE
@@ -134,16 +140,25 @@ def box(a, f=8):
     return a[:h, :w].reshape(h // f, f, w // f, f, 3).mean((1, 3)).reshape(-1, 3)
 
 
+def sample_pairs(paths, rng, n=2500):
+    """[(camera image, the same exported by Lightroom)] -> the same n pixels (8x8 box means) of
+    each pair, stacked."""
+    a, b = [], []
+    for cam_path, lr_path in paths:
+        x, y = box(load(cam_path)), box(load(lr_path))
+        if x.shape != y.shape:
+            raise ValueError(f"{lr_path} is not the size of {cam_path}: export at full size")
+        i = rng.choice(len(x), min(len(x), n), replace=False)
+        a.append(x[i])
+        b.append(y[i])
+    return np.concatenate(a), np.concatenate(b)
+
+
 def pairs(root, rng):
     names = sorted(f[:-4] for f in os.listdir(f"{root}/in")
                    if f.endswith(".tif") and f[:-4] not in ("chart", "flatgrey"))
-    a, b = [], []
-    for n in names:
-        x, y = box(load(f"{root}/in/{n}.tif")), box(load(f"{root}/out/novig/{n}_t.jpg"))
-        i = rng.choice(len(x), min(len(x), 2500), replace=False)
-        a.append(x[i])
-        b.append(y[i])
-    photos = (np.concatenate(a), np.concatenate(b))
+    photos = sample_pairs([(f"{root}/in/{n}.tif", f"{root}/out/novig/{n}_t.jpg") for n in names],
+                          rng)
     P = np.load(f"{root}/in/chart_patches.npy")
     ci, co = load(f"{root}/in/chart.tif"), load(f"{root}/out/novig/chart_t.jpg")
 
@@ -156,7 +171,9 @@ def pairs(root, rng):
 def fit(cam, sets, weights, reg=3.0):
     lins = [cam.linear(a) for a, _ in sets]
     tgts = [oklab(b) for _, b in sets]
-    ws = [np.sqrt(w / len(a)) for (a, _), w in zip(sets, weights)]
+    # a set's weight: a number, or one per colour (their mean is the set's)
+    ws = [np.sqrt(np.broadcast_to(w, len(a)) / len(a))[:, None]
+          for (a, _), w in zip(sets, weights)]
 
     def res(x):
         L, maps = unpack(x)
@@ -175,32 +192,62 @@ def de(cam, L, maps, a, b):
     return np.linalg.norm(oklab(cam.still(cam.linear(a), L, maps)) - oklab(b), axis=-1) * 100
 
 
-def main(fw, root, name, chart_weight="0.7"):
-    cam = Camera(fw)
-    names, photos, chart = pairs(root, np.random.default_rng(1))
-    L, maps = unpack(fit(cam, [photos, chart], [1.0, float(chart_weight)]))
-    stats = {"chart_weight": float(chart_weight)}
-    for tag, (a, b) in (("photos", photos), ("chart", chart)):
+def summary(cam, L, maps, sets):
+    """The Oklab error (x100) of the look and of the untouched camera JPEG per set {tag: (a, b)}."""
+    stats = {}
+    for tag, (a, b) in sets.items():
         e, e0 = de(cam, L, maps, a, b), np.linalg.norm(oklab(a) - oklab(b), axis=-1) * 100
         stats[tag] = {"mean": round(float(e.mean()), 2), "p90": round(float(np.percentile(e, 90)), 2),
                       "untouched_mean": round(float(e0.mean()), 2)}
         print(f"{tag}: Oklab error mean {e.mean():.2f} p90 {np.percentile(e, 90):.2f} "
               f"(untouched {e0.mean():.2f})")
     print(f"max |coef| after the camera matrix: 0x{int(np.abs(L @ CAM).max()):X} (bound 0x{COEF_MAX:X})")
+    return stats
+
+
+def names(name):
+    """The look's suggested id, label and tag (film_looks.py's limits: 14, 14 and 4 characters)
+    from a file name such as kodak_5205."""
+    words = [w for w in name.replace("-", "_").split("_") if w]
+    ident = "".join(w[:1].upper() + w[1:] for w in words)[:14] or "Look"
+    label = " ".join(w[:1].upper() + w[1:] for w in words)[:14].strip() or ident
+    tag = ("".join(w[:1] for w in words) + words[-1][1:] if words else ident)[:4].upper()
+    return {"id": ident, "label": label, "tag": tag}
+
+
+def look_json(name, source, L, maps, stats):
+    """A fitted look as film_looks.py reads it: the matrix and the maps at the plugin's 65 points,
+    with its knots and suggested names for py/fovea/looks.py (fovea looks set, the manager)."""
     x10 = np.minimum(np.arange(MAP_N) * 16, 1023) / 1023.0
-    out = {
+    return {
         "name": name,
-        "source": f"lr_fit.py on {len(names)} photos ({', '.join(names)}) and the chart",
+        "look": names(name),
+        "source": source,
         "matrix": np.round(L, 5).tolist(),
         "maps": {c: [int(round(1023 * min(max(v, 0.0), 1.0))) for v in np.interp(x10, KN, maps[c])]
                  for c in "rgby"},
+        # the NK knots unclipped (the plugin's bank keeps them: main_film_bank.h)
+        "knots": {c: [int(round(1023 * v)) for v in maps[c]] for c in "rgby"},
         "fit": stats,
     }
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "looks", f"{name}.json")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+
+
+def write_look(path, name, source, L, maps, stats):
+    out = look_json(name, source, L, maps, stats)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w") as f:
         json.dump(out, f, indent=1)
     print("wrote", path)
+
+
+def main(fw, root, name, chart_weight="0.7"):
+    cam = Camera(fw)
+    names, photos, chart = pairs(root, np.random.default_rng(1))
+    L, maps = unpack(fit(cam, [photos, chart], [1.0, float(chart_weight)]))
+    stats = {"chart_weight": float(chart_weight),
+             **summary(cam, L, maps, {"photos": photos, "chart": chart})}
+    source = f"lr_fit.py on {len(names)} photos ({', '.join(names)}) and the chart"
+    write_look(os.path.join(LOOKS_DIR, f"{name}.json"), name, source, L, maps, stats)
 
 
 if __name__ == "__main__":

@@ -8,9 +8,13 @@
  *  - colour: F = I + s (L - I), L its 3x3 matrix on the linear RGB the camera's own matrix
  *    produces, s the strength. Rows sum to 1.0 (the camera keeps them there anyway): colours move,
  *    white stays white.
+ *  - white balance: a look may fix it at a colour temperature (wb, a recipe's "WB 3200K"): while
+ *    option "Film WB" is "Look", each pass gets the body's R and B gains at that temperature
+ *    (fovea_img_wb, on the pass's own 5300 K gains) in place of the camera's, mixed in by s;
+ *    "Camera" keeps the camera's.
  *  - tint: a white-balance shift in recipe steps (Fuji "WB R+2 B-4"), done on the pass's R and B
- *    white-balance gains, MAIN_FILM_STEP per step (1 %), also scaled by s. "Film warmth" adds w steps to
- *    R and takes w from B, with or without a look.
+ *    white-balance gains (the fixed ones, if any), MAIN_FILM_STEP per step (1 %), also scaled by s.
+ *    "Film warmth" adds w steps to R and takes w from B, with or without a look.
  *  - tone: the picture mode's sharpness, contrast, saturation and noise filter as the recipe sets
  *    them, written into each pass by the hook in place of the camera's (main_rbswap_hook.c), while
  *    option "Film tone" is "Look"; "Camera" keeps the picture mode's. Not scaled by the strength:
@@ -19,10 +23,14 @@
  *    by the strength; so does its Color Chrome Effect, with the R, G and B curves (main_rgb.c,
  *    main_rgb_px.h: saturated colours darker, greys kept), and its toning, a tint of the shadows
  *    or highlights through the same curves. Its FX Blue is in the matrix. A look fitted to a
- *    Lightroom preset (tools/lr_fit.py) has maps instead: of the R, G and B curves' outputs and of
- *    the brightness curve's, also scaled by the strength.
+ *    Lightroom preset or a LUT (tools/lr_fit.py, lut_fit.py) has maps instead: of the R, G and B
+ *    curves' outputs and of the brightness curve's, also scaled by the strength.
  * A look also names its recipe grain, used while option "Film grain" is "Look" (main_grain.c), and
  * its halation, used while option "Halation" is "Look" (main_halation.c).
+ *
+ * All of it comes from the look bank (main_film_bank.h), which a built image can be patched with
+ * (py/fovea/looks.py): read at run time, never the build's MAIN_FILM_BUILD_N except as the option's
+ * declared max, which the patch rewrites with the bank.
  */
 #include "main.h"
 #include "main_film.h"
@@ -31,7 +39,8 @@
 #include "main_grain.h"
 #include "main_halation.h"
 #include "main_rbswap.h"
-#include "main_film_looks.h"
+#include "main_film_bank.h"
+#include "main_film_looks.h"	/* MAIN_FILM_BUILD_N only: the bank is in main_film_bank.c */
 
 #define MAIN_FILM_ONE 4096
 /*
@@ -50,12 +59,14 @@ static FOVEA_LOG_MODULE(main_film_log, "film", FOVEA_LOG_INFO);
 static uint32_t main_film_changes;
 
 static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old);
+static const struct main_film_look *main_film_cur_look(void);
 
 /* Order 1: the Film rows come first on the settings page (look, strength, warmth, then the grain
    of main_grain.c). The film tag is a HUD row. */
 FOVEA_CFG_GROUP(main_grp_film, "Film", 1);
-FOVEA_CFG_ENUM(main_film_id, "main.film.look", "Film look", &main_grp_film, 0, main_film_ids,
-		.texts = main_film_labels, .on_change = main_film_apply);
+FOVEA_CFG_ENUM_N(main_film_id, "main.film.look", "Film look", &main_grp_film, 0,
+		 main_film_bank.ids, MAIN_FILM_BUILD_N, .texts = main_film_bank.labels,
+		 .on_change = main_film_apply);
 FOVEA_CFG_INT(main_film_pct, "main.film.pct", "Film strength", &main_grp_film, 100, 10, 100, 10,
 	       .on_change = main_film_apply);
 FOVEA_CFG_INT(main_film_warm, "main.film.warm", "Film warmth", &main_grp_film, 0,
@@ -65,11 +76,14 @@ static const char *const main_film_tone_names[] = { "Camera", "Look" };
 
 FOVEA_CFG_ENUM(main_film_tone_src, "main.film.tone", "Film tone", &main_grp_film, 1,
 		main_film_tone_names, .on_change = main_film_apply);
+/* The look's fixed white balance, or the camera's (auto or preset) for looks that have one. */
+FOVEA_CFG_ENUM(main_film_wb_src, "main.film.wb", "Film WB", &main_grp_film, 1,
+		main_film_tone_names, .on_change = main_film_apply);
 FOVEA_CFG_BOOL(main_film_tag_on, "main.film.tag", "Film tag", &main_grp_hud, 1);
 
-_Static_assert(sizeof(main_film_ids) / sizeof(main_film_ids[0]) == MAIN_FILM_N, "ids");
-_Static_assert(sizeof(main_film_tones[0]) == MAIN_RBSWAP_TONE_N, "tone fields");
-_Static_assert(MAIN_FILM_MAP_N == MAIN_FILM_MAP_POINTS, "map points");
+_Static_assert(MAIN_FILM_BUILD_N >= 1 && MAIN_FILM_BUILD_N <= MAIN_FILM_CAP, "bank size");
+_Static_assert(sizeof(main_film_bank.looks[0].tones) == MAIN_RBSWAP_TONE_N, "tone fields");
+_Static_assert(MAIN_FILM_MAP_POINTS - 1 == 4 * (MAIN_FILM_KNOTS - 1), "map points per knot");
 
 static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old)
 {
@@ -82,38 +96,49 @@ static void main_film_apply(const struct fovea_cfg_opt *o, int32_t old)
 	main_curve_update();
 	main_exif_update();	/* the look's name in the EXIF */
 	fovea_log_info(&main_film_log, "film look %s at %d%%, warmth %d, tone %s",
-			main_film_ids[main_film_cur()], main_film_pct, main_film_warm,
+			main_film_name(), main_film_pct, main_film_warm,
 			main_film_tone_names[main_film_tone_src == 1]);
-}
-
-unsigned int main_film_cur(void)
-{
-	return main_film_id >= 0 && main_film_id < MAIN_FILM_N ? (unsigned int)main_film_id : 0;
+	fovea_log_info(&main_film_log, "film WB %s, the look's %uK",
+			main_film_tone_names[main_film_wb_src == 1],
+			(unsigned int)main_film_cur_look()->wb);
 }
 
 unsigned int main_film_count(void)
 {
-	return MAIN_FILM_N;
+	unsigned int n = main_film_bank.n;
+
+	return n < 1 ? 1 : n > MAIN_FILM_CAP ? MAIN_FILM_CAP : n;
+}
+
+unsigned int main_film_cur(void)
+{
+	return main_film_id >= 0 && (unsigned int)main_film_id < main_film_count()
+	       ? (unsigned int)main_film_id : 0;
+}
+
+static const struct main_film_look *main_film_cur_look(void)
+{
+	return &main_film_bank.looks[main_film_cur()];
 }
 
 const char *main_film_label(unsigned int id)
 {
-	return id < MAIN_FILM_N ? main_film_labels[id] : "?";
+	return id < main_film_count() ? main_film_bank.looks[id].label : "?";
 }
 
 const char *main_film_tag(unsigned int id)
 {
-	return id < MAIN_FILM_N ? main_film_tags[id] : "";
+	return id < main_film_count() ? main_film_bank.looks[id].tag : "";
 }
 
 const char *main_film_name(void)
 {
-	return main_film_ids[main_film_cur()];
+	return main_film_cur_look()->id;
 }
 
 bool main_film_tone(int8_t *t)
 {
-	const int8_t *l = main_film_tones[main_film_cur()];
+	const int8_t *l = main_film_cur_look()->tones;
 	bool any = false;
 
 	for (unsigned int i = 0; i < MAIN_RBSWAP_TONE_N; i++) {
@@ -125,19 +150,19 @@ bool main_film_tone(int8_t *t)
 
 unsigned int main_film_grain_level(void)
 {
-	return main_film_grain[main_film_cur()];
+	return main_film_cur_look()->grain;
 }
 
 int main_film_grain_size(void)
 {
-	uint8_t z = main_film_grain_size_of[main_film_cur()];
+	uint8_t z = main_film_cur_look()->grain_size;
 
 	return z == 0xFF ? -1 : z;
 }
 
 unsigned int main_film_halation_level(void)
 {
-	return main_film_halation[main_film_cur()];
+	return main_film_cur_look()->halation;
 }
 
 int32_t main_film_warmth(void)
@@ -158,7 +183,7 @@ uint32_t main_film_seq(void)
 
 int main_film_select(unsigned int id)
 {
-	return fovea_cfg_set(&fovea_cfg_main_film_id, (int32_t)(id % MAIN_FILM_N));
+	return fovea_cfg_set(&fovea_cfg_main_film_id, (int32_t)(id % main_film_count()));
 }
 
 static int32_t main_film_strength(void)
@@ -186,7 +211,7 @@ static int32_t main_film_pct_of(int32_t a, int32_t pct)
 
 bool main_film_look(int32_t *f)
 {
-	const int16_t *l = main_film_mat[main_film_cur()];
+	const int16_t *l = main_film_cur_look()->mat;
 	int32_t pct = main_film_strength();
 
 	for (unsigned int r = 0; r < 3; r++) {
@@ -208,7 +233,7 @@ bool main_film_look(int32_t *f)
 
 bool main_film_gains(int32_t *g)
 {
-	const int8_t *t = main_film_tint[main_film_cur()];
+	const int8_t *t = main_film_cur_look()->tint;
 	int32_t pct = main_film_strength(), warm = main_film_warmth();
 	/* tenths of a step: the look's tint at its strength, then the warmth */
 	int32_t r10 = main_film_pct_of(t[0] * 10, pct) + warm * 10;
@@ -219,9 +244,24 @@ bool main_film_gains(int32_t *g)
 	return g[0] != MAIN_FILM_ONE || g[1] != MAIN_FILM_ONE;
 }
 
+bool main_film_wb(int32_t *f, int32_t *mix_q12)
+{
+	unsigned int k = main_film_cur_look()->wb;
+	int32_t pct = main_film_strength();
+
+	f[0] = MAIN_FILM_ONE;
+	f[1] = MAIN_FILM_ONE;
+	*mix_q12 = 0;
+	if (main_film_wb_src != 1 || !k || !pct)
+		return false;
+	fovea_img_wb(k, &f[0], &f[1]);	/* clamped to the body's table */
+	*mix_q12 = (MAIN_FILM_ONE * pct + 50) / 100;
+	return true;
+}
+
 bool main_film_chrome(int32_t *k_q12)
 {
-	unsigned int level = main_film_cce[main_film_cur()];
+	unsigned int level = main_film_cur_look()->cce;
 
 	*k_q12 = 0;
 	if (main_film_tone_src != 1 || level >= sizeof(main_film_cce_k) / sizeof(main_film_cce_k[0]))
@@ -232,7 +272,7 @@ bool main_film_chrome(int32_t *k_q12)
 
 bool main_film_toning(int32_t *sh, int32_t *hi)
 {
-	const int8_t *t = main_film_toning_pm[main_film_cur()];
+	const int8_t *t = main_film_cur_look()->toning_pm;
 	int32_t pct = main_film_strength();
 	bool any = false;
 
@@ -248,15 +288,23 @@ bool main_film_toning(int32_t *sh, int32_t *hi)
 
 bool main_film_maps(uint16_t m[4][MAIN_FILM_MAP_POINTS])
 {
-	int idx = main_film_map_of[main_film_cur()];
+	int idx = main_film_cur_look()->map;
 	int32_t pct = main_film_strength();
 
-	if (main_film_tone_src != 1 || idx < 0 || idx >= MAIN_FILM_MAPS || !pct)
+	if (main_film_tone_src != 1 || idx < 0 || idx >= MAIN_FILM_MAP_CAP || !pct)
 		return false;
 	for (unsigned int c = 0; c < 4; c++)
 		for (unsigned int i = 0; i < MAIN_FILM_MAP_POINTS; i++) {
+			/* between knots k and k + 1, 4 points apart, then clamped (the knots
+			   may lie outside the range) */
+			const int16_t *k = &main_film_bank.maps[idx][c][i / 4];
+			int32_t f = (int32_t)(i % 4);
+			int32_t y = f ? ((4 - f) * k[0] + f * k[1] + 2) >> 2 : k[0];
 			int32_t x = i * 16 > 1023 ? 1023 : (int32_t)(i * 16);
-			int32_t v = x + main_film_pct_of(main_film_map_data[idx][c][i] - x, pct);
+			int32_t v;
+
+			y = y < 0 ? 0 : y > 1023 ? 1023 : y;
+			v = x + main_film_pct_of(y - x, pct);
 
 			m[c][i] = (uint16_t)(v < 0 ? 0 : v > 1023 ? 1023 : v);
 		}
@@ -265,7 +313,7 @@ bool main_film_maps(uint16_t m[4][MAIN_FILM_MAP_POINTS])
 
 bool main_film_curve(int32_t *h10, int32_t *s10)
 {
-	const int8_t *c = main_film_curves[main_film_cur()];
+	const int8_t *c = main_film_cur_look()->curves;
 	int32_t pct = main_film_strength();
 
 	*h10 = 0;

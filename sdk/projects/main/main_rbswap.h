@@ -4,7 +4,9 @@
  * L = P x F: P exchanges rows 0 and 2 while option "R/B swap" is on (red and blue swap), F is the
  * film look (main_film.c, identity while "Film look" is Off). The camera keeps the matrix's rows
  * at 1.0 whatever we send, so a white-balance shift (the look's tint, "Film warmth") scales the
- * pass's R and B white-balance gains instead (gain[sel]).
+ * pass's R and B white-balance gains instead (gain[sel]). A look's fixed white balance (wb[sel])
+ * replaces those gains first: the pass's own 5300 K gains times the body's factors at the look's
+ * colour temperature (fovea_img_wb), mixed into the camera's by wb_mix[sel].
  */
 #ifndef _MAIN_RBSWAP_H
 #define _MAIN_RBSWAP_H
@@ -29,6 +31,9 @@ struct main_rbswap_hook_state {
 	uint32_t sel;		/* written by the task after look[sel]: the look the hook reads */
 	int32_t look[2][FOVEA_IMG_MAT_N];	/* L, Q12 (4096 = 1.0), row sums 4096 */
 	int32_t gain[2][2];	/* with look[sel]: R and B white-balance gain factors, Q12 */
+	int32_t wb[2][2];	/* with look[sel]: the fixed white balance, R and B factors on the
+				   pass's 5300 K gains, Q12 */
+	int32_t wb_mix[2];	/* with look[sel]: its share against the camera's gains, Q12 */
 	int8_t tone[2][MAIN_RBSWAP_TONE_N];	/* with look[sel]: the tone it sets, or _TONE_KEEP */
 	uint32_t cls[4];	/* CPU0 passes by fovea_img_mode_class 0..3 */
 	uint32_t eng1;		/* CPU0 engine-1 passes (stills, review, playback) */
@@ -40,11 +45,13 @@ struct main_rbswap_hook_state {
 	uint32_t g_kept;	/* the gains changed during a pass, so they were not restored */
 	uint32_t toned;		/* passes whose tone the look set */
 	uint32_t t_kept;	/* a tone field changed during a pass, so it was not restored */
+	uint32_t wb_skip;	/* passes whose 5300 K gains were no gains: the camera's kept */
 	uint32_t m_seq;		/* +1 per swapped engine-1 pass; m_mode, m and out hold it */
 	uint32_t m_mode;
 	int16_t m[FOVEA_IMG_MAT_N];	/* its input M */
 	int16_t out[FOVEA_IMG_MAT_N];	/* its L x M */
 	uint16_t g_in[2], g_out[2];	/* its R and B gains, before and after the factors */
+	uint16_t g_day[2];	/* its R and B gains at 5300 K (FOVEA_IMG_PARAM_GAIN_R_D, _B_D) */
 	int8_t t_in[MAIN_RBSWAP_TONE_N], t_out[MAIN_RBSWAP_TONE_N];	/* its tone, before and after */
 	uint32_t p_seq;		/* +1 per snapshot: an engine-1 class 0/1 pass with a non-identity
 				   matrix, any options; p_mode and p hold the last */

@@ -27,6 +27,13 @@
           pass and restored after, a KEEP field and an out-of-range field untouched, a value the
           firmware stores during the pass kept (t_kept); identity passes and the look off not
           toned; recorded in t_in / t_out
+     65536 the fixed white balance: the pass's 5300 K gains (+0x32, +0x34) x the factors in place
+          of the camera's gains (R's ucMode 3 copy with R), restored after; the shift on top; half
+          strength halfway between; 5300 K gains that are no gains keep the camera's (wb_skip);
+          recorded in g_in / g_out / g_day
+     131072 the body's white balance (fovea_img_wb): its table's 3000 K and 5300 K points (on
+          Daylight's 0x106 / 0xBD the factors give the logged Tungsten gains 0x9A / 0x13D),
+          3800 K mired-linear between 3600 and 3900 K, clamped outside 3000..7500 K
      262144 ucMode 1B, engine 1 (class 0, IMG_CTRL +0x60 never set by an ORF's save): nothing read
           or written through +0x60, look off (no snapshot) or on (not swapped); no_param counted
    The test sets the look the task (main_rbswap.c) would: L = P for the R/B swap alone.
@@ -101,6 +108,9 @@ static void set_look(volatile struct main_rbswap_hook_state *s, unsigned int sel
 		s->look[sel][i] = l[i];
 	s->gain[sel][0] = 4096;	/* no white-balance shift */
 	s->gain[sel][1] = 4096;
+	s->wb[sel][0] = 4096;	/* no fixed white balance */
+	s->wb[sel][1] = 4096;
+	s->wb_mix[sel] = 0;
 	for (int i = 0; i < MAIN_RBSWAP_TONE_N; i++)
 		s->tone[sel][i] = MAIN_RBSWAP_TONE_KEEP;
 }
@@ -303,6 +313,72 @@ void plugin_main(uint32_t load_base, uint32_t image_size)
 			fail |= 32768;
 		s->enable = 1;
 		set_tone(0, 0, 0, 0);
+	}
+
+	/* 65536: the fixed white balance */
+	{
+		volatile uint16_t *seen = (volatile uint16_t *)seen_gains;
+
+		set_look(s, 0, look_p);
+		s->wb[0][0] = 3255;	/* 3800 K on the E-PL3 (fovea_img_wb) */
+		s->wb[0][1] = 5001;
+		s->wb_mix[0] = 4096;
+		s->sel = 0;
+		s->enable = 1;
+		*gain_at(0x2A) = 0x12E;	/* the camera's (auto) */
+		*gain_at(0x30) = 0xBA;
+		*gain_at(0x44) = 0x12E;	/* ucMode 3's copy of R */
+		*gain_at(0x32) = 0x106;	/* 5300 K */
+		*gain_at(0x34) = 0xBD;
+		pass(3, 0, camera);
+		/* 0x106 x 3255 / 4096 = 208.2 -> 0xD0; 0xBD x 5001 / 4096 = 230.8 -> 0xE7 */
+		if (seen[0] != 0xD0 || seen[1] != 0xE7 || seen[2] != 0xD0 ||
+		    *gain_at(0x2A) != 0x12E || *gain_at(0x30) != 0xBA || *gain_at(0x44) != 0x12E ||
+		    *gain_at(0x32) != 0x106 || *gain_at(0x34) != 0xBD || s->g_in[0] != 0x12E ||
+		    s->g_in[1] != 0xBA || s->g_out[0] != 0xD0 || s->g_out[1] != 0xE7 ||
+		    s->g_day[0] != 0x106 || s->g_day[1] != 0xBD || s->wb_skip != 0)
+			fail |= 65536;
+		s->gain[0][0] = 4506;	/* the shift on top: 0xD0 x 1.1 = 228.8 -> 0xE5 */
+		pass(1, 0, camera);
+		if (seen[0] != 0xE5 || seen[1] != 0xE7 || *gain_at(0x2A) != 0x12E)
+			fail |= 65536;
+		s->gain[0][0] = 4096;
+		s->wb_mix[0] = 2048;	/* half strength: 0x12E -> 0xFF, 0xBA -> 0xD1 (208.5) */
+		pass(1, 0, camera);
+		if (seen[0] != 0xFF || seen[1] != 0xD1)
+			fail |= 65536;
+		s->wb_mix[0] = 4096;
+		*gain_at(0x32) = 0;	/* no 5300 K gain: the camera's kept */
+		pass(1, 0, camera);
+		if (seen[0] != 0x12E || seen[1] != 0xBA || s->wb_skip != 1 ||
+		    *gain_at(0x2A) != 0x12E || *gain_at(0x30) != 0xBA)
+			fail |= 65536;
+		set_look(s, 0, look_p);
+		*gain_at(0x2A) = 0x106;
+		*gain_at(0x30) = 0xBD;
+		*gain_at(0x44) = 0;
+		*gain_at(0x34) = 0;
+	}
+
+	/* 131072: the body's white balance */
+	{
+		static const struct {
+			unsigned int k;
+			int32_t r, b;
+		} want[] = {
+			{ 3000, 2408, 6870 }, { 5300, 4096, 4096 }, { 3800, 3255, 5001 },
+			{ 2000, 2408, 6870 }, { 7500, 4878, 3272 }, { 14000, 4878, 3272 },
+		};
+
+		for (unsigned int i = 0; i < sizeof(want) / sizeof(want[0]); i++) {
+			int32_t r, b;
+
+			fovea_img_wb(want[i].k, &r, &b);
+			if (r != want[i].r || b != want[i].b)
+				fail |= 131072;
+		}
+		if (((0x106 * 2408 + 2048) >> 12) != 0x9A || ((0xBD * 6870 + 2048) >> 12) != 0x13D)
+			fail |= 131072;
 	}
 
 	/* 262144: ucMode 1B has no IMG_PARAM; a readable one here shows any use of +0x60 */

@@ -85,6 +85,11 @@ struct fovea_cfg_opt {
 	__FOVEA_CFG_OPT(sym, name, label, group, FOVEA_CFG_ENUM, def, 0,		\
 			 (int32_t)__FOVEA_CFG_COUNT(nms) - 1, 1, .names = (nms) __VA_OPT__(, ) \
 			 __VA_ARGS__)
+/* The same with the first n names of nms (an array or a pointer): for a table whose size is not
+   its count, such as one a built image is patched with (main_film_bank.h). */
+#define FOVEA_CFG_ENUM_N(sym, name, label, group, def, nms, n, ...)			\
+	__FOVEA_CFG_OPT(sym, name, label, group, FOVEA_CFG_ENUM, def, 0, (int32_t)(n) - 1, 1,	\
+			 .names = (nms) __VA_OPT__(, ) __VA_ARGS__)
 
 #define FOVEA_CFG_ENOFILE	(-1)	/* no valid file: defaults (not an error) */
 #define FOVEA_CFG_ENOCARD	(-2)	/* card gate closed: nothing touched, retried later */

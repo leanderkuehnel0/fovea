@@ -14,6 +14,11 @@ bool main_film_look(int32_t *f);
 /* The look's tint and the warmth as R and B white-balance gain factors into g[2] (Q12); false
    while both are 1.0. */
 bool main_film_gains(int32_t *g);
+/* The look's fixed white balance: the body's R and B gains at its colour temperature as factors on
+   a pass's 5300 K gains into f[2] (Q12, fovea_img_wb), and its share against the camera's gains at
+   the chosen strength into *mix_q12 (4096: all); false while the look has none or option "Film WB"
+   is "Camera" (f 1.0, mix 0). The tint (main_film_gains) applies on top. */
+bool main_film_wb(int32_t *f, int32_t *mix_q12);
 /* Option "Film strength", 10..100 %. */
 uint32_t main_film_percent(void);
 /* The chosen look's settings-file name, for the log. */
